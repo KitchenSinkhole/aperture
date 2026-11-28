@@ -30,9 +30,10 @@ A hook for the owner of the Bookmarks panel's state. `args` is `{ systems, conne
 
 ### Behaviour
 - A traversal whose `characterId` is not one of `viewerCharacters` is ignored.
-- A `stargate` connection between the two endpoints means a gate jump: it is ignored entirely and leaves any currently held transit untouched.
-- A jump that cannot yet resolve against `systems`/`connections` (the `connection.create` has not folded into client state) is held as `pending` and retried against live props on every render until it resolves, drops, or `BUFFER_TTL_MS` (3s) elapses. Only one jump is held; a fresh own-pilot jump replaces it.
-- The retry adjusts state during render rather than in an effect, so a resolving jump promotes in the same render pass; clearing `pending` makes the branch a no-op on the next render.
+- A `stargate` connection between the two endpoints means a gate jump: it leaves the held transit untouched and clears only that pilot's own buffered jump, so one multiboxed pilot's gate hop never discards another pilot's buffered wormhole jump.
+- A jump that cannot yet resolve against `systems`/`connections` (the `connection.create` has not folded into client state) is buffered in `pending` and retried against live props on every render until it resolves, drops, or `BUFFER_TTL_MS` (3s) elapses. At most one jump is buffered per pilot; a pilot's fresh jump replaces only that pilot's earlier one.
+- A buffered jump that resolves late replaces the held transit only if it was observed after the jump that transit came from, so the panel always shows the most recent transit.
+- The retry adjusts state during render rather than in an effect, so a resolving jump promotes in the same render pass; removing every entry that resolved or dropped makes the branch settle on the next render.
 - **Once a transit resolves, its context is captured and frozen.** `here`, `cameFrom`, `connection`, the whole `connections` list, `hopsFromHome`, and `homeMapSystemId` are taken together at that moment and do not re-derive as the graph shifts. A new qualifying transit replaces the whole thing.
 
 ### Exports
@@ -42,5 +43,5 @@ A hook for the owner of the Bookmarks panel's state. `args` is `{ systems, conne
 - `@/lib/map/transitResolve` (`resolveTransit`, `BUFFER_TTL_MS`), `@/lib/map/subchainGraph` (`hopsFromHome`).
 
 ### Local State
-- `pending: { fromSystemId, toSystemId, at } | null` — the latest own-pilot jump not yet resolvable against live props; `at` (ms epoch) drives the `BUFFER_TTL_MS` expiry timer.
-- `transit: BookmarkTransit | null` — the frozen capture the panel renders from.
+- `pending: { characterId, fromSystemId, toSystemId, at }[]` — own-pilot jumps not yet resolvable against live props, at most one per pilot; `at` (ms epoch) drives the `BUFFER_TTL_MS` expiry timer, which fires at the soonest expiry.
+- `held: { transit: BookmarkTransit, at } | null` — the frozen capture the panel renders from, plus when its jump was observed.

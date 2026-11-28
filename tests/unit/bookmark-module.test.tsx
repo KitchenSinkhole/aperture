@@ -26,7 +26,8 @@ vi.mock('@/components/map/MapPresenceContext', () => ({
 // Deterministic stand-in for the real reference scheme — full field coverage
 // of `BookmarkInput` is exercised by tests/unit/bookmarking-reference.test.ts;
 // this file only needs a scheme whose output is easy to assert against.
-const { namesMock } = vi.hoisted(() => ({ namesMock: vi.fn() }));
+const { namesMock, reportMock } = vi.hoisted(() => ({ namesMock: vi.fn(), reportMock: vi.fn() }));
+vi.mock('@/lib/log/reportClientError', () => ({ reportClientError: reportMock }));
 vi.mock('@/lib/bookmarking/scheme', () => ({
   effectiveBookmarkScheme: { names: (input: unknown) => namesMock(input) },
 }));
@@ -67,7 +68,10 @@ function sig(overrides: { id: string; mapSystemId: string; mapConnectionId: stri
 }
 
 const systems = [system('src', SOURCE, 'J111111'), system('dst', DEST, 'J222222')];
-const viewerCharacters = [{ id: 1, name: 'Pilot One' }];
+const viewerCharacters = [
+  { id: 1, name: 'Pilot One' },
+  { id: 2, name: 'Pilot Two' },
+];
 const whConnection = connection('conn-wh', 'src', 'dst', 'wh');
 
 /** Default fake scheme: deterministic, and long enough (80+ chars) to stand in for the reference scheme's oversized names. */
@@ -87,6 +91,7 @@ beforeEach(() => {
   traversalCb = null;
   namesMock.mockReset();
   namesMock.mockImplementation(defaultNames);
+  reportMock.mockReset();
   writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText },
@@ -146,11 +151,25 @@ function render(props: {
   });
 }
 
-function fireJump(characterId = 1) {
+function fireJump(characterId = 1, fromSystemId = SOURCE, toSystemId = DEST) {
   act(() => {
-    traversalCb?.({ characterId, fromSystemId: SOURCE, toSystemId: DEST, at: '2026-01-01T00:00:00.000Z' });
+    traversalCb?.({ characterId, fromSystemId, toSystemId, at: '2026-01-01T00:00:00.000Z' });
   });
 }
+
+// A second, unrelated part of the chain for multiboxing cases: two gate-linked
+// k-space systems and a further wormhole pair.
+const GATE_A = 30000001;
+const GATE_B = 30000002;
+const OTHER_SRC = 400;
+const OTHER_DST = 500;
+const gateA = system('gate-a', GATE_A, 'Jita');
+const gateB = system('gate-b', GATE_B, 'Perimeter');
+const otherSrc = system('other-src', OTHER_SRC, 'J444444');
+const otherDst = system('other-dst', OTHER_DST, 'J555555');
+const gateLink = connection('conn-gate', 'gate-a', 'gate-b', 'stargate');
+const otherWh = connection('conn-other-wh', 'other-src', 'other-dst', 'wh');
+const multiboxSystems = [...systems, gateA, gateB, otherSrc, otherDst];
 
 describe('BookmarkModule', () => {
   it('shows the empty state before any transit', () => {
@@ -292,19 +311,81 @@ describe('BookmarkModule', () => {
     // Neither side scanned — the usual state at the instant of transit.
     render({ connections: [whConnection], signatures: [] });
     fireJump();
-    expect(container.textContent).toContain('scan it in Aperture');
+    expect(container.textContent).toContain('Scan it in Aperture');
     // A hint, not a disabled control: both copy buttons stay live.
     expect(container.querySelectorAll('button')).toHaveLength(2);
     expect(container.querySelector('button[disabled]')).toBeNull();
 
     // One side bound is still incomplete.
     render({ connections: [whConnection], signatures: [cameFromSig] });
-    expect(container.textContent).toContain('scan it in Aperture');
+    expect(container.textContent).toContain('Scan it in Aperture');
 
     // Both sides bound — the hint goes away, the rows stay.
     render({ connections: [whConnection], signatures: [cameFromSig, hereSig] });
-    expect(container.textContent).not.toContain('scan it in Aperture');
+    expect(container.textContent).not.toContain('Scan it in Aperture');
     expect(container.querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it("keeps one pilot's buffered wormhole jump when another pilot gate-jumps meanwhile", () => {
+    // Pilot 1 jumps a fresh hole whose connection hasn't folded yet.
+    render({ connections: [gateLink], systems: multiboxSystems });
+    fireJump(1);
+    expect(container.textContent).toContain('Jump through a wormhole');
+
+    // Pilot 2 hops a mapped stargate elsewhere on the chain.
+    fireJump(2, GATE_A, GATE_B);
+
+    // Pilot 1's connection lands: the panel names pilot 1's hole.
+    render({ connections: [gateLink, whConnection], systems: multiboxSystems });
+    expect(container.textContent).toContain('J222222');
+    expect(container.textContent).toContain('J111111');
+  });
+
+  it("keeps each pilot's buffered jump when two land in the same tick", () => {
+    render({ connections: [], systems: multiboxSystems });
+    act(() => {
+      traversalCb?.({ characterId: 1, fromSystemId: SOURCE, toSystemId: DEST, at: '' });
+      traversalCb?.({ characterId: 2, fromSystemId: OTHER_SRC, toSystemId: OTHER_DST, at: '' });
+    });
+
+    // Only pilot 1's connection folds; their jump must still be buffered.
+    render({ connections: [whConnection], systems: multiboxSystems });
+    expect(container.textContent).toContain('J222222');
+  });
+
+  it("doesn't let a late-resolving older jump replace a newer transit", () => {
+    vi.useFakeTimers();
+    render({ connections: [], systems: multiboxSystems });
+    fireJump(1); // buffers: pilot 1's connection hasn't folded
+
+    act(() => vi.advanceTimersByTime(100));
+    render({ connections: [otherWh], systems: multiboxSystems });
+    fireJump(2, OTHER_SRC, OTHER_DST); // resolves at once, and is newer
+    expect(container.textContent).toContain('J555555');
+
+    // Pilot 1's older jump now resolves, but the newer transit stays.
+    render({ connections: [otherWh, whConnection], systems: multiboxSystems });
+    expect(container.textContent).toContain('J555555');
+    expect(container.textContent).not.toContain('J222222');
+  });
+
+  it('confines a throwing scheme to the panel and reports it once', () => {
+    namesMock.mockImplementation(() => {
+      throw new Error('local scheme broke');
+    });
+    render({ connections: [whConnection] });
+    fireJump();
+
+    expect(container.textContent).toContain('naming scheme ran into an error');
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect(reportMock).toHaveBeenCalledTimes(1);
+    expect(reportMock.mock.calls[0]![0].message).toContain('local scheme broke');
+
+    // Re-rendering with the same failure doesn't report it again.
+    const boundSig = sig({ id: 'sig-1', mapSystemId: 'src', mapConnectionId: 'conn-wh' });
+    render({ connections: [whConnection], signatures: [boundSig] });
+    expect(container.textContent).toContain('naming scheme ran into an error');
+    expect(reportMock).toHaveBeenCalledTimes(1);
   });
 
   it('copies the full untruncated name from each row copy button', async () => {

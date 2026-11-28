@@ -1,10 +1,12 @@
 'use client';
 
 import { Copy } from 'lucide-react';
+import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { effectiveBookmarkScheme } from '@/lib/bookmarking/scheme';
+import { reportClientError } from '@/lib/log/reportClientError';
 import type { BookmarkTransit } from '@/components/map/BookmarkTransitBridge';
 import type { BookmarkInput, MapSignature } from '@/types';
 
@@ -18,7 +20,7 @@ async function copyBookmarkName(value: string) {
     await navigator.clipboard.writeText(value);
     toast.success('Bookmark name copied.');
   } catch {
-    toast.error('Could not copy — select the text and copy it manually.');
+    toast.error('Could not copy. Select the text and copy it manually.');
   }
 }
 
@@ -60,8 +62,14 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
   const boundSignatures = transit
     ? signatures.filter((s) => s.mapConnectionId === transit.connection.id)
     : [];
-  const names = transit
-    ? effectiveBookmarkScheme.names({
+  // A deployment's own scheme (`local.ts`) is outside this repo's tests, so a
+  // throw from it is caught here and confined to this panel rather than
+  // reaching the page-level error boundary and taking down the whole map.
+  let names: ReturnType<typeof effectiveBookmarkScheme.names> = null;
+  let schemeError: Error | null = null;
+  if (transit) {
+    try {
+      names = effectiveBookmarkScheme.names({
         here: transit.here,
         cameFrom: transit.cameFrom,
         connection: transit.connection,
@@ -69,8 +77,24 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
         signatures: boundSignatures,
         hopsFromHome: transit.hopsFromHome,
         homeMapSystemId: transit.homeMapSystemId,
-      } satisfies BookmarkInput)
-    : null;
+      } satisfies BookmarkInput);
+    } catch (err) {
+      schemeError = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+
+  // Reported from an effect keyed on the error itself, so a scheme that keeps
+  // throwing is reported once per distinct failure rather than on every render.
+  const schemeErrorMessage = schemeError?.message ?? null;
+  const schemeErrorStack = schemeError?.stack;
+  useEffect(() => {
+    if (schemeErrorMessage === null) return;
+    reportClientError({
+      message: `Bookmark naming scheme threw: ${schemeErrorMessage}`,
+      stack: schemeErrorStack,
+      route: typeof location !== 'undefined' ? location.pathname : undefined,
+    });
+  }, [schemeErrorMessage, schemeErrorStack]);
 
   const missingSig =
     transit !== null &&
@@ -83,6 +107,10 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
         {!transit ? (
           <p className="text-xs text-muted-foreground">
             Jump through a wormhole to generate bookmark names.
+          </p>
+        ) : schemeError ? (
+          <p className="text-xs text-destructive/70">
+            The naming scheme ran into an error on this wormhole, so no names are available.
           </p>
         ) : names === null ? (
           <p className="text-xs text-muted-foreground">
@@ -97,7 +125,7 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
             />
             {missingSig && (
               <p className="text-xs text-destructive/70">
-                A signature on this hole hasn&apos;t been entered yet — scan it in Aperture for a
+                A signature on this hole hasn&apos;t been entered yet. Scan it in Aperture for a
                 complete name.
               </p>
             )}

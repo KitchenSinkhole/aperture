@@ -18,6 +18,7 @@ export type BookmarkTransit = {
 
 /** A viewer jump waiting for its folded systems/connection to reach client state. */
 type PendingJump = {
+  characterId: number;
   fromSystemId: number;
   toSystemId: number;
   /** ms epoch the jump was observed; the entry is forgotten after `BUFFER_TTL_MS`. */
@@ -40,8 +41,12 @@ export function useBookmarkTransit(args: {
   viewerCharacters: { id: number; name: string }[];
 }): { transit: BookmarkTransit | null; onTraversal: (t: Traversal) => void } {
   const { systems, connections, homeMapSystemId, viewerCharacters } = args;
-  const [pending, setPending] = useState<PendingJump | null>(null);
-  const [transit, setTransit] = useState<BookmarkTransit | null>(null);
+  // At most one entry per pilot: each of the viewer's pilots can be mid-jump
+  // at once, so one pilot's gate hop must not discard another's buffered jump.
+  const [pending, setPending] = useState<PendingJump[]>([]);
+  // `at` is when the captured jump was observed, so a buffered jump that
+  // resolves late never replaces a transit made after it.
+  const [held, setHeld] = useState<{ transit: BookmarkTransit; at: number } | null>(null);
 
   const capture = (
     here: MapSystemNode,
@@ -67,17 +72,24 @@ export function useBookmarkTransit(args: {
       systems,
       connections,
     );
-    if (resolved.kind === 'drop') {
-      setPending(null);
-      return;
-    }
+    const at = Date.now();
+    // A pilot's fresh jump supersedes only that pilot's earlier buffered one;
+    // other pilots' entries are left alone. Functional update, since several
+    // pilots' jumps can land in the same tick.
+    setPending((prev) => {
+      const others = prev.filter((p) => p.characterId !== t.characterId);
+      if (resolved.kind !== 'pending') return others.length === prev.length ? prev : others;
+      return [
+        ...others,
+        { characterId: t.characterId, fromSystemId: t.fromSystemId, toSystemId: t.toSystemId, at },
+      ];
+    });
     if (resolved.kind === 'resolved') {
-      setTransit(capture(resolved.here, resolved.cameFrom, resolved.connection, connections));
-      setPending(null);
-      return;
+      setHeld({
+        transit: capture(resolved.here, resolved.cameFrom, resolved.connection, connections),
+        at,
+      });
     }
-    // A fresh own-pilot jump supersedes any earlier still-buffered one.
-    setPending({ fromSystemId: t.fromSystemId, toSystemId: t.toSystemId, at: Date.now() });
   };
 
   // Retries a buffered jump against the live render props — the traversal can
@@ -85,39 +97,53 @@ export function useBookmarkTransit(args: {
   // client state. Adjusts state directly during render (React's documented
   // pattern for deriving state from props) rather than in an effect, so a
   // resolving jump promotes in the same render pass instead of an extra
-  // cascading one; `setPending(null)` makes the branch a no-op on the next
-  // render, so it cannot loop.
-  if (pending) {
-    const resolved = resolveTransit(
-      { fromSystemId: pending.fromSystemId, toSystemId: pending.toSystemId },
-      systems,
-      connections,
-    );
-    if (resolved.kind === 'resolved') {
-      setTransit(capture(resolved.here, resolved.cameFrom, resolved.connection, connections));
-      setPending(null);
-    } else if (resolved.kind === 'drop') {
-      setPending(null);
+  // cascading one; removing every entry that resolved or dropped means the next
+  // render finds only still-waiting jumps, so it cannot loop.
+  if (pending.length > 0) {
+    const waiting: PendingJump[] = [];
+    let latest: { transit: BookmarkTransit; at: number } | null = null;
+    for (const p of pending) {
+      const resolved = resolveTransit(
+        { fromSystemId: p.fromSystemId, toSystemId: p.toSystemId },
+        systems,
+        connections,
+      );
+      if (resolved.kind === 'pending') {
+        waiting.push(p);
+      } else if (resolved.kind === 'resolved' && (!latest || p.at > latest.at)) {
+        latest = {
+          transit: capture(resolved.here, resolved.cameFrom, resolved.connection, connections),
+          at: p.at,
+        };
+      }
     }
+    if (latest && (!held || latest.at > held.at)) setHeld(latest);
+    if (waiting.length !== pending.length) setPending(waiting);
   }
 
   // Forgets a jump whose fold never arrives within `BUFFER_TTL_MS` — bounds the
   // wait so a very late `connection.create` can't surface names for a long-past
   // transit. A jump that resolves (or drops) before the timer fires has already
-  // cleared `pending` via the render-time check above, so this timer only ever
-  // fires for one that's still genuinely stuck.
+  // left `pending` via the render-time check above, so this timer only ever
+  // fires for one that's still genuinely stuck. It fires at the soonest expiry
+  // and re-arms as the buffer changes.
   useEffect(() => {
-    if (!pending) return;
+    if (pending.length === 0) return;
+    const soonest = Math.min(...pending.map((p) => p.at)) + BUFFER_TTL_MS;
     const timer = setTimeout(
       () => {
-        setPending((prev) => (prev === pending ? null : prev));
+        setPending((prev) => {
+          const next = prev.filter((p) => Date.now() - p.at < BUFFER_TTL_MS);
+          // Same reference when nothing expired, so React bails out.
+          return next.length === prev.length ? prev : next;
+        });
       },
-      Math.max(0, pending.at + BUFFER_TTL_MS - Date.now()),
+      Math.max(0, soonest - Date.now()),
     );
     return () => clearTimeout(timer);
   }, [pending]);
 
-  return { transit, onTraversal };
+  return { transit: held?.transit ?? null, onTraversal };
 }
 
 /**
