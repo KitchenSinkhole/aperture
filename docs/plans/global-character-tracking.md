@@ -39,7 +39,7 @@ Everything in this section is settled. Stages implement it; they do not reopen i
 
 ## Stage 1 — Setting column and seed gating
 **Mode:** Execute
-**Status:** done — 7497baca
+**Status:** done — eb4f216b
 **Goal:** Add `ap_character.auto_track_new_maps` and make both auto-seed paths respect it.
 **References:** `src/db/schema/ap/character.md`, `src/lib/jobs/tracking.md`, `src/lib/auth/persistLogin.md`
 **Touches:** `src/db/schema/ap/character.ts` (+ `.md`), `src/db/migrations/0075_*.sql` + `.rollback.sql` (via `drizzle-kit generate`; write the rollback by hand), `src/lib/jobs/tracking.ts` (+ `.md`), `tests/integration/jobs/tracking-seed.test.ts`, `tests/integration/add-character-rehome.test.ts`
@@ -53,7 +53,7 @@ The `character.md` paragraph about tracking describes the new column in present 
 
 ## Stage 2 — Account tracking read path and stop-everywhere
 **Mode:** Execute
-**Status:** done — 1de0aaef
+**Status:** done — 659c4a62
 **Goal:** Expose the account's per-character tracking state, the setting toggle and the stop-everywhere action as Server Actions, backed by tested lib functions.
 **References:** `src/lib/jobs/tracking.md`, `src/app/(app)/actions/character.md`, `src/lib/auth/rights.md`
 **Touches:** `src/lib/jobs/tracking.ts` (+ `.md`), `src/app/(app)/actions/character.ts` (+ `.md`), `tests/integration/jobs/tracking-toggle.test.ts`
@@ -76,7 +76,7 @@ Character ids are strings on the wire, as in the existing actions.
 
 ## Stage 3 — Characters panel controls and confirmation dialog
 **Mode:** Execute
-**Status:** done — cfdf1f90
+**Status:** done — cd815327
 **Goal:** Build the panel layout from the Design section, with one confirmation dialog that both stop buttons use.
 **References:** `src/components/chrome/CharacterPanel.md`, `src/components/ui/menu.md`, `src/components/ui/dialog.md`, `src/app/(app)/actions/character.md`
 **Touches:** `src/components/chrome/CharacterPanel.tsx` (+ `.md`), `src/components/chrome/StopTrackingDialog.tsx` (+ `.md`, new)
