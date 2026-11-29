@@ -179,8 +179,9 @@ export async function pruneTrackingForLostAccess(
  * Gating on the seed marker keeps this account-centric: a re-joining or new
  * character is auto-tracked only on maps the account already auto-tracks, never
  * on maps the account has never opened (those get seeded when the account next
- * opens them). A non-`active` character (kicked/banned) is skipped — consistent
- * with `seedTrackingForMap`, which only seeds active characters.
+ * opens them). A non-`active` character (kicked/banned), or one whose
+ * `auto_track_new_maps` is false, is skipped — consistent with
+ * `seedTrackingForMap`, which seeds only active opted-in characters.
  *
  * Called from the sign-in JWT callback (immediate re-track on re-login / add-
  * alt) and the `character-cleanup` affiliation sweep (re-track on corp re-join
@@ -192,10 +193,16 @@ export async function seedTrackingForGainedAccess(
   characterId: bigint,
 ): Promise<{ seededMapIds: bigint[] }> {
   const [owner] = await db
-    .select({ userId: apCharacter.userId, status: apCharacter.status })
+    .select({
+      userId: apCharacter.userId,
+      status: apCharacter.status,
+      autoTrackNewMaps: apCharacter.autoTrackNewMaps,
+    })
     .from(apCharacter)
     .where(eq(apCharacter.id, characterId));
-  if (!owner || owner.status !== 'active') return { seededMapIds: [] };
+  if (!owner || owner.status !== 'active' || !owner.autoTrackNewMaps) {
+    return { seededMapIds: [] };
+  }
 
   // Candidate maps: live maps this account has already auto-seeded, on which the
   // character has no tracking row yet (anti-join on the LEFT-joined tracking row).
@@ -246,15 +253,15 @@ export interface SeedTrackingArgs {
 
 /**
  * The per-map default: the first time an account opens a map, track all its
- * active characters. Idempotent and
+ * active characters whose `auto_track_new_maps` is true. Idempotent and
  * gated by the `ap_map_tracking_seed` marker so the auto-add fires exactly once
  * per `(map, account)` — after that the user's explicit per-map selection
  * stands, *including selecting zero* (an empty selection is no longer mistaken
  * for a fresh map).
  *
  * In one transaction: `INSERT … ON CONFLICT DO NOTHING` the seed marker; if the
- * marker was freshly inserted, select the account's `active` characters and
- * upsert a `(mapId, characterId)` tracking row for each, then enqueue each
+ * marker was freshly inserted, select the account's `active` opted-in characters
+ * and upsert a `(mapId, characterId)` tracking row for each, then enqueue each
  * character's poll with `preserve_run_at` (an already-running loop keeps its
  * cadence). When the marker already exists this is a no-op — the join table is
  * left exactly as the user configured it.
@@ -276,7 +283,13 @@ export async function seedTrackingForMap(args: SeedTrackingArgs): Promise<void> 
     const characters = await tx
       .select({ id: apCharacter.id })
       .from(apCharacter)
-      .where(and(eq(apCharacter.userId, args.userId), eq(apCharacter.status, 'active')));
+      .where(
+        and(
+          eq(apCharacter.userId, args.userId),
+          eq(apCharacter.status, 'active'),
+          eq(apCharacter.autoTrackNewMaps, true),
+        ),
+      );
 
     for (const { id: characterId } of characters) {
       await tx

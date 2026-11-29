@@ -39,7 +39,7 @@ Everything in this section is settled. Stages implement it; they do not reopen i
 
 ## Stage 1 — Setting column and seed gating
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 7497baca
 **Goal:** Add `ap_character.auto_track_new_maps` and make both auto-seed paths respect it.
 **References:** `src/db/schema/ap/character.md`, `src/lib/jobs/tracking.md`, `src/lib/auth/persistLogin.md`
 **Touches:** `src/db/schema/ap/character.ts` (+ `.md`), `src/db/migrations/0075_*.sql` + `.rollback.sql` (via `drizzle-kit generate`; write the rollback by hand), `src/lib/jobs/tracking.ts` (+ `.md`), `tests/integration/jobs/tracking-seed.test.ts`, `tests/integration/add-character-rehome.test.ts`
@@ -96,3 +96,5 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 
 ## Notes
 _(appended by executing sessions; non-obvious findings only)_
+- **Stage 1:** `pnpm typecheck` can fail locally on `.next/dev/types/validator.ts` referencing a `route-shortcut` route that doesn't exist on this branch. That is a stale generated file left by another branch's `next dev`, since `tsconfig.json` includes `.next/dev/types/**`. It has nothing to do with this plan: delete `.next/dev` or run `next dev` once to regenerate it before treating a typecheck failure as real.
+- **Stage 1:** `seedTrackingForGainedAccess` needs a map the character can actually view, and the unowned `track-seed` map in `tracking-seed.test.ts` is admin-only. The test file therefore also creates a corp map (`track-seed-corp`) whose owner corp matches the test characters' `corporation_id`. Stage 2's read-path tests need a viewable map for the same reason.
