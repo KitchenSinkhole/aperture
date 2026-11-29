@@ -12,13 +12,13 @@ The Characters-panel per-map checkbox. Validates character ownership (`assertCha
 Read path for the panel: returns `{ mapName, trackedIds }` — the map's display name and the string ids of the **account's** characters tracked on `mapId` (joined through `ap_character.user_id`). Returns `{ mapName: null, trackedIds: [] }` for a malformed id or a map the acting user can't view.
 
 ### getAccountTrackingAction(): Promise<AccountCharacterTracking[]>
-Account-level read for the panel's sub-lines and stop dialogs: one entry per character on the session's account, any status (kicked/banned included, so their leftover rows stay clearable), ordered by character id. Each carries `autoTrackNewMaps` and `listCharacterTracking`'s result: the live maps that character can view, by id and name, plus `otherMapCount` for rows on maps it can't name.
+Account-level read for the panel's sub-lines and stop dialogs: one entry per character on the session's account, any status (kicked/banned included, so their leftover rows stay clearable), ordered by character id. Characters are read in parallel. Each carries `autoTrackNewMaps` and `listCharacterTracking`'s result: the live maps that character can view, by id and name, plus `otherMapCount` for rows on maps it can't name.
 
 ### setAutoTrackNewMapsAction(characterId: string, enabled: boolean): Promise<TrackingResult>
-Sets one character's "Track on new maps" (`ap_character.auto_track_new_maps`). Ownership check is `user_id` only, any status. Touches no tracking rows.
+Sets one character's "Track on new maps" through `setAutoTrackNewMaps` (which stamps the opt-in time when turning it on). Rejects a non-boolean `enabled`. Ownership check is `user_id` only, any status. Touches no tracking rows.
 
 ### stopTrackingEverywhereAction(characterIds: string[]): Promise<StopEverywhereResult>
-Runs `stopTrackingEverywhere` for each listed character (setting off, every tracking row cleared, `characterLogout` per map). Ids are de-duplicated; ownership is all-or-nothing: if any id is malformed or not on the session's account (any status accepted), the call changes nothing and returns `{ ok: false, error }`. One id serves the per-character action, all of the account's ids serve "stop tracking all characters". Returns `{ ok: true, removed }`, the total tracking rows removed.
+Runs `stopTrackingEverywhere` for each listed character (setting off, every tracking row cleared, `characterLogout` per map). Ids are de-duplicated; ownership is all-or-nothing: if any id is malformed or not on the session's account (any status accepted), the call changes nothing and returns `{ ok: false, error }`. One id serves the per-character action, all of the account's ids serve "stop tracking all characters". Characters are stopped one at a time outside a transaction: if one fails, the earlier ones stay stopped and the call returns `{ ok: false, error }` with the count already cleared. Returns `{ ok: true, removed }`, the total tracking rows removed.
 
 ### addCharacterAction(): Promise<void>
 `requireSession()` → `setLinkCookie(userId)` → `signIn('eve', { redirectTo: '/maps' })`. The signed cookie makes the jwt callback link the newly-authed character onto the current account. Redirects (never returns normally).
@@ -33,9 +33,6 @@ Runs `stopTrackingEverywhere` for each listed character (setting off, every trac
 
 ### MapTracking (type)
 `{ mapName: string | null; trackedIds: string[] }`.
-
-### AccountCharacterTracking (type)
-`{ characterId: string; autoTrackNewMaps: boolean; maps: { id: string; name: string }[]; otherMapCount: number }`.
 
 ### StopEverywhereResult (type)
 `{ ok: true; removed: number } | { ok: false; error: string }`.

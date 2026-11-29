@@ -24,6 +24,7 @@
 - `last_online` — `boolean`, nullable. Most recent `getCharacterOnline` result; `NULL` before the first poll tick.
 - `last_location_at` — `timestamptz`, nullable. When `last_system_id` was last refreshed; stale when the character is offline (offline ticks update only `last_online`).
 - `auto_track_new_maps` — `boolean`, default `true` (migration 0075). Whether the auto-seed paths (`seedTrackingForMap` on an account's first open of a map, `seedTrackingForGainedAccess` on an access gain) add this character. It sits on the character, so it follows the character when `persistLogin` re-homes it onto another account.
+- `auto_track_new_maps_since` — `timestamptz`, nullable (migration 0076). When `auto_track_new_maps` last went from false to true; `NULL` if it has never been turned off. `seedTrackingForGainedAccess` ignores seed markers older than it, so a character that opts back in is auto-tracked only on maps opened afterwards. Written by `setAutoTrackNewMaps`.
 - `created_at` / `updated_at` — `timestamptz`, default `now()`.
 
 Tracking is **per-map**: a row in `ap_map_character_tracking` `(map_id, character_id)` means "track this character on this map", and the join table is the single source of truth for where a character is tracked. `auto_track_new_maps` only decides whether the auto-seed paths create such rows; it never overrides an existing row. See `src/lib/jobs/tracking.ts` and `src/db/schema/ap/map_tracking_seed.ts`.

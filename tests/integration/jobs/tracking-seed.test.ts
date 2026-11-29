@@ -11,7 +11,12 @@ import {
   apMapTrackingSeed,
   apUser,
 } from '@/db/schema';
-import { seedTrackingForGainedAccess, seedTrackingForMap } from '@/lib/jobs/tracking';
+import {
+  seedTrackingForGainedAccess,
+  seedTrackingForMap,
+  setAutoTrackNewMaps,
+  stopTrackingEverywhere,
+} from '@/lib/jobs/tracking';
 
 /**
  * `seedTrackingForMap` is the per-map
@@ -122,8 +127,12 @@ describe.skipIf(!run)('seedTrackingForMap / seedTrackingForGainedAccess (real Po
       .where(inArray(apMapCharacterTracking.characterId, CHARS));
     await db
       .update(apCharacter)
-      .set({ autoTrackNewMaps: true })
+      .set({ autoTrackNewMaps: true, autoTrackNewMapsSince: null })
       .where(inArray(apCharacter.id, [CHAR_A, CHAR_B]));
+    await db
+      .update(apCharacter)
+      .set({ autoTrackNewMaps: false, autoTrackNewMapsSince: null })
+      .where(eq(apCharacter.id, CHAR_OPTOUT));
     await removeOwnPollJobs();
   });
 
@@ -199,5 +208,56 @@ describe.skipIf(!run)('seedTrackingForMap / seedTrackingForGainedAccess (real Po
     expect(seededMapIds).toEqual([]);
     expect(await trackedCharacterIds(corpMapId)).toEqual([]);
     expect(await pollJobCount()).toBe(0);
+  });
+
+  it('seedTrackingForGainedAccess does not re-track an opted-back-in character on maps opened before it opted in', async () => {
+    // Opened while the character was opted out.
+    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+
+    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT);
+
+    expect(seededMapIds).toEqual([]);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([]);
+  });
+
+  it('seedTrackingForGainedAccess does not undo Stop tracking everywhere after the setting is turned back on', async () => {
+    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+    await seedTrackingForGainedAccess(CHAR_A);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_A]);
+
+    await stopTrackingEverywhere(CHAR_A);
+    await setAutoTrackNewMaps(CHAR_A, true);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A);
+
+    expect(seededMapIds).toEqual([]);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([]);
+  });
+
+  it('seedTrackingForGainedAccess still re-tracks an opted-back-in character on maps opened after it opted in', async () => {
+    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
+    // The marker must postdate the opt-in stamp; now() is per transaction, so this is later.
+    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT);
+
+    expect(seededMapIds).toEqual([corpMapId]);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_OPTOUT]);
+  });
+
+  it('setAutoTrackNewMaps keeps the opt-in stamp when the setting is already on', async () => {
+    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
+    const read = async () =>
+      (
+        await db
+          .select({ since: apCharacter.autoTrackNewMapsSince })
+          .from(apCharacter)
+          .where(eq(apCharacter.id, CHAR_OPTOUT))
+      )[0]!.since;
+    const first = await read();
+    expect(first).not.toBeNull();
+
+    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
+    expect(await read()).toEqual(first);
   });
 });

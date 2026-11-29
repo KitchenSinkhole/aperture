@@ -9,19 +9,18 @@ import { setLinkCookie } from '@/lib/auth/link-cookie';
 import { canViewMap } from '@/lib/auth/rights';
 import {
   listCharacterTracking,
+  setAutoTrackNewMaps,
   startTrackingCharacter,
   stopTrackingCharacter,
   stopTrackingEverywhere,
 } from '@/lib/jobs/tracking';
+import { getLogger } from '@/lib/log/logger';
+import type { AccountCharacterTracking } from '@/types';
+
+const log = getLogger('server');
 
 export type TrackingResult = { ok: true } | { ok: false; error: string };
 export type MapTracking = { mapName: string | null; trackedIds: string[] };
-export type AccountCharacterTracking = {
-  characterId: string;
-  autoTrackNewMaps: boolean;
-  maps: { id: string; name: string }[];
-  otherMapCount: number;
-};
 export type StopEverywhereResult = { ok: true; removed: number } | { ok: false; error: string };
 
 /**
@@ -119,17 +118,17 @@ export async function getAccountTrackingAction(): Promise<AccountCharacterTracki
     .where(eq(apCharacter.userId, session.userId))
     .orderBy(apCharacter.id);
 
-  const result: AccountCharacterTracking[] = [];
-  for (const c of characters) {
-    const { maps, otherCount } = await listCharacterTracking(c.id);
-    result.push({
-      characterId: c.id.toString(),
-      autoTrackNewMaps: c.autoTrackNewMaps,
-      maps: maps.map((m) => ({ id: m.mapId.toString(), name: m.name })),
-      otherMapCount: otherCount,
-    });
-  }
-  return result;
+  return Promise.all(
+    characters.map(async (c) => {
+      const { maps, otherCount } = await listCharacterTracking(c.id);
+      return {
+        characterId: c.id.toString(),
+        autoTrackNewMaps: c.autoTrackNewMaps,
+        maps: maps.map((m) => ({ id: m.mapId.toString(), name: m.name })),
+        otherMapCount: otherCount,
+      };
+    }),
+  );
 }
 
 /**
@@ -159,6 +158,7 @@ export async function setAutoTrackNewMapsAction(
   enabled: boolean,
 ): Promise<TrackingResult> {
   const session = await requireSession();
+  if (typeof enabled !== 'boolean') return { ok: false, error: 'Invalid setting.' };
   let target: bigint;
   try {
     target = BigInt(characterId);
@@ -168,18 +168,17 @@ export async function setAutoTrackNewMapsAction(
   if (!(await ownedCharacterIds([target], session.userId)).has(target)) {
     return { ok: false, error: 'That character is not available on this account.' };
   }
-  await db
-    .update(apCharacter)
-    .set({ autoTrackNewMaps: enabled })
-    .where(eq(apCharacter.id, target));
+  await setAutoTrackNewMaps(target, enabled);
   return { ok: true };
 }
 
 /**
  * Stop tracking everywhere for each listed character (`stopTrackingEverywhere`:
  * turns "Track on new maps" off and clears every tracking row). All-or-nothing
- * on ownership: if any id isn't on the account, nothing changes. Returns the
- * total number of tracking rows removed.
+ * on ownership: if any id isn't on the account, nothing changes. Characters are
+ * stopped one at a time, so a failure partway leaves the earlier ones stopped and
+ * returns an error naming how many rows were already cleared. Returns the total
+ * number of tracking rows removed.
  */
 export async function stopTrackingEverywhereAction(
   characterIds: string[],
@@ -194,8 +193,16 @@ export async function stopTrackingEverywhereAction(
 
   let removed = 0;
   for (const characterId of targets) {
-    const { removedMapIds } = await stopTrackingEverywhere(characterId);
-    removed += removedMapIds.length;
+    try {
+      const { removedMapIds } = await stopTrackingEverywhere(characterId);
+      removed += removedMapIds.length;
+    } catch (err) {
+      log.error('stop tracking everywhere failed partway', { characterId, err });
+      return {
+        ok: false,
+        error: `Stopping tracking failed partway (${removed} map selections cleared). Try again.`,
+      };
+    }
   }
   return { ok: true, removed };
 }

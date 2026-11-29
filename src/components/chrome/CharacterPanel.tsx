@@ -30,11 +30,14 @@ import {
   setAutoTrackNewMapsAction,
   setCharacterTrackingAction,
   signOutAction,
-  type AccountCharacterTracking,
 } from '@/app/(app)/actions/character';
 import { AccountSettingsDialog } from '@/components/account/AccountSettingsDialog';
 import { StopTrackingDialog, type StopTrackingTarget } from '@/components/chrome/StopTrackingDialog';
-import type { SignatureIndicatorAccountSettings, SoundPrefs } from '@/types';
+import type {
+  AccountCharacterTracking,
+  SignatureIndicatorAccountSettings,
+  SoundPrefs,
+} from '@/types';
 
 export type PanelCharacter = {
   id: string;
@@ -111,6 +114,7 @@ export function CharacterPanel({
     setOpen(next);
     setLoadedMapId(null);
     setAccount(null);
+    setStopOpen(false);
   }
 
   useEffect(() => {

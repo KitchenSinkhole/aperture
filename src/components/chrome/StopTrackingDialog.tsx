@@ -12,10 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import {
-  stopTrackingEverywhereAction,
-  type AccountCharacterTracking,
-} from '@/app/(app)/actions/character';
+import { stopTrackingEverywhereAction } from '@/app/(app)/actions/character';
+import type { AccountCharacterTracking } from '@/types';
 
 export type StopTrackingTarget = AccountCharacterTracking & { name: string };
 
@@ -67,6 +65,8 @@ export function StopTrackingDialog({
       const result = await stopTrackingEverywhereAction(ids);
       if (!result.ok) {
         toast.error(result.error);
+        // A partial stop has still changed some characters; show the panel what landed.
+        onStopped();
         return;
       }
       toast.success(
@@ -90,7 +90,7 @@ export function StopTrackingDialog({
             {single
               ? 'Aperture stops tracking this character on every map and turns off Track on new maps for it.'
               : 'Aperture stops tracking every character on your account on every map and turns off Track on new maps for each of them.'}{' '}
-            You can turn tracking back on from any map.
+            Tracking on a map can be turned back on from that map, and Track on new maps from this panel.
           </DialogDescription>
         </DialogHeader>
         {listed.length > 0 && (

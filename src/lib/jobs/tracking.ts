@@ -1,9 +1,10 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apCharacter, apMap, apMapCharacterTracking, apMapTrackingSeed } from '@/db/schema';
 import { canViewMap } from '@/lib/auth/rights';
 import { getLogger } from '@/lib/log/logger';
 import { broadcastCharacterLogout } from '@/lib/realtime/characterLogout';
+import type { CharacterTracking } from '@/types';
 import { locationPollJobKey } from './tasks/locationPoll';
 
 const jobLog = getLogger('job');
@@ -181,7 +182,9 @@ export async function pruneTrackingForLostAccess(
  * on maps the account has never opened (those get seeded when the account next
  * opens them). A non-`active` character (kicked/banned), or one whose
  * `auto_track_new_maps` is false, is skipped — consistent with
- * `seedTrackingForMap`, which seeds only active opted-in characters.
+ * `seedTrackingForMap`, which seeds only active opted-in characters. Markers
+ * seeded before `auto_track_new_maps_since` are ignored, so a character that
+ * opted back in is only re-tracked on maps opened after it did.
  *
  * Called from the sign-in JWT callback (immediate re-track on re-login / add-
  * alt) and the `character-cleanup` affiliation sweep (re-track on corp re-join
@@ -197,6 +200,7 @@ export async function seedTrackingForGainedAccess(
       userId: apCharacter.userId,
       status: apCharacter.status,
       autoTrackNewMaps: apCharacter.autoTrackNewMaps,
+      autoTrackNewMapsSince: apCharacter.autoTrackNewMapsSince,
     })
     .from(apCharacter)
     .where(eq(apCharacter.id, characterId));
@@ -206,6 +210,8 @@ export async function seedTrackingForGainedAccess(
 
   // Candidate maps: live maps this account has already auto-seeded, on which the
   // character has no tracking row yet (anti-join on the LEFT-joined tracking row).
+  // A marker older than the character's last opt-in belongs to a map opened while
+  // it was opted out, or one "Stop tracking everywhere" cleared: not a candidate.
   const candidates = await db
     .select({ mapId: apMapTrackingSeed.mapId })
     .from(apMapTrackingSeed)
@@ -222,6 +228,9 @@ export async function seedTrackingForGainedAccess(
         eq(apMapTrackingSeed.userId, owner.userId),
         isNull(apMap.deletedAt),
         isNull(apMapCharacterTracking.mapId),
+        owner.autoTrackNewMapsSince
+          ? gt(apMapTrackingSeed.seededAt, owner.autoTrackNewMapsSince)
+          : undefined,
       ),
     );
 
@@ -244,13 +253,6 @@ export async function seedTrackingForGainedAccess(
     seededMapIds.push(mapId);
   }
   return { seededMapIds };
-}
-
-export interface CharacterTracking {
-  /** Live maps the character is tracked on and can view, by name. */
-  maps: { mapId: bigint; name: string }[];
-  /** Tracking rows on any other map (soft-deleted, or not viewable by the character). */
-  otherCount: number;
 }
 
 /**
@@ -308,6 +310,25 @@ export async function stopTrackingEverywhere(
     if (removed) removedMapIds.push(mapId);
   }
   return { removedMapIds };
+}
+
+/**
+ * Set a character's "Track on new maps". Turning it on from off stamps
+ * `auto_track_new_maps_since` with now, so the access-gain seed ignores every
+ * map the account opened before; turning it on when already on keeps the stamp.
+ */
+export async function setAutoTrackNewMaps(characterId: bigint, enabled: boolean): Promise<void> {
+  await db
+    .update(apCharacter)
+    .set(
+      enabled
+        ? {
+            autoTrackNewMaps: true,
+            autoTrackNewMapsSince: sql`CASE WHEN ${apCharacter.autoTrackNewMaps} THEN ${apCharacter.autoTrackNewMapsSince} ELSE now() END`,
+          }
+        : { autoTrackNewMaps: false },
+    )
+    .where(eq(apCharacter.id, characterId));
 }
 
 export interface SeedTrackingArgs {
