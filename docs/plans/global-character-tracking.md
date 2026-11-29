@@ -76,7 +76,7 @@ Character ids are strings on the wire, as in the existing actions.
 
 ## Stage 3 — Characters panel controls and confirmation dialog
 **Mode:** Execute
-**Status:** todo
+**Status:** done — cfdf1f90
 **Goal:** Build the panel layout from the Design section, with one confirmation dialog that both stop buttons use.
 **References:** `src/components/chrome/CharacterPanel.md`, `src/components/ui/menu.md`, `src/components/ui/dialog.md`, `src/app/(app)/actions/character.md`
 **Touches:** `src/components/chrome/CharacterPanel.tsx` (+ `.md`), `src/components/chrome/StopTrackingDialog.tsx` (+ `.md`, new)
