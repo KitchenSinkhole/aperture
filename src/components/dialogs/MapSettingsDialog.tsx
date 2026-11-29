@@ -18,6 +18,7 @@ import { updateMapSettingsAction } from '@/app/(app)/actions/map';
 import { exportMapOnServer, importMapOnServer } from '@/lib/map/client';
 import { readLowContrast, writeLowContrast } from '@/lib/lowContrast';
 import { readWhPickerPrefs, writeWhPickerPrefs } from '@/lib/wormholePickerPrefs';
+import { useMassPalette, writeMassPalette } from '@/lib/massPalettePrefs';
 import { MapBehaviorForm } from '@/components/map/manage/MapBehaviorForm';
 import { MapTaggingForm } from '@/components/map/manage/MapTaggingForm';
 import { MapWebhooksPanel } from '@/components/map/manage/MapWebhooksPanel';
@@ -169,6 +170,7 @@ function SettingsPanel() {
   // the dialog opens (never during SSR), so there's no hydration mismatch.
   const [lowContrast, setLowContrast] = useState(readLowContrast);
   const [whPicker, setWhPicker] = useState(readWhPickerPrefs);
+  const massPalette = useMassPalette();
 
   function onToggleLowContrast(next: boolean) {
     setLowContrast(next);
@@ -200,6 +202,23 @@ function SettingsPanel() {
           checked={lowContrast}
           onChange={(e) => onToggleLowContrast(e.target.checked)}
           aria-label="Low-contrast theme"
+        />
+      </label>
+
+      <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+        <div className="flex flex-1 flex-col gap-0.5">
+          <span className="font-medium text-foreground">Colorblind-friendly mass colors</span>
+          <span className="text-xs text-muted-foreground">
+            Shows wormhole mass as blue, amber, and magenta instead of green, amber, and red,
+            which are hard to tell apart with red-green color blindness. Off by default.
+          </span>
+        </div>
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={massPalette === 'colourblind'}
+          onChange={(e) => writeMassPalette(e.target.checked ? 'colourblind' : 'standard')}
+          aria-label="Colorblind-friendly mass colors"
         />
       </label>
 
