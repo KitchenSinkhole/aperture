@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.3.1
+
+Wormhole mass is easier to read for colour-blind pilots. A new setting swaps the green, amber and red mass colours for blue, amber and magenta, which stay distinct under red-green colour blindness.
+
+### Improvements
+
+- **Colorblind-friendly mass colours** - tick "Colorblind-friendly mass colors" in Map Settings, Settings to show fresh, reduced and critical wormholes in blue, amber and magenta. It changes map connections, the mass dots in the system overlay and public share maps. Scope colours, EOL dashing and the thinner frigate-hole line stay the same. Like the low-contrast theme, the choice is saved on this device and is off by default. *(Zac)*
+
+### Upgrading
+
+- No migrations and no config changes. Deploy and restart.
+
+### Contributors
+
+- **Zac** - the colorblind-friendly mass palette
+
 ## v1.3.0
 
 More control over who sees what. Blackout hides pilot locations across the whole instance from everyone who isn't cleared, and the new user API lets members read a map into their own tools, but only on maps whose managers have switched it on. Sounds can also be muted per system, and pilots coming and going in your Home system are quiet by default.
