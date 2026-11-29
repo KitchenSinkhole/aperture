@@ -2,6 +2,7 @@ import type { MapConnectionEdge, MapSystemNode } from '@/lib/map/loadMap';
 import type { SystemEffectKey } from '@/lib/eve/systemEffects';
 import type { NoteSeverity } from '@/lib/map/enumLabels';
 import { roundSecurity } from '@/lib/sde/security';
+import type { MassPalette } from '@/lib/massPalettePrefs';
 
 // The map encodes status and connection state purely as colour/stroke, with
 // explicit values so the canvas is readable without Tailwind tokens leaking
@@ -121,10 +122,19 @@ export function systemEffectColor(key: SystemEffectKey): string {
   return SYSTEM_EFFECT_COLORS[key];
 }
 
-const MASS_COLORS: Record<MapConnectionEdge['massStatus'], string> = {
-  fresh: '#84cc16',
-  reduced: '#f59e0b',
-  critical: '#ef4444',
+// The colourblind set keeps every pair well apart under deuteranopia and
+// protanopia, where the standard lime/amber/red collapse into one yellow-brown.
+const MASS_COLORS: Record<MassPalette, Record<MapConnectionEdge['massStatus'], string>> = {
+  standard: {
+    fresh: '#84cc16',
+    reduced: '#f59e0b',
+    critical: '#ef4444',
+  },
+  colourblind: {
+    fresh: '#3d8bfd',
+    reduced: '#ffb000',
+    critical: '#dc267f',
+  },
 };
 
 const SCOPE_COLORS: Record<MapConnectionEdge['scope'], string> = {
@@ -170,8 +180,10 @@ export type EdgeStyle = {
  */
 export function connectionStyle(
   edge: Pick<MapConnectionEdge, 'scope' | 'massStatus' | 'jumpMassClass' | 'eolStage'>,
+  palette: MassPalette = 'standard',
 ): EdgeStyle {
-  const stroke = edge.scope === 'wh' ? MASS_COLORS[edge.massStatus] : SCOPE_COLORS[edge.scope];
+  const stroke =
+    edge.scope === 'wh' ? MASS_COLORS[palette][edge.massStatus] : SCOPE_COLORS[edge.scope];
   return {
     stroke,
     strokeWidth: edge.jumpMassClass === 's' ? 1.5 : 3,
