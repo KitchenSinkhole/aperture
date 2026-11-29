@@ -53,7 +53,7 @@ The `character.md` paragraph about tracking describes the new column in present 
 
 ## Stage 2 — Account tracking read path and stop-everywhere
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 1de0aaef
 **Goal:** Expose the account's per-character tracking state, the setting toggle and the stop-everywhere action as Server Actions, backed by tested lib functions.
 **References:** `src/lib/jobs/tracking.md`, `src/app/(app)/actions/character.md`, `src/lib/auth/rights.md`
 **Touches:** `src/lib/jobs/tracking.ts` (+ `.md`), `src/app/(app)/actions/character.ts` (+ `.md`), `tests/integration/jobs/tracking-toggle.test.ts`
@@ -81,9 +81,10 @@ Character ids are strings on the wire, as in the existing actions.
 **References:** `src/components/chrome/CharacterPanel.md`, `src/components/ui/menu.md`, `src/components/ui/dialog.md`, `src/app/(app)/actions/character.md`
 **Touches:** `src/components/chrome/CharacterPanel.tsx` (+ `.md`), `src/components/chrome/StopTrackingDialog.tsx` (+ `.md`, new)
 **Behaviour:**
-- When the Sheet opens, the panel fetches the account tracking read action, on and off map. On a map it also fetches the per-map tracking it fetches today.
-- Toggling "Track on new maps" updates optimistically and reverts with a toast on failure.
-- The dialog lists each affected character with the names of the maps it is tracked on.
+- When the Sheet opens, the panel fetches `getAccountTrackingAction`, on and off map. On a map it also fetches the per-map tracking it fetches today (`getMapTrackingAction`).
+- Toggling "Track on new maps" calls `setAutoTrackNewMapsAction`; it updates optimistically and reverts with a toast on failure.
+- The dialog lists each affected character with the names of the maps it is tracked on (`maps`), plus a count for `otherMapCount` when non-zero. A character counts as "tracked somewhere" (enables its stop item and the all-characters button) when `maps.length + otherMapCount > 0`. A kicked or banned character fails `canViewMap`, so its leftover rows only ever appear in `otherMapCount`.
+- Both stop buttons call `stopTrackingEverywhereAction` (one id, or every id from the read); its `removed` count is the toast's result.
 - Confirming calls the stop action and shows a toast with the result. The panel then re-fetches both reads, so on a map the per-map checkboxes clear as well.
 **Done when:** `pnpm lint`, `pnpm typecheck` and `pnpm build` pass (ci-verifier agent).
 
@@ -98,3 +99,4 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 _(appended by executing sessions; non-obvious findings only)_
 - **Stage 1:** `pnpm typecheck` can fail locally on `.next/dev/types/validator.ts` referencing a `route-shortcut` route that doesn't exist on this branch. That is a stale generated file left by another branch's `next dev`, since `tsconfig.json` includes `.next/dev/types/**`. It has nothing to do with this plan: delete `.next/dev` or run `next dev` once to regenerate it before treating a typecheck failure as real.
 - **Stage 1:** `seedTrackingForGainedAccess` needs a map the character can actually view, and the unowned `track-seed` map in `tracking-seed.test.ts` is admin-only. The test file therefore also creates a corp map (`track-seed-corp`) whose owner corp matches the test characters' `corporation_id`. Stage 2's read-path tests need a viewable map for the same reason.
+- **Stage 2:** `assertCharacterOwnership` (`src/lib/session.ts`) rejects any non-`active` character, so the new setting and stop actions use their own `user_id`-only ownership check; reusing it would make the kicked/banned menu items fail. `tracking-toggle.test.ts` calls `locationPoll.run`, which writes shared `location-poll` `ap_job_run` rows, so the file now takes the location-poll suite lock like the `location-poll*` files.

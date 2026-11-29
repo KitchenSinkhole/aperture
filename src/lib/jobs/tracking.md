@@ -1,6 +1,6 @@
 ## tracking.ts
 
-**Purpose:** Lifecycle seam for the location-poll. `startTrackingCharacter` opts a character in (inserts the join row + enqueues the first poll); `stopTrackingCharacter` opts them out (deletes the row; the next handler tick exits cleanly).
+**Purpose:** Lifecycle seam for the location-poll. `startTrackingCharacter` opts a character in (inserts the join row + enqueues the first poll); `stopTrackingCharacter` opts them out (deletes the row; the next handler tick exits cleanly); `stopTrackingEverywhere` / `listCharacterTracking` are the account-level clear and read.
 **File:** `src/lib/jobs/tracking.ts`
 
 ---
@@ -14,6 +14,12 @@ Returns `{ ok: true, alreadyTracked }`.
 
 ### stopTrackingCharacter({ mapId, characterId }): { removed }
 `DELETE` the tracking row; when a row was actually removed, `broadcastCharacterLogout(mapId, [characterId])` so that map's live rosters drop the pilot. The broadcast is what keeps a live viewer agreeing with a fresh page load — `loadMapPresence` joins off the tracking row, and once the row is gone no `characterUpdate` is ever emitted on that map to correct a stale entry. Does NOT cancel the in-flight poll job — the handler checks tracking-row count on entry and exits with `{ stopped: 'no-tracking' }` on the tick after the last row goes away. Avoiding an external cancel keeps the lifecycle race-free.
+
+### listCharacterTracking(characterId): Promise<CharacterTracking>
+Where a character is tracked, for an account-level view: `{ maps: { mapId, name }[], otherCount }`. `maps` holds only **live** maps the character itself can view (`canViewMap(characterId, mapId)`), ordered by name; every other tracking row (soft-deleted map, or one the character can't view) is counted in `otherCount` and never named, so a leftover row can't leak another map's name. A kicked/banned character fails `canViewMap`, so all its rows are counted.
+
+### stopTrackingEverywhere(characterId): Promise<{ removedMapIds }>
+Clear all of a character's tracking. Sets `ap_character.auto_track_new_maps = false` **first**, then deletes every tracking row, soft-deleted maps included (so restoring a map doesn't bring tracking back), each through `stopTrackingCharacter`, so every cleared map gets its `characterLogout`. Writing the setting first means a seed that starts afterwards sees the opt-out and adds nothing; a seed that read the setting just before the write can still insert a row, and calling this again clears it. No job cancel: the location-poll exits with `{ stopped: 'no-tracking' }` on its next tick. Returns the map ids a row was removed from.
 
 ### pruneTrackingForLostAccess(characterId): Promise<{ prunedMapIds }>
 Drop a character's tracking on every **live** map they can no longer view, and broadcast a `characterLogout` on each so live rosters forget them. Called from the `character-cleanup` affiliation sweep after a pilot's corp/alliance change is detected and `syncCharacterAuthz` has refreshed the cached affiliation: for each tracked map, `canViewMap(characterId, mapId)` is re-evaluated; a `false` result deletes the `(map, character)` row and fires `broadcastCharacterLogout`. Maps the pilot can still view (own private maps, a corp they stayed in) are untouched. The location-poll self-exits on its next tick once no tracking rows remain. Returns the pruned map ids.
@@ -34,6 +40,6 @@ The per-map default: the first time an account opens a map, auto-track all its *
 - **Authz:** any character with access to a non-soft-deleted map can opt themselves in. Access is *revoked* the other way by `pruneTrackingForLostAccess` (`canViewMap` re-check + `characterLogout`).
 
 ### Depends On
-- `@/lib/auth/rights` (`canViewMap`) — the view-access re-check in `pruneTrackingForLostAccess`.
-- `@/lib/realtime/characterLogout` (`broadcastCharacterLogout`) — roster eviction on stop and on prune.
+- `@/lib/auth/rights` (`canViewMap`) — the view-access checks in `pruneTrackingForLostAccess`, `seedTrackingForGainedAccess` and `listCharacterTracking`.
+- `@/lib/realtime/characterLogout` (`broadcastCharacterLogout`) — roster eviction on stop, stop-everywhere and prune.
 - `@/lib/log/logger` (`getLogger('job')`) — the start-tracking info line.

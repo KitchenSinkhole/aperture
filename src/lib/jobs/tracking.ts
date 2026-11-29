@@ -246,6 +246,70 @@ export async function seedTrackingForGainedAccess(
   return { seededMapIds };
 }
 
+export interface CharacterTracking {
+  /** Live maps the character is tracked on and can view, by name. */
+  maps: { mapId: bigint; name: string }[];
+  /** Tracking rows on any other map (soft-deleted, or not viewable by the character). */
+  otherCount: number;
+}
+
+/**
+ * Where a character is tracked, for an account-level view. Names only the live
+ * maps the character itself can view; every other row is counted, never named,
+ * so a row left on a map the character lost access to can't leak that map's name.
+ */
+export async function listCharacterTracking(characterId: bigint): Promise<CharacterTracking> {
+  const rows = await db
+    .select({ mapId: apMap.id, name: apMap.name, deletedAt: apMap.deletedAt })
+    .from(apMapCharacterTracking)
+    .innerJoin(apMap, eq(apMap.id, apMapCharacterTracking.mapId))
+    .where(eq(apMapCharacterTracking.characterId, characterId))
+    .orderBy(apMap.name);
+
+  const maps: CharacterTracking['maps'] = [];
+  let otherCount = 0;
+  for (const row of rows) {
+    if (row.deletedAt === null && (await canViewMap(characterId, row.mapId))) {
+      maps.push({ mapId: row.mapId, name: row.name });
+    } else {
+      otherCount += 1;
+    }
+  }
+  return { maps, otherCount };
+}
+
+/**
+ * Clear all of a character's tracking: turn `auto_track_new_maps` off, then
+ * delete every tracking row (soft-deleted maps included, so a restored map
+ * doesn't bring tracking back) through {@link stopTrackingCharacter}, which
+ * broadcasts `characterLogout` per map.
+ *
+ * The setting is written first so a seed that starts after it sees the opt-out
+ * and adds nothing. The location-poll exits on its own once the last row is gone.
+ *
+ * Returns the map ids a row was removed from.
+ */
+export async function stopTrackingEverywhere(
+  characterId: bigint,
+): Promise<{ removedMapIds: bigint[] }> {
+  await db
+    .update(apCharacter)
+    .set({ autoTrackNewMaps: false })
+    .where(eq(apCharacter.id, characterId));
+
+  const rows = await db
+    .select({ mapId: apMapCharacterTracking.mapId })
+    .from(apMapCharacterTracking)
+    .where(eq(apMapCharacterTracking.characterId, characterId));
+
+  const removedMapIds: bigint[] = [];
+  for (const { mapId } of rows) {
+    const { removed } = await stopTrackingCharacter({ mapId, characterId });
+    if (removed) removedMapIds.push(mapId);
+  }
+  return { removedMapIds };
+}
+
 export interface SeedTrackingArgs {
   mapId: bigint;
   userId: number;
