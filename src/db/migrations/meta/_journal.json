@@ -519,6 +519,20 @@
       "when": 1795281630966,
       "tag": "0074_killmail_system_value",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795912629593,
+      "tag": "0075_auto_track_new_maps",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795957213142,
+      "tag": "0076_auto_track_new_maps_since",
+      "breakpoints": true
     }
   ]
 }
