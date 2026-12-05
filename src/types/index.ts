@@ -814,6 +814,24 @@ export type SignatureIndicatorPrefs = {
   showUnscanned: boolean;
 };
 
+/** A heatmap the map canvas can draw. */
+export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills';
+
+/** Which kills a map heatmap asks for: every one in the last hour, or each system's newest. */
+export type MapKillView = 'hour' | 'latest';
+
+/** One recent killmail in a system on a map. */
+export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
+
+/** Which heatmap the map canvas is showing. */
+export type MapHeatmap = 'off' | HeatmapKind;
+
+/** One source of heat on the map canvas: a centre in flow coordinates and a strength in (0, 1]. */
+export type HeatSpot = { id: string; x: number; y: number; heat: number };
+
+/** The area of a heatmap at or above one heat level, as SVG path data in flow coordinates. */
+export type HeatZone = { level: number; path: string };
+
 /**
  * Raw (un-resolved) signature-indicator settings for the Account Settings dialog:
  * the global cap, the account's own override (`null` ⇒ use the global), and the
