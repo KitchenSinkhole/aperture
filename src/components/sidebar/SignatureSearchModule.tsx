@@ -12,7 +12,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { buildSigSearchResults, type SigSortField, type SigSortDir } from '@/lib/map/sigSearch';
+import {
+  buildSigSearchResults,
+  computeInChainSystemIds,
+  type SigSortField,
+  type SigSortDir,
+} from '@/lib/map/sigSearch';
 import { SIGNATURE_GROUP_CATALOG, labelForSignatureGroupKey } from '@/lib/map/signatureGroups';
 import { effectiveSignatureActivity } from '@/lib/map/siteActivity';
 import { formatAgoFromMs } from '@/lib/map/relativeTime';
@@ -20,6 +25,7 @@ import { systemClassColor } from '@/components/map/styling';
 import { classTagLabel } from '@/lib/tagging/display';
 import { cn } from '@/lib/utils';
 import type {
+  MapConnectionEdge,
   MapSignature,
   MapSystemNode,
   SigSearchFilters,
@@ -97,6 +103,8 @@ function ActivityGlyph({ sig }: { sig: MapSignature }) {
 interface Props {
   signatures: MapSignature[];
   systems: MapSystemNode[];
+  connections: MapConnectionEdge[];
+  homeMapSystemId: string | null;
   filters: SigSearchFilters;
   onFiltersChange: (f: SigSearchFilters) => void;
   onNavigate: (systemId: string, sigId: string) => void;
@@ -106,6 +114,8 @@ interface Props {
 export function SignatureSearchModule({
   signatures,
   systems,
+  connections,
+  homeMapSystemId,
   filters,
   onFiltersChange,
   onNavigate,
@@ -130,9 +140,23 @@ export function SignatureSearchModule({
     return () => clearTimeout(t);
   }, [inputName]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const chainSystemIds = useMemo(
+    () => computeInChainSystemIds(systems, connections, homeMapSystemId),
+    [systems, connections, homeMapSystemId],
+  );
+
   const rows = useMemo(
-    () => buildSigSearchResults(signatures, systems, filters, sortField, sortDir, now),
-    [signatures, systems, filters, sortField, sortDir, now],
+    () =>
+      buildSigSearchResults(
+        signatures,
+        systems,
+        filters,
+        sortField,
+        sortDir,
+        now,
+        chainSystemIds,
+      ),
+    [signatures, systems, filters, sortField, sortDir, now, chainSystemIds],
   );
 
   function handleSortHeader(field: SigSortField) {
@@ -300,6 +324,21 @@ export function SignatureSearchModule({
             ))}
           </div>
         </div>
+
+        {chainSystemIds && (
+          <label
+            className="flex h-7 cursor-pointer items-center gap-1.5 text-xs font-medium"
+            title="Show only signatures in Home and systems connected to it by wormholes"
+          >
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={filters.inChain}
+              onChange={(e) => onFiltersChange({ ...filters, inChain: e.target.checked })}
+            />
+            Home chain only
+          </label>
+        )}
       </div>
 
       {/* Results table */}

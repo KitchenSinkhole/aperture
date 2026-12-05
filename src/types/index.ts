@@ -1309,6 +1309,8 @@ export type SigSearchFilters = {
   includeSignatures: boolean;
   /** Effective site-safety to include; `null` = any. */
   activity: SignatureActivity | null;
+  /** Show only sigs in the Home chain; ignored on maps without a Home. */
+  inChain: boolean;
 };
 
 // --- Observability: health probe (Phase 1) ---
