@@ -31,6 +31,15 @@ Groups `plan.hops` into segments, in travel order.
 
 ---
 
+### routeChainWaypoints(plan: RoutePlan, { pilotSystemId }): number[]
+The autopilot waypoints for a route that leaves the stargate network. A **chain** is a maximal run of consecutive `wh` / `eve_scout` hops, whatever space it passes through. Each chain contributes its entry system (the hop before the run) and its exit system (the run's last hop), in travel order, followed by the destination. `gate` and `jumpbridge` hops end a chain and add no waypoint of their own.
+
+A chain that leaves from the route's first system contributes that system unless `pilotSystemId` (the EVE system the receiving pilot is in) is that system, and never when it is J-space.
+
+**Returns:** EVE system ids with consecutive repeats removed. A route with no chain yields just the destination; `[]` when the plan is unreachable or has fewer than two hops.
+
+---
+
 ### routeSegmentTokens(seg: RouteSegment): RouteInstructionToken[]
 One segment as an ordered token list — the single source of the instruction wording, shared by the on-screen render and the clipboard text. Systems and sig codes are separate token kinds so the UI can tint a system by its map colour and set a sig code in mono; `text` tokens carry the connecting prose. An unscanned wormhole yields a `text` placeholder, not a `sig` token.
 

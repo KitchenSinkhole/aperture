@@ -197,6 +197,50 @@ function mergeTransits(hops: RouteHop[], segments: RouteSegment[]): RouteSegment
   return merged;
 }
 
+const isHoleHop = (hop: RouteHop | undefined) => hop?.via === 'wh' || hop?.via === 'eve_scout';
+
+/**
+ * The autopilot waypoints for flying a route that leaves the stargate network:
+ * for each run of wormhole / EVE-Scout hops the system where it is entered and
+ * the system where it is left, in travel order, then the destination. Jumpbridges
+ * end a run and add nothing, since the in-game autopilot takes them itself.
+ *
+ * A run that leaves from the route's first system adds that system unless the
+ * pilot is already in it, and never when it is J-space.
+ *
+ * **Returns:** EVE system ids without consecutive repeats; `[]` when the plan is
+ * unreachable or never moves.
+ */
+export function routeChainWaypoints(
+  plan: RoutePlan,
+  { pilotSystemId }: { pilotSystemId: number },
+): number[] {
+  const hops = plan.hops;
+  if (!plan.reachable || hops.length < 2) return [];
+
+  const ids: number[] = [];
+  const push = (hop: RouteHop) => {
+    if (ids[ids.length - 1] !== hop.systemId) ids.push(hop.systemId);
+  };
+
+  for (let i = 1; i < hops.length; i++) {
+    if (!isHoleHop(hops[i])) continue;
+    if (!isHoleHop(hops[i - 1])) {
+      const entry = hops[i - 1]!;
+      const atOrigin = i === 1;
+      const wanted =
+        !atOrigin ||
+        (entry.systemId !== pilotSystemId && routeSpaceKind(entry.security, entry.name) !== 'jspace');
+      if (wanted) {
+        push(entry);
+      }
+    }
+    if (!isHoleHop(hops[i + 1])) push(hops[i]!);
+  }
+  push(hops[hops.length - 1]!);
+  return ids;
+}
+
 const UNSCANNED = 'an unscanned sig';
 
 const t = (text: string): RouteInstructionToken => ({ kind: 'text', text });
