@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildSigSearchResults } from '@/lib/map/sigSearch';
-import type { MapSignature, MapSystemNode, SigSearchFilters } from '@/types';
+import { buildSigSearchResults, computeInChainSystemIds } from '@/lib/map/sigSearch';
+import type { MapConnectionEdge, MapSignature, MapSystemNode, SigSearchFilters } from '@/types';
 
 const NOW = new Date('2026-06-11T12:00:00Z').getTime();
 
@@ -58,7 +58,31 @@ const BASE: SigSearchFilters = {
   includeAnomalies: true,
   includeSignatures: true,
   activity: null,
+  inChain: true,
 };
+
+function makeConnection(
+  source: string,
+  target: string,
+  scope: MapConnectionEdge['scope'] = 'wh',
+): MapConnectionEdge {
+  return {
+    id: `${source}-${target}`,
+    source,
+    target,
+    scope,
+    massStatus: 'fresh',
+    jumpMassClass: null,
+    eolStage: 'none',
+    preserveMass: false,
+    isRolling: false,
+    isStatic: false,
+    sourceBubbled: false,
+    targetBubbled: false,
+    eolAt: null,
+    createdAt: new Date(NOW).toISOString(),
+  };
+}
 
 describe('buildSigSearchResults', () => {
   it('returns all rows when filters are empty', () => {
@@ -294,5 +318,75 @@ describe('buildSigSearchResults', () => {
   it('returns an empty array for empty signatures input', () => {
     const sys = makeSystem({ id: 's1', name: 'J123456' });
     expect(buildSigSearchResults([], [sys], BASE, 'sigId', 'asc', NOW)).toEqual([]);
+  });
+});
+
+describe('computeInChainSystemIds', () => {
+  const systems = ['home', 'a', 'b', 'c'].map((id) => makeSystem({ id, name: id }));
+  const ids = (set: Set<string> | null) => (set ? [...set].sort() : null);
+
+  it('includes the Home and every system reachable through wormholes, in either direction', () => {
+    const out = computeInChainSystemIds(
+      systems,
+      [makeConnection('home', 'a'), makeConnection('b', 'a')],
+      'home',
+    );
+    expect(ids(out)).toEqual(['a', 'b', 'home']);
+  });
+
+  it.each(['stargate', 'jumpbridge', 'abyssal'] as const)(
+    'ends the chain at a %s connection, including wormholes beyond it',
+    (scope) => {
+      const out = computeInChainSystemIds(
+        systems,
+        [makeConnection('home', 'a'), makeConnection('a', 'b', scope), makeConnection('b', 'c')],
+        'home',
+      );
+      expect(ids(out)).toEqual(['a', 'home']);
+    },
+  );
+
+  it('keeps a system with a wormhole route even when it also has a stargate link', () => {
+    const out = computeInChainSystemIds(
+      systems,
+      [makeConnection('home', 'a', 'stargate'), makeConnection('home', 'a')],
+      'home',
+    );
+    expect(ids(out)).toEqual(['a', 'home']);
+  });
+
+  it('is just the Home when it has no connections', () => {
+    expect(ids(computeInChainSystemIds(systems, [makeConnection('a', 'b')], 'home'))).toEqual(['home']);
+  });
+
+  it('returns null without a Home', () => {
+    expect(computeInChainSystemIds(systems, [], null)).toBeNull();
+  });
+
+  it('returns null when the Home is not among the systems', () => {
+    expect(computeInChainSystemIds(systems, [], 'gone')).toBeNull();
+  });
+});
+
+describe('buildSigSearchResults — inChain', () => {
+  const systems = ['home', 'island'].map((id) => makeSystem({ id, name: id }));
+  const createdAt = new Date(NOW).toISOString();
+  const sigs = [
+    makeSig({ id: '1', sigId: 'AAA', mapSystemId: 'home', createdAt }),
+    makeSig({ id: '2', sigId: 'BBB', mapSystemId: 'island', createdAt }),
+  ];
+  const run = (filters: SigSearchFilters, chain: Set<string> | null) =>
+    buildSigSearchResults(sigs, systems, filters, 'sigId', 'asc', NOW, chain).map((r) => r.sig.sigId);
+
+  it('drops sigs outside the chain when ticked', () => {
+    expect(run(BASE, new Set(['home']))).toEqual(['AAA']);
+  });
+
+  it('shows every sig when unticked', () => {
+    expect(run({ ...BASE, inChain: false }, new Set(['home']))).toEqual(['AAA', 'BBB']);
+  });
+
+  it('shows every sig when ticked but there is no chain', () => {
+    expect(run(BASE, null)).toEqual(['AAA', 'BBB']);
   });
 });
