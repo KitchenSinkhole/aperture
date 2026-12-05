@@ -4,12 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatZones } from '@/components/map/HeatmapLayer';
-import { useMapHeatmap } from '@/components/map/useMapHeatmap';
+import { useHeatmapStrength, useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { HEAT_LEVELS, zoneOpacity } from '@/lib/map/heatField';
 
 function Harness() {
   const [heatmap, setHeatmap] = useMapHeatmap();
   return <HeatmapControl value={heatmap} onChange={setHeatmap} />;
+}
+
+function MapZones() {
+  const [strength] = useHeatmapStrength();
+  return <HeatZones kind="gas" spots={[{ id: 'a', x: 0, y: 0, heat: 1 }]} strength={strength} />;
 }
 
 describe('map heatmap UI', () => {
@@ -136,37 +141,29 @@ describe('map heatmap UI', () => {
     expect(paths.every((p) => p.getAttribute('d')!.startsWith('M'))).toBe(true);
   });
 
-  it('keys each map band with the same colour and opacity', async () => {
-    const spots = [{ id: 'a', x: 0, y: 0, heat: 1 }];
-    act(() =>
-      root.render(
-        <>
-          <Harness />
-          <HeatZones kind="scanNeed" spots={spots} />
-        </>,
-      ),
-    );
-    await choose('Unscanned signatures');
-    const steps = Array.from(
-      container.querySelectorAll<HTMLElement>('[data-slot="heatmap-scale"] > span'),
-    );
+  it('draws each map band cut out of the one around it', () => {
+    act(() => root.render(<HeatZones kind="gas" spots={[{ id: 'a', x: 0, y: 0, heat: 1 }]} />));
     const bands = Array.from(container.querySelectorAll('path[data-heat-level]'));
-    expect(steps).toHaveLength(HEAT_LEVELS.length);
     expect(bands).toHaveLength(HEAT_LEVELS.length);
     HEAT_LEVELS.forEach((level, i) => {
-      expect(Number(steps[i]!.style.opacity)).toBeCloseTo(zoneOpacity('scanNeed', level));
-      expect(Number(bands[i]!.getAttribute('fill-opacity'))).toBeCloseTo(
-        zoneOpacity('scanNeed', level),
-      );
+      expect(Number(bands[i]!.getAttribute('fill-opacity'))).toBeCloseTo(zoneOpacity('gas', level));
       expect(bands[i]!.getAttribute('fill-rule')).toBe('evenodd');
     });
+  });
+
+  it('keys the heatmap with a smooth line along its colour ramp', async () => {
+    act(() => root.render(<Harness />));
+    await choose('Gas sites');
+    const scale = container.querySelector<HTMLElement>('[data-slot="heatmap-scale"]')!;
+    expect(scale.style.background).toContain('linear-gradient');
+    expect(scale.childElementCount).toBe(0);
   });
 
   const slider = () =>
     document.querySelector<HTMLInputElement>('input[aria-label="Heatmap opacity"]')!;
   const bandOpacities = () =>
-    Array.from(container.querySelectorAll<HTMLElement>('[data-slot="heatmap-scale"] > span'), (s) =>
-      Number(s.style.opacity),
+    Array.from(container.querySelectorAll('path[data-heat-level]'), (path) =>
+      Number(path.getAttribute('fill-opacity')),
     );
   const menuItem = (text: string) =>
     Array.from(document.querySelectorAll('[data-slot="menu-item"]')).find((el) =>
@@ -181,9 +178,17 @@ describe('map heatmap UI', () => {
   }
 
   it('adjusts opacity from invisible to opaque, and resets it', async () => {
-    act(() => root.render(<Harness />));
+    act(() =>
+      root.render(
+        <>
+          <Harness />
+          <MapZones />
+        </>,
+      ),
+    );
     await choose('Gas sites');
     const usual = bandOpacities();
+    expect(usual).toHaveLength(HEAT_LEVELS.length);
     await click(trigger());
     expect(slider().value).toBe('50');
     expect(menuItem('Reset opacity')).toBeUndefined();
