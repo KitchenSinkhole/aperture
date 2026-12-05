@@ -89,6 +89,9 @@ import {
   useRealtimeEvents,
   useReconnectResync,
 } from '@/lib/realtime/useRealtime';
+import { HeatmapControl } from '@/components/map/HeatmapControl';
+import { HeatmapLayer } from '@/components/map/HeatmapLayer';
+import { useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { RoutePlannerModule } from '@/components/sidebar/RoutePlannerModule';
 import { KillStatsModule } from '@/components/sidebar/KillStatsModule';
 import { SystemGraphModule } from '@/components/sidebar/SystemGraphModule';
@@ -405,6 +408,7 @@ export function MapCanvas({
   // direct scanner paste also removes missing sigs, then disarms itself.
   const [lazyDeleteSigs, setLazyDeleteSigs] = useState(false);
   const [viewData, setViewData] = useState<MapViewData>(data);
+  const [heatmap, setHeatmap] = useMapHeatmap();
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
   // Captured via ReactFlow's onInit so the manual-add flow can place new nodes
@@ -2003,30 +2007,33 @@ export function MapCanvas({
             ref={flowWrapperRef}
             className="relative h-full overflow-hidden rounded-lg ring-1 ring-foreground/10"
           >
-            {selectedSystemIds.size > 1 &&
-              deletableSelectedSystemIds.length > 0 &&
-              !subchainPreview &&
-              !disconnectedPreview && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={removeSelectedSystems}
-                  title={
-                    lockedSelectedCount > 0
-                      ? `${lockedSelectedCount} locked system${lockedSelectedCount > 1 ? 's' : ''} excluded — unlock to remove`
-                      : undefined
-                  }
-                  className="nodrag nopan absolute right-2 top-2 z-10"
-                >
-                  <Trash2 />
-                  Remove {deletableSelectedSystemIds.length}
-                  {lockedSelectedCount > 0 && (
-                    <span className="ml-1 text-[10px] opacity-80">
-                      ({lockedSelectedCount} locked)
-                    </span>
-                  )}
-                </Button>
-              )}
+            <div className="pointer-events-none absolute right-2 top-2 z-10 flex items-start gap-1">
+              {selectedSystemIds.size > 1 &&
+                deletableSelectedSystemIds.length > 0 &&
+                !subchainPreview &&
+                !disconnectedPreview && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={removeSelectedSystems}
+                    title={
+                      lockedSelectedCount > 0
+                        ? `${lockedSelectedCount} locked system${lockedSelectedCount > 1 ? 's' : ''} excluded — unlock to remove`
+                        : undefined
+                    }
+                    className="nodrag nopan pointer-events-auto"
+                  >
+                    <Trash2 />
+                    Remove {deletableSelectedSystemIds.length}
+                    {lockedSelectedCount > 0 && (
+                      <span className="ml-1 text-[10px] opacity-80">
+                        ({lockedSelectedCount} locked)
+                      </span>
+                    )}
+                  </Button>
+                )}
+              <HeatmapControl value={heatmap} onChange={setHeatmap} />
+            </div>
             <TransitSignaturePrompt
               systems={viewData.systems}
               connections={viewData.connections}
@@ -2106,6 +2113,15 @@ export function MapCanvas({
               proOptions={{ hideAttribution: true }}
             >
               <Background />
+              {heatmap !== 'off' && (
+                <HeatmapLayer
+                  kind={heatmap}
+                  mapId={viewData.map.id}
+                  systems={viewData.systems}
+                  signatures={viewData.signatures}
+                  thresholdMinutes={signatureIndicators.thresholdMinutes}
+                />
+              )}
               <Controls showInteractive={false} />
             </ReactFlow>
             <MapContextMenu
