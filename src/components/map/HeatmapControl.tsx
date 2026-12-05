@@ -14,7 +14,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from '@/components/ui/menu';
-import { HEAT_LEVELS, zoneColor, zoneOpacity } from '@/lib/map/heatField';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatColor } from '@/lib/map/heatmap';
 import type { HeatmapKind, MapHeatmap } from '@/types';
 import { useHeatmapStrength } from './useMapHeatmap';
@@ -77,15 +76,7 @@ function OpacityItem({
 }
 
 // Sits straight on the map with no panel, so the text carries its own shadow.
-function HeatmapKey({
-  kind,
-  strength,
-  onClose,
-}: {
-  kind: HeatmapKind;
-  strength: number;
-  onClose: () => void;
-}) {
+function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void }) {
   const { label, lowLabel, highLabel } = HEATMAPS[kind];
   return (
     <div data-slot="heatmap-legend" className="text-foreground w-52 [text-shadow:0_1px_3px_black]">
@@ -101,24 +92,15 @@ function HeatmapKey({
           <X />
         </Button>
       </div>
-      {/* Painted like the map's bands, over the same backing, so the two match. */}
       <div
         aria-hidden
         data-slot="heatmap-scale"
-        className="bg-card mt-0.5 flex h-2 overflow-hidden rounded-full border"
-      >
-        {HEAT_LEVELS.map((level) => (
-          <span
-            key={level}
-            className="flex-1"
-            style={{
-              background: zoneColor(kind, level),
-              opacity: zoneOpacity(kind, level, strength),
-            }}
-          />
-        ))}
-      </div>
-      <div className="text-muted-foreground mt-0.5 flex justify-between text-[11px]">
+        className="mt-2 h-[3px] rounded-full"
+        style={{
+          background: `linear-gradient(90deg, ${[0, 0.5, 1].map((t) => heatColor(kind, t)).join(', ')})`,
+        }}
+      />
+      <div className="text-muted-foreground mt-[5px] flex justify-between text-[11px]">
         <span>{lowLabel}</span>
         <span>{highLabel}</span>
       </div>
@@ -184,9 +166,7 @@ export function HeatmapControl({
           )}
         </MenuContent>
       </Menu>
-      {value !== 'off' && (
-        <HeatmapKey kind={value} strength={strength} onClose={() => onChange('off')} />
-      )}
+      {value !== 'off' && <HeatmapKey kind={value} onClose={() => onChange('off')} />}
     </div>
   );
 }

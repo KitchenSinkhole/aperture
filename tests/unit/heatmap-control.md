@@ -8,5 +8,5 @@
 - Ignoring an unrecognised stored choice.
 - Persisting and restoring the choice, including when storage refuses writes.
 - A click-through zone path per heat level reached.
-- The key's steps and the map's bands share colour strength.
+- The map's bands cut out of one another at their own opacity, and the key's smooth colour line.
 - The opacity slider's range from invisible to opaque, persisting, resetting, and ignoring an invalid stored value.
