@@ -328,7 +328,7 @@ export function SignatureSearchModule({
         {chainSystemIds && (
           <label
             className="flex h-7 cursor-pointer items-center gap-1.5 text-xs font-medium"
-            title="Only signatures in systems linked to Home through wormholes"
+            title="Show only signatures in Home and systems connected to it by wormholes"
           >
             <input
               type="checkbox"
@@ -336,7 +336,7 @@ export function SignatureSearchModule({
               checked={filters.inChain}
               onChange={(e) => onFiltersChange({ ...filters, inChain: e.target.checked })}
             />
-            In Chain
+            Home chain only
           </label>
         )}
       </div>

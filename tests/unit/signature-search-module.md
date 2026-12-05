@@ -1,6 +1,6 @@
 ## signature-search-module.test.tsx
 
-**Purpose:** Component tests for the "In Chain" filter of `src/components/sidebar/SignatureSearchModule.tsx`.
+**Purpose:** Component tests for the "Home chain only" filter of `src/components/sidebar/SignatureSearchModule.tsx`.
 **File:** `tests/unit/signature-search-module.test.tsx`
 
 Renders the real module over two systems with one signature each, both as static markup and mounted in jsdom.

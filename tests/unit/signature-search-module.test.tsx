@@ -116,10 +116,10 @@ const render = (overrides?: Overrides) => renderToStaticMarkup(element(overrides
 
 const checkbox = (html: string) => html.match(/<input type="checkbox"[^>]*>/)?.[0];
 
-describe('SignatureSearchModule — In Chain', () => {
+describe('SignatureSearchModule — Home chain only', () => {
   it('renders the checkbox ticked and hides sigs outside the Home chain', () => {
     const html = render();
-    expect(html).toContain('In Chain');
+    expect(html).toContain('Home chain only');
     expect(checkbox(html)).toContain('checked=""');
     expect(html).toContain('AAA');
     expect(html).not.toContain('BBB');
@@ -138,13 +138,13 @@ describe('SignatureSearchModule — In Chain', () => {
 
   it('omits the checkbox and shows every sig on a map without a Home', () => {
     const html = render({ homeMapSystemId: null });
-    expect(html).not.toContain('In Chain');
+    expect(html).not.toContain('Home chain only');
     expect(html).toContain('AAA');
     expect(html).toContain('BBB');
   });
 });
 
-describe('SignatureSearchModule — In Chain, mounted', () => {
+describe('SignatureSearchModule — Home chain only, mounted', () => {
   let container: HTMLDivElement;
   let root: Root;
 
