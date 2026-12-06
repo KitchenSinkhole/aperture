@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import {
   setConnectionTravelAnimationAction,
   setMainCharacterAction,
+  setRouteAllowZarzakhAction,
   setSignatureIndicatorPrefsAction,
 } from '@/app/(app)/actions/account';
 import { AccountApiTokens } from './AccountApiTokens';
@@ -70,6 +71,7 @@ export function AccountSettingsDialog({
   mainCharacterId,
   activeCharacter,
   travelAnimation,
+  routeAllowZarzakh,
   signatureIndicators,
   soundPrefs,
 }: {
@@ -79,12 +81,14 @@ export function AccountSettingsDialog({
   mainCharacterId: string | null;
   activeCharacter: { id: string; name: string };
   travelAnimation: boolean;
+  routeAllowZarzakh: boolean;
   signatureIndicators: SignatureIndicatorAccountSettings;
   soundPrefs: SoundPrefs;
 }) {
   // Optimistic local copy so the "Main" marker moves immediately on success.
   const [mainId, setMainId] = useState(mainCharacterId);
   const [travelOn, setTravelOn] = useState(travelAnimation);
+  const [zarzakhOn, setZarzakhOn] = useState(routeAllowZarzakh);
   const [pending, startTransition] = useTransition();
 
   // Signature-indicator prefs. The threshold is edited in hours; blank ⇒ use the
@@ -217,6 +221,17 @@ export function AccountSettingsDialog({
     });
   }
 
+  function onToggleZarzakh(next: boolean) {
+    setZarzakhOn(next);
+    startTransition(async () => {
+      const result = await setRouteAllowZarzakhAction(next);
+      if (!result.ok) {
+        setZarzakhOn(!next);
+        toast.error(result.error);
+      }
+    });
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-md flex-col">
@@ -284,6 +299,24 @@ export function AccountSettingsDialog({
               disabled={pending}
               onChange={(e) => onToggleTravel(e.target.checked)}
               aria-label="Show connection travel animation"
+            />
+          </label>
+
+          <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+            <div className="flex flex-1 flex-col gap-0.5">
+              <span className="font-medium text-foreground">Allow routing through Zarzakh</span>
+              <span className="text-xs text-muted-foreground">
+                Entering Zarzakh locks you to the gate you came in by, so routes never pass through
+                it unless this is on. Routes to or from Zarzakh work either way.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={zarzakhOn}
+              disabled={pending}
+              onChange={(e) => onToggleZarzakh(e.target.checked)}
+              aria-label="Allow routing through Zarzakh"
             />
           </label>
 

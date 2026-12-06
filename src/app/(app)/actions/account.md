@@ -1,6 +1,6 @@
 ## account.ts
 
-**Purpose:** Account self-service Server Actions over `ap_user` — set the main character, toggle preferences (travel animation, signature indicators), save the map layout, and delete the account.
+**Purpose:** Account self-service Server Actions over `ap_user` — set the main character, toggle preferences (travel animation, routing through Zarzakh, signature indicators), save the map layout, and delete the account.
 **File:** `src/app/(app)/actions/account.ts`
 
 ---
@@ -14,6 +14,11 @@ Sets `ap_user.main_character_id` to `targetCharacterId` for the current account.
 
 ### setConnectionTravelAnimationAction(enabled: boolean): Promise<AccountActionResult>
 Sets `ap_user.connection_travel_animation` for the current account. Revalidates the `/` layout so the toggle's initial state (threaded through the app layout) and any open map reflect the change. Always returns `{ ok: true }` — there is nothing to validate beyond the session.
+
+---
+
+### setRouteAllowZarzakhAction(enabled: boolean): Promise<AccountActionResult>
+Sets `ap_user.route_allow_zarzakh` for the current account — whether the route planner may route through Zarzakh (off ⇒ it is a dead end, reachable but never passed through). Revalidates the `/` layout so an open map's Routes panel receives the new value and re-plans. Always returns `{ ok: true }`.
 
 ---
 

@@ -12,6 +12,7 @@ vi.mock('@/lib/sounds/prefsSync', () => ({
 vi.mock('@/app/(app)/actions/account', () => ({
   setConnectionTravelAnimationAction: vi.fn(async () => ({ ok: true })),
   setMainCharacterAction: vi.fn(async () => ({ ok: true })),
+  setRouteAllowZarzakhAction: vi.fn(async () => ({ ok: true })),
   setSignatureIndicatorPrefsAction: vi.fn(async () => ({ ok: true })),
   setSoundPrefsAction: vi.fn(async () => ({ ok: true })),
   deleteAccountAction: vi.fn(async () => ({ ok: true })),
@@ -101,6 +102,7 @@ function dialog(prefs: SoundPrefs) {
       mainCharacterId="1"
       activeCharacter={{ id: '1', name: 'Pilot' }}
       travelAnimation={false}
+      routeAllowZarzakh={false}
       signatureIndicators={{
         globalThresholdMinutes: 180,
         userThresholdMinutes: null,
