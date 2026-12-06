@@ -113,17 +113,29 @@ function MenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
   return <MenuPrimitive.RadioGroup data-slot="menu-radio-group" {...props} />
 }
 
-function MenuRadioItem({ className, children, ...props }: MenuPrimitive.RadioItem.Props) {
+function MenuGroup({ ...props }: MenuPrimitive.Group.Props) {
+  return <MenuPrimitive.Group data-slot="menu-group" {...props} />
+}
+
+function MenuRadioItem({
+  className,
+  children,
+  indicatorSide = "start",
+  ...props
+}: MenuPrimitive.RadioItem.Props & { indicatorSide?: "start" | "end" }) {
   return (
     <MenuPrimitive.RadioItem
       data-slot="menu-radio-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-2 pl-7 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-muted data-highlighted:text-foreground",
+        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-muted data-highlighted:text-foreground",
+        indicatorSide === "start" ? "pr-2 pl-7" : "pr-7 pl-2",
         className
       )}
       {...props}
     >
-      <MenuPrimitive.RadioItemIndicator className="absolute left-2 flex items-center">
+      <MenuPrimitive.RadioItemIndicator
+        className={cn("absolute flex items-center", indicatorSide === "start" ? "left-2" : "right-2")}
+      >
         <CheckIcon className="size-3.5" />
       </MenuPrimitive.RadioItemIndicator>
       {children}
@@ -177,6 +189,7 @@ export {
   MenuSubmenu,
   MenuSubmenuTrigger,
   MenuSubmenuContent,
+  MenuGroup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuCheckboxItem,

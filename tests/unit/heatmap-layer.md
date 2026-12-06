@@ -1,0 +1,12 @@
+## heatmap-layer.test.tsx
+
+**Purpose:** Tests `HeatmapLayer` (`src/components/map/HeatmapLayer.tsx`) mounted in a real `ReactFlow`.
+**File:** `tests/unit/heatmap-layer.test.tsx`
+
+### Covers
+- Zones render in the viewport portal and follow a moving node.
+- Moving a system without heat does not recompute the zones.
+- Site heatmaps draw only for their own signature group.
+- The kill heatmap draws from the fetched kills, and a burst of live kill notifications for the map causes one refetch.
+- The latest-kill heatmap asks for each system's newest kill and burns hottest for a fresh one.
+- Zones disappear when the system's signatures no longer need attention.
