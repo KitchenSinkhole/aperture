@@ -19,7 +19,7 @@ Nearest-hub distance keyed by EVE solar-system id, memoized for the process life
 
 Delegates to `nearestHubOnGraph` with `apertureConfig.ROUTE_HUBS`.
 
-**Returns:** a map covering every system gate-connected to at least one hub. Systems on a disjoint gate network (isolated Pochven, Zarzakh) and wormhole systems are absent.
+**Returns:** a map covering every system gate-connected to at least one hub. Systems with no gate route to a hub (isolated Pochven) and wormhole systems are absent. Zarzakh is a dead end: it has its own distance, but no other system's distance runs through it.
 
 ---
 
