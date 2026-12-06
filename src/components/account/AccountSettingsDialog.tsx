@@ -306,8 +306,7 @@ export function AccountSettingsDialog({
             <div className="flex flex-1 flex-col gap-0.5">
               <span className="font-medium text-foreground">Allow routing through Zarzakh</span>
               <span className="text-xs text-muted-foreground">
-                Entering Zarzakh locks you to the gate you came in by, so routes never pass through
-                it unless this is on. Routes to or from Zarzakh work either way.
+                Entering Zarzakh locks you to the gate you came in by. Routes to or from Zarzakh work regardless of this setting.
               </span>
             </div>
             <input
