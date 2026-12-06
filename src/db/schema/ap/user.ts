@@ -47,6 +47,10 @@ export const apUser = pgTable('ap_user', {
   routeAvoidCritical: boolean('route_avoid_critical').notNull().default(false),
   routeAvoidEol: boolean('route_avoid_eol').notNull().default(false),
   routeIncludeEveScout: boolean('route_include_eve_scout').notNull().default(false),
+  // Off by default: a pilot entering Zarzakh is locked to the gate they arrived
+  // by, so the planner treats it as a dead end (reachable, never passed through)
+  // unless the account opts in. Set from Account settings, not the Routes panel.
+  routeAllowZarzakh: boolean('route_allow_zarzakh').notNull().default(false),
   // User API account block. Blocked while `api_blocked_at IS NOT NULL AND
   // (api_blocked_until IS NULL OR api_blocked_until > now())`; NULL until means
   // indefinite. `api_blocked_at` outlives the block: it is when the most recent
