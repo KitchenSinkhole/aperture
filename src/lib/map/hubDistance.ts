@@ -1,5 +1,6 @@
 import 'server-only';
 import { apertureConfig } from '../../../aperture.config';
+import { ZARZAKH_SYSTEM_ID } from './gateGraph';
 import { getGateGraph } from './routePlanner';
 
 /**
@@ -22,8 +23,9 @@ let hubDistancePromise: Promise<Map<number, HubDistance>> | null = null;
  * Nearest-hub jump distance for every gate-connected system, memoized for the
  * process lifetime (the stargate graph is static SDE data).
  *
- * Systems on a gate network disjoint from all five hubs (isolated Pochven,
- * Zarzakh, wormhole space) are absent from the map.
+ * Systems with no gate route to any of the five hubs (isolated Pochven,
+ * wormhole space) are absent from the map. Zarzakh is a dead end: it gets its
+ * own distance, but no system's distance is measured through it.
  */
 export function nearestHubJumps(): Promise<Map<number, HubDistance>> {
   if (!hubDistancePromise) hubDistancePromise = computeNearestHubJumps();
@@ -60,6 +62,7 @@ export function nearestHubOnGraph(
   let head = 0;
   while (head < queue.length) {
     const current = queue[head++]!;
+    if (current === ZARZAKH_SYSTEM_ID) continue;
     const entry = dist.get(current)!;
     for (const next of adjacency.get(current) ?? []) {
       if (dist.has(next)) continue;

@@ -149,7 +149,7 @@ describe('planRoutes instrumentation', () => {
       avoidCritical: false,
       avoidEol: false,
       includeEveScout: false,
-    } });
+    }, allowZarzakh: false });
     expect(histogram(metrics.snapshot(), ROUTE_PLAN_DURATION_MS)!.count).toBe(1);
   });
 });

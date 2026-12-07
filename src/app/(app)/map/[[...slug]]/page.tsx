@@ -116,6 +116,7 @@ export default async function MapPage({ params }: { params: Promise<{ slug?: str
         mainCharacterId={mainCharacterId == null ? null : Number(mainCharacterId)}
         viewerUserId={session.userId}
         routePrefs={routeConfig.prefs}
+        routeAllowZarzakh={routeConfig.allowZarzakh}
         routeDestinations={routeConfig.destinations}
         mapLayout={mapLayout}
       />

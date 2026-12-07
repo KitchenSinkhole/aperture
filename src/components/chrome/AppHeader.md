@@ -11,6 +11,7 @@
 | characters | `PanelCharacter[]` | yes | Account roster (incl. `authzLevel`), forwarded to the panel |
 | mainCharacterId | `string \| null` | yes | The account's main, forwarded to the panel |
 | travelAnimation | boolean | yes | The account's connection-travel-animation toggle, forwarded to the panel |
+| routeAllowZarzakh | boolean | yes | The account's allow-routing-through-Zarzakh toggle, forwarded to the panel |
 | signatureIndicators | SignatureIndicatorAccountSettings | yes | The account's signature-indicator settings, forwarded to the panel |
 | soundPrefs | SoundPrefs | yes | The account's sound preferences, forwarded to the panel |
 

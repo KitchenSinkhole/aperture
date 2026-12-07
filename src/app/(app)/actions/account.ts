@@ -67,6 +67,21 @@ export async function setConnectionTravelAnimationAction(
 }
 
 /**
+ * Toggle whether the route planner may route through Zarzakh. Off, Zarzakh is a
+ * dead end: a route can start or end there but never passes through it.
+ * Revalidates the layout so an open Routes panel recomputes with the new value.
+ */
+export async function setRouteAllowZarzakhAction(enabled: boolean): Promise<AccountActionResult> {
+  const session = await requireSession();
+  await db
+    .update(apUser)
+    .set({ routeAllowZarzakh: enabled, updatedAt: new Date() })
+    .where(eq(apUser.id, session.userId));
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/**
  * Persist the account's stale/unscanned signature-indicator preferences: the two
  * on/off toggles and an optional stale-threshold override. The override is capped
  * at the global default (`ap_instance`) — a user may make the indicator *more*

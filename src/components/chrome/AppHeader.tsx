@@ -14,6 +14,7 @@ export async function AppHeader({
   characters,
   mainCharacterId,
   travelAnimation,
+  routeAllowZarzakh,
   signatureIndicators,
   soundPrefs,
 }: {
@@ -21,6 +22,7 @@ export async function AppHeader({
   characters: PanelCharacter[];
   mainCharacterId: string | null;
   travelAnimation: boolean;
+  routeAllowZarzakh: boolean;
   signatureIndicators: SignatureIndicatorAccountSettings;
   soundPrefs: SoundPrefs;
 }) {
@@ -52,6 +54,7 @@ export async function AppHeader({
             characters={characters}
             mainCharacterId={mainCharacterId}
             travelAnimation={travelAnimation}
+            routeAllowZarzakh={routeAllowZarzakh}
             signatureIndicators={signatureIndicators}
             soundPrefs={soundPrefs}
           />

@@ -6,7 +6,7 @@
 ---
 
 ### getGateGraph(): Promise<{ adjacency: Map<number, number[]>; trueSec: Map<number, number> }>
-The cached undirected K-space stargate adjacency plus each system's `true_sec` (for safety weighting). Loaded once from `universe_stargate_edge` + `universe_system` and memoized for the process lifetime (the SDE is static; a re-ingest needs a restart). Both edge directions are indexed defensively.
+The cached undirected K-space stargate adjacency plus each system's `true_sec` (for safety weighting). Loaded once from `universe_stargate_edge` + `universe_system` and memoized for the process lifetime (the SDE is static; a re-ingest needs a restart). Adjacency is built by `buildGateAdjacency` (`./gateGraph`).
 
 ---
 
@@ -27,9 +27,10 @@ The public EVE-Scout Thera/Turnur connections (via `loadTheraConnections`) as `e
 
 - **Edge weight** = `1 + safetyPenalty(entered)`. `shortest` → 0 everywhere; `safer` → 0 highsec / +50 lowsec / +100 null/J-space; `less_safe` → inverted (+50 highsec). Penalties are finite so a reachable destination is never reported unreachable. Reported `jumps` is the true hop count, independent of weighting.
 - **Overlay filters** (applied while building overlay adjacency): a WH/eve-scout edge whose `jumpMassClass` ranks below `prefs.minShipClass` (`s<m<l<xl`; null kept) is dropped; a `wh` edge is dropped when its `massStatus`/`eolStage` matches an enabled `avoidReduced`/`avoidCritical`/`avoidEol`.
+- **Zarzakh** is a dead end unless `allowZarzakh`: Dijkstra settles it but never relaxes its edges, so it can be a destination or the source but never an intermediate hop. A destination reachable only through it is reported unreachable.
 - Each hop records `via` (`origin`/`gate`/`wh`/`jumpbridge`/`eve_scout`), the `connectionId` it was entered by (mapped links only), and `onMap` (membership in `onMapSystemIds`).
 
-**`PlanGraphInput`:** `{ adjacency, trueSec, overlay, onMapSystemIds, sourceSystemId, destinationSystemIds, prefs }`.
+**`PlanGraphInput`:** `{ adjacency, trueSec, overlay, onMapSystemIds, sourceSystemId, destinationSystemIds, prefs, allowZarzakh }`.
 
 ---
 
@@ -38,7 +39,7 @@ End-to-end orchestrator: cached gate graph + this map's overlay (+ EVE-Scout whe
 
 Enrichment also resolves each hop's `viaSigId` — the connection-bound `ap_map_signature.sig_id` on the **departure** side, i.e. keyed by the connection plus the *previous* hop's system. A wormhole carries up to two sigs (one per end), so the side matters: this is the hole the pilot warps to, not the one they land next to. Only `via: 'wh'` hops carry one; a jumpbridge is an `ap_map_connection` too and a sig row may name it, but it is not a hole anyone warps to a sig for.
 
-**Parameters:** `{ mapId: bigint; sourceSystemId: number; destinationSystemIds: number[]; prefs: RoutePrefs }`.
+**Parameters:** `{ mapId: bigint; sourceSystemId: number; destinationSystemIds: number[]; prefs: RoutePrefs; allowZarzakh: boolean }`.
 **Returns:** `RoutePlan[]` (`{ destinationSystemId, destinationName, reachable, jumps, hops: RouteHop[] }`), one per requested destination, in input order.
 
 ---
