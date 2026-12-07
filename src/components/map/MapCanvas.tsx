@@ -395,6 +395,7 @@ export function MapCanvas({
     includeAnomalies: true,
     includeSignatures: true,
     activity: null,
+    inChain: true,
   });
   const [flashSigId, setFlashSigId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2156,6 +2157,8 @@ export function MapCanvas({
           <SignatureSearchModule
             signatures={viewData.signatures}
             systems={viewData.systems}
+            connections={viewData.connections}
+            homeMapSystemId={viewData.map.homeMapSystemId}
             filters={sigSearchFilters}
             onFiltersChange={setSigSearchFilters}
             onNavigate={handleNavigateToSig}
