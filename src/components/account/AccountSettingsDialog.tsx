@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { Star, Trash2, Volume2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
@@ -22,6 +23,7 @@ import { getCustomSoundStore, useCustomSounds } from '@/lib/sounds/customStore';
 import { getSoundEngine, useSoundPrefs } from '@/lib/sounds/engine';
 import { subscribeSoundPrefs } from '@/lib/sounds/prefsSync';
 import { saveSoundPrefs } from '@/lib/sounds/savePrefs';
+import { announceRouteAllowZarzakh, subscribeRouteAllowZarzakh } from '@/lib/map/routeZarzakhSync';
 import {
   Dialog,
   DialogContent,
@@ -90,6 +92,7 @@ export function AccountSettingsDialog({
   const [travelOn, setTravelOn] = useState(travelAnimation);
   const [zarzakhOn, setZarzakhOn] = useState(routeAllowZarzakh);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
   // Signature-indicator prefs. The threshold is edited in hours; blank ⇒ use the
   // corp default. The override can never exceed the global cap (server-enforced).
@@ -225,12 +228,27 @@ export function AccountSettingsDialog({
     setZarzakhOn(next);
     startTransition(async () => {
       const result = await setRouteAllowZarzakhAction(next);
-      if (!result.ok) {
+      if (result.ok) {
+        announceRouteAllowZarzakh(next);
+      } else {
         setZarzakhOn(!next);
         toast.error(result.error);
       }
     });
   }
+
+  // The route-plan endpoint reads the saved value on every request, so a save in
+  // another tab must reach this one's checkbox and Routes panel together, or the
+  // next re-plan here would silently follow a setting the UI doesn't show. The
+  // refresh re-reads the server props the Routes panel keys its re-plan on.
+  useEffect(
+    () =>
+      subscribeRouteAllowZarzakh((enabled) => {
+        setZarzakhOn(enabled);
+        router.refresh();
+      }),
+    [router],
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

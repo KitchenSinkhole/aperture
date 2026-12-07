@@ -9,6 +9,18 @@ vi.mock('@/lib/sounds/prefsSync', () => ({
   announceSoundPrefs: vi.fn(),
   subscribeSoundPrefs: () => () => {},
 }));
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+let zarzakhListener: ((enabled: boolean) => void) | null = null;
+vi.mock('@/lib/map/routeZarzakhSync', () => ({
+  announceRouteAllowZarzakh: vi.fn(),
+  subscribeRouteAllowZarzakh: (listener: (enabled: boolean) => void) => {
+    zarzakhListener = listener;
+    return () => {
+      zarzakhListener = null;
+    };
+  },
+}));
 vi.mock('@/app/(app)/actions/account', () => ({
   setConnectionTravelAnimationAction: vi.fn(async () => ({ ok: true })),
   setMainCharacterAction: vi.fn(async () => ({ ok: true })),
@@ -72,7 +84,8 @@ vi.mock('@/components/ui/button', async () => {
 vi.mock('@/components/account/SoundPicker', () => ({ SoundPicker: () => null }));
 vi.mock('@/components/account/DeleteAccountDialog', () => ({ DeleteAccountDialog: () => null }));
 
-import { setSoundPrefsAction } from '@/app/(app)/actions/account';
+import { setRouteAllowZarzakhAction, setSoundPrefsAction } from '@/app/(app)/actions/account';
+import { announceRouteAllowZarzakh } from '@/lib/map/routeZarzakhSync';
 import { AccountSettingsDialog } from '@/components/account/AccountSettingsDialog';
 import { createSoundEngine, type SoundEngine } from '@/lib/sounds/engine';
 import { DEFAULT_SOUND_PREFS } from '@/lib/sounds/prefs';
@@ -170,6 +183,48 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   engine.dispose();
+});
+
+describe('AccountSettingsDialog — routing through Zarzakh', () => {
+  const zarzakhCheckbox = () => eventCheckbox('Allow routing through Zarzakh');
+
+  beforeEach(() => {
+    refresh.mockReset();
+    vi.mocked(announceRouteAllowZarzakh).mockReset();
+    vi.mocked(setRouteAllowZarzakhAction).mockReset();
+    vi.mocked(setRouteAllowZarzakhAction).mockResolvedValue({ ok: true });
+  });
+
+  it('is off by default', async () => {
+    await render();
+    expect(zarzakhCheckbox().checked).toBe(false);
+  });
+
+  it("announces a saved change to the device's other tabs", async () => {
+    await render();
+    await act(async () => zarzakhCheckbox().click());
+
+    expect(setRouteAllowZarzakhAction).toHaveBeenCalledWith(true);
+    expect(announceRouteAllowZarzakh).toHaveBeenCalledWith(true);
+    expect(zarzakhCheckbox().checked).toBe(true);
+  });
+
+  it('rolls back and announces nothing when the save fails', async () => {
+    vi.mocked(setRouteAllowZarzakhAction).mockResolvedValue({ ok: false, error: 'nope' });
+    await render();
+    await act(async () => zarzakhCheckbox().click());
+
+    expect(announceRouteAllowZarzakh).not.toHaveBeenCalled();
+    expect(zarzakhCheckbox().checked).toBe(false);
+  });
+
+  it("follows another tab's save and refreshes so the Routes panel re-plans", async () => {
+    await render();
+    await act(async () => zarzakhListener?.(true));
+
+    expect(zarzakhCheckbox().checked).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AccountSettingsDialog — sound volume', () => {
