@@ -6,7 +6,7 @@ import { usePresenceForMap } from '@/components/map/MapPresenceContext';
 interface MapActiveCharContextValue {
   activeCharId: number | null;
   activeCharSystemId: number | null;
-  locatedChars: { id: number; name: string }[];
+  locatedChars: { id: number; name: string; systemId: number }[];
   setPickedCharId: (id: number | null) => void;
 }
 
@@ -33,7 +33,11 @@ export function MapActiveCharProvider({
   }, [presence, viewerIds]);
 
   const locatedChars = useMemo(
-    () => viewerCharacters.filter((c) => locatedByChar.has(c.id)),
+    () =>
+      viewerCharacters.flatMap((c) => {
+        const systemId = locatedByChar.get(c.id);
+        return systemId === undefined ? [] : [{ ...c, systemId }];
+      }),
     [viewerCharacters, locatedByChar],
   );
 

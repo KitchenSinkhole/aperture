@@ -17,17 +17,19 @@ import { cn } from '@/lib/utils';
 
 const systemLabel = (s: MapSystemNode) => s.alias?.trim() || s.name;
 
-/**
- * Fires the appropriate toast after a "All characters" fan-out resolves.
- * Exported for unit testing.
- */
-export function applyWaypointFanOutResult(successes: number, total: number): void {
+/** Fires the appropriate toast after a "All characters" fan-out resolves. */
+export function applyWaypointFanOutResult(
+  successes: number,
+  total: number,
+  subject = 'destination',
+): void {
+  const done = `${subject.charAt(0).toUpperCase()}${subject.slice(1)} set for`;
   if (successes === 0) {
-    toast.error('Failed to set destination for any character');
+    toast.error(`Failed to set ${subject} for any character`);
   } else if (successes === total) {
-    toast.success(`Destination set for all ${total} characters`);
+    toast.success(`${done} all ${total} characters`);
   } else {
-    toast.success(`Destination set for ${successes} of ${total} characters`);
+    toast.success(`${done} ${successes} of ${total} characters`);
   }
 }
 
