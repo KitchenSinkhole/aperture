@@ -1554,3 +1554,20 @@ export type AlertTransition = {
   /** Epoch ms the condition started firing — present on both fire and resolve. */
   firingSince: number;
 };
+
+// --- Account-level character tracking ---
+
+/** Where one character is tracked: live maps it can view by name, every other row counted. */
+export type CharacterTracking = {
+  maps: { mapId: bigint; name: string }[];
+  /** Tracking rows on any other map (soft-deleted, or not viewable by the character). */
+  otherCount: number;
+};
+
+/** One character's account-level tracking state, as the Characters panel reads it (ids as strings). */
+export type AccountCharacterTracking = {
+  characterId: string;
+  autoTrackNewMaps: boolean;
+  maps: { id: string; name: string }[];
+  otherMapCount: number;
+};
