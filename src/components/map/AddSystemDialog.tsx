@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { searchSystemsOnServer } from '@/lib/map/client';
+import { systemSecurityColor } from './styling';
 import type { SystemSearchResult } from '@/types';
 
 const DEBOUNCE_MS = 200;
@@ -154,7 +155,7 @@ export function AddSystemDialog({
                       type="button"
                       onClick={() => choose(s.id)}
                       onMouseEnter={() => setActiveIndex(i)}
-                      className={`flex w-full items-center justify-between gap-3 border-t border-foreground/10 px-3 py-2 text-left text-xs first:border-t-0 ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-3 border-t border-foreground/10 px-3 py-2 text-left text-xs first:border-t-0 ${
                         i === activeIndex ? 'bg-muted/70' : 'hover:bg-muted/40'
                       }`}
                     >
@@ -171,7 +172,10 @@ export function AddSystemDialog({
                           {s.regionName} / {s.constellationName}
                         </span>
                       </span>
-                      <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+                      <span
+                        className="shrink-0 font-mono font-semibold tabular-nums"
+                        style={{ color: systemSecurityColor(s.security, s.securityStatus) }}
+                      >
                         {s.security ?? '—'}
                       </span>
                     </button>

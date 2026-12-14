@@ -14,7 +14,7 @@
 | onAdd | (systemId: number) => void | yes | Called with the chosen EVE solar-system id. The parent (`MapCanvas`) owns the POST + placement position. |
 
 ### Renders
-A modal dialog with a search `Input` (magnifier icon, spinner while loading) over a scrollable results list. Each row shows system name, region / constellation, and the security label, plus an "on map" hint when already placed.
+A modal dialog with a search `Input` (magnifier icon, spinner while loading) over a scrollable results list. Each row shows system name, region / constellation, and the security label coloured by space type (`systemSecurityColor`), plus an "on map" hint when already placed. Every row uses a pointer cursor.
 
 ### Behaviour & Interactions
 - Search is debounced 200ms; queries under 2 chars short-circuit to empty without a round trip.
@@ -29,6 +29,7 @@ A modal dialog with a search `Input` (magnifier icon, spinner while loading) ove
 
 ### Depends On
 - `@/components/ui/dialog`, `@/components/ui/input`
+- `systemSecurityColor` (`./styling`)
 - `searchSystemsOnServer` (`@/lib/map/client`)
 - `SystemSearchResult` (`@/types`)
 
