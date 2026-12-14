@@ -27,6 +27,9 @@ POSTs `/api/map/{mapId}/systems`. Returns `{ payloads }` — the `system.added` 
 ### searchSystemsOnServer({ mapId, query }): Promise<FetchResult<SystemSearchResult[]>>
 GET `/api/map/{mapId}/system-search?q=`. Read-only (view rights) so no `eventId`. Feeds the `AddSystemDialog` autocomplete; the caller debounces and the server returns `[]` for queries under 2 chars.
 
+### fetchSystemNeighbourhood({ mapId, systemId }): Promise<FetchResult<SystemNeighbourhood | null>>
+GET `/api/map/{mapId}/system-neighbourhood?id=`. Read-only (view rights). A system's search row plus its stargate neighbours (`null` for an id unknown to the SDE); feeds the `AddSystemDialog` current-location suggestions.
+
 ### updateSystemOnServer({ mapId, mapSystemId, patch }): Promise<ActionResult<MapEventPayload>>
 PATCH. Intended to be called optimistically (apply locally first, then commit/rollback based on the result).
 

@@ -1,7 +1,12 @@
 import 'server-only';
-import { eq, ilike, sql } from 'drizzle-orm';
+import { eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { universeConstellation, universeRegion, universeSystem } from '@/db/schema';
+import {
+  universeConstellation,
+  universeRegion,
+  universeStargateEdge,
+  universeSystem,
+} from '@/db/schema';
 
 /**
  * Solar-system name search for the "add system manually" flow — the
@@ -44,6 +49,53 @@ export async function searchSystems(query: string): Promise<SystemSearchResult[]
   const substring = `%${escaped}%`;
   const prefix = `${escaped}%`;
 
+  return selectSystemRows()
+    .where(ilike(universeSystem.name, substring))
+    .orderBy(
+      sql`(${universeSystem.name} ilike ${prefix}) desc`,
+      sql`length(${universeSystem.name})`,
+      universeSystem.name,
+    )
+    .limit(SEARCH_LIMIT);
+}
+
+export type SystemNeighbourhood = {
+  system: SystemSearchResult;
+  /** Systems one stargate jump away, alphabetical. Empty for systems without gates (W-space, Thera). */
+  neighbours: SystemSearchResult[];
+};
+
+/**
+ * A solar system's search row plus every system one stargate jump from it.
+ * Gates are read in both directions so a one-way SDE row still counts.
+ * Returns null for an id unknown to the SDE.
+ */
+export async function getSystemNeighbourhood(systemId: number): Promise<SystemNeighbourhood | null> {
+  const [[system], edges] = await Promise.all([
+    selectSystemRows().where(eq(universeSystem.id, systemId)).limit(1),
+    db
+      .select({ from: universeStargateEdge.fromSystemId, to: universeStargateEdge.toSystemId })
+      .from(universeStargateEdge)
+      .where(
+        or(
+          eq(universeStargateEdge.fromSystemId, systemId),
+          eq(universeStargateEdge.toSystemId, systemId),
+        ),
+      ),
+  ]);
+  if (!system) return null;
+
+  const neighbourIds = [...new Set(edges.map((e) => (e.from === systemId ? e.to : e.from)))];
+  const neighbours =
+    neighbourIds.length === 0
+      ? []
+      : await selectSystemRows()
+          .where(inArray(universeSystem.id, neighbourIds))
+          .orderBy(universeSystem.name);
+  return { system, neighbours };
+}
+
+function selectSystemRows() {
   return db
     .select({
       id: universeSystem.id,
@@ -59,11 +111,5 @@ export async function searchSystems(query: string): Promise<SystemSearchResult[]
       eq(universeSystem.constellationId, universeConstellation.id),
     )
     .innerJoin(universeRegion, eq(universeConstellation.regionId, universeRegion.id))
-    .where(ilike(universeSystem.name, substring))
-    .orderBy(
-      sql`(${universeSystem.name} ilike ${prefix}) desc`,
-      sql`length(${universeSystem.name})`,
-      universeSystem.name,
-    )
-    .limit(SEARCH_LIMIT);
+    .$dynamic();
 }
