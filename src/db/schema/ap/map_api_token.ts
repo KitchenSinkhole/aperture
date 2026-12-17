@@ -34,6 +34,8 @@ export const apMapApiToken = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     tokenPrefix: text('token_prefix').notNull(),
     label: text('label').notNull(),
+    /** Third-party client id when minted via device authorization; null for manual tokens. */
+    client: text('client'),
     scopes: apiScope('scopes').array().notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -1,6 +1,7 @@
 import {
   bigint,
   bigserial,
+  boolean,
   index,
   integer,
   pgTable,
@@ -23,6 +24,7 @@ export const apUserApiDevice = pgTable(
     deviceCodeHash: text('device_code_hash').notNull().unique(),
     userCode: text('user_code').notNull().unique(),
     client: text('client').notNull(),
+    multipleMaps: boolean('multiple_maps').notNull().default(false),
     requestedScopes: apiScope('requested_scopes').array().notNull(),
     status: apiDeviceStatus('status').notNull().default('pending'),
     pollIntervalSec: integer('poll_interval_sec').notNull().default(5),

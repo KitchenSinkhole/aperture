@@ -91,6 +91,7 @@ export async function loadUserApiTokenRecord(
       revokedAt: apMapApiToken.revokedAt,
       revokedReason: apMapApiToken.revokedReason,
       suspendedUntil: apMapApiToken.suspendedUntil,
+      client: apMapApiToken.client,
       mapName: apMap.name,
       mapDeletedAt: apMap.deletedAt,
       apiEnabled: apMap.apiEnabled,
@@ -127,6 +128,7 @@ export async function loadUserApiTokenRecord(
       revokedAt: row.revokedAt,
       revokedReason: row.revokedReason,
       suspendedUntil: row.suspendedUntil,
+      client: row.client,
     },
     map: {
       id: row.mapId,

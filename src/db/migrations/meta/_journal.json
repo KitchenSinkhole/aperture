@@ -533,6 +533,13 @@
       "when": 1795283000000,
       "tag": "0076_user_api_device",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795284000000,
+      "tag": "0077_device_linkage_wave1",
+      "breakpoints": true
     }
   ]
 }

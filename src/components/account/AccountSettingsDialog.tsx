@@ -219,7 +219,7 @@ export function AccountSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] max-w-md flex-col">
+      <DialogContent className="flex max-h-[85vh] max-w-[720px] flex-col">
         <DialogHeader>
           <DialogTitle>Account settings</DialogTitle>
           <DialogDescription>

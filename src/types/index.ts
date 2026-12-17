@@ -324,6 +324,8 @@ export type UserApiTokenRecord = {
     revokedAt: Date | null;
     revokedReason: ApiTokenRevokeReason | null;
     suspendedUntil: Date | null;
+    /** Device-flow client id when set at mint. */
+    client: string | null;
   };
   map: {
     id: bigint;
@@ -453,6 +455,8 @@ export type DeviceApprovalMap = {
   name: string;
   apiEnabled: boolean;
   apiScopes: ApiScope[];
+  eligible: boolean;
+  disabledReason: string | null;
 };
 
 /** A visible system on the token's map. `id` is the `ap_map_system.id` that connection endpoints name. */
@@ -727,6 +731,10 @@ export type UserApiTokenListItem = {
   status: UserApiTokenStatus;
   /** Set only while `status` is `suspended`. */
   suspendedUntil: string | null;
+  /** Device-flow client id when minted via linkage; null for manual tokens. */
+  client: string | null;
+  /** True when `client` is set (minted through device authorization). */
+  issuedViaDevice: boolean;
 };
 
 /** A standing user API account block; `until` is null for an indefinite block. */

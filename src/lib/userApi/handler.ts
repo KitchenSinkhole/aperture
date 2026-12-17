@@ -292,6 +292,13 @@ function mutationJson(
   rateHeaders: RateHeaders,
 ): Response {
   if (outcome.ok) {
+    const status = outcome.status ?? 200;
+    if (status === 204) {
+      return new Response(null, {
+        status: 204,
+        headers: { ...BASE_HEADERS, ...rateHeaders },
+      });
+    }
     return new Response(
       JSON.stringify({
         ok: true,
@@ -299,7 +306,7 @@ function mutationJson(
         generatedAt: new Date().toISOString(),
       }),
       {
-        status: outcome.status ?? 200,
+        status,
         headers: { ...BASE_HEADERS, ...rateHeaders, 'content-type': 'application/json' },
       },
     );
@@ -404,19 +411,116 @@ async function handleMutation(
  * The `GET` and `OPTIONS` exports of one `/api/v1/<endpoint>` route. `scope`
  * is the scope the endpoint reads, or null for one any live token may call.
  */
+export type UserApiDeleteRouteHandlers = {
+  DELETE: (request: NextRequest, ctx: unknown) => Promise<Response>;
+  OPTIONS: (request: NextRequest, ctx: unknown) => Promise<Response>;
+};
+
+type UserApiDeleteServe = (record: UserApiTokenRecord) => Promise<UserApiMutationOutcome>;
+
+async function handleSelfRevoke(
+  request: NextRequest,
+  endpoint: UserApiEndpoint,
+  serve: UserApiDeleteServe,
+): Promise<Response> {
+  if (!(await isUserApiInstanceEnabled())) return notFound();
+
+  const ip = clientIpOfRequest(request.headers);
+  const gate = checkUserApiIp(ip);
+  if (!gate.ok) {
+    return finish(
+      endpoint,
+      'rate_limited',
+      failure(429, 'rate_limited', { retryAfterSec: gate.retryAfterSec }),
+    );
+  }
+
+  const decision = await authorizeUserApiBearer(request.headers.get('authorization'));
+  if (!decision.ok) {
+    if (decision.status === 401) {
+      return unauthorized(ip, endpoint, countsAsFailedAuth(decision.record));
+    }
+    if (decision.code === 'token_suspended' && decision.record !== null) {
+      const tokenId = decision.record.token.id;
+      if (noteUserApiSuspendedRequest(tokenId)) void applyUserApiStrike(tokenId);
+    }
+    return finish(
+      endpoint,
+      'forbidden',
+      failure(403, decision.code, { retryAfterSec: decision.retryAfterSec }),
+    );
+  }
+
+  const { record } = decision;
+  const tokenId = record.token.id;
+  const rate = consumeUserApiRequest(tokenId, record.account.userId);
+  const rateHeaders: RateHeaders = {
+    'ratelimit-limit': String(rate.limit),
+    'ratelimit-remaining': String(rate.remaining),
+    'ratelimit-reset': String(rate.resetSec),
+  };
+  if (!rate.ok) {
+    if (rate.strike) void applyUserApiStrike(tokenId);
+    return finish(
+      endpoint,
+      'rate_limited',
+      failure(429, 'rate_limited', { retryAfterSec: rate.retryAfterSec, headers: rateHeaders }),
+    );
+  }
+  recordUserApiUsage(tokenId);
+
+  try {
+    const outcome = await serve(record);
+    return finish(endpoint, mutationMetricOutcome(outcome), mutationJson(outcome, rateHeaders));
+  } catch (err) {
+    log.error('user API delete failed', { endpoint, mapId: record.map.id.toString(), err });
+    return finish(
+      endpoint,
+      'error',
+      failure(500, 'server_error', { headers: rateHeaders }),
+    );
+  }
+}
+
+/** Bearer-authenticated `DELETE` with no scope check (self-service revoke). */
+export function userApiSelfRevokeRoute(
+  endpoint: UserApiEndpoint,
+  serve: UserApiDeleteServe,
+): UserApiDeleteRouteHandlers {
+  const template = `/api/v1/${endpoint}`;
+  return {
+    DELETE: withApiMetrics(template, (request: NextRequest) => handleSelfRevoke(request, endpoint, serve)),
+    OPTIONS: withApiMetrics(
+      template,
+      () => preflight('DELETE, OPTIONS', 'Authorization'),
+    ),
+  };
+}
+
 export function userApiRoute(
   endpoint: UserApiEndpoint,
   scope: ApiScope | null,
   serve: UserApiServe,
-): UserApiRouteHandlers {
+  options?: { delete?: UserApiDeleteServe },
+): UserApiRouteHandlers & Partial<UserApiDeleteRouteHandlers> {
   const template = `/api/v1/${endpoint}`;
-  return {
+  const handlers: UserApiRouteHandlers & Partial<UserApiDeleteRouteHandlers> = {
     GET: withApiMetrics(template, (request: NextRequest) => handle(request, endpoint, scope, serve)),
     OPTIONS: withApiMetrics(
       template,
-      () => preflight('GET, OPTIONS', 'Authorization, If-None-Match'),
+      () =>
+        preflight(
+          options?.delete ? 'GET, DELETE, OPTIONS' : 'GET, OPTIONS',
+          'Authorization, If-None-Match',
+        ),
     ),
   };
+  if (options?.delete) {
+    handlers.DELETE = withApiMetrics(template, (request: NextRequest) =>
+      handleSelfRevoke(request, endpoint, options.delete!),
+    );
+  }
+  return handlers;
 }
 
 /**
