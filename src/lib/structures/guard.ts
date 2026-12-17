@@ -1,4 +1,5 @@
-import 'server-only';
+// No `import 'server-only'`: `requireIntelTenant` is called from `appWsServer.ts`
+// on the custom `server.ts` path where the shim does not resolve.
 import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Session } from 'next-auth';
 import { db } from '@/db/client';

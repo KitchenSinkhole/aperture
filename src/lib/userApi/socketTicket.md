@@ -3,6 +3,8 @@
 **Purpose:** Single-use WebSocket upgrade tickets for `/ws/app` when clients cannot send `Authorization` on the upgrade.
 **File:** `src/lib/userApi/socketTicket.ts`
 
+No `import 'server-only'`: loaded from `appWsServer.ts` on the `server.ts` path.
+
 ---
 
 ### socketTicketsIssuedThisWindow(tokenId, now?): number
