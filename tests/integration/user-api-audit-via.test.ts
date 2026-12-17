@@ -15,6 +15,7 @@ import {
 } from '@/db/schema';
 import { queryAuditEvents } from '@/lib/map/audit';
 import { commitMapEvent } from '@/lib/map/mutations/core';
+import type { ApiScope } from '@/types';
 
 const run = process.env.RUN_DB_TESTS === '1';
 const CORP = 97349501n;
@@ -77,7 +78,7 @@ describe.skipIf(!run)('audit via.client attribution', () => {
       via: { client: 'eves-little-copilot' },
       mutate: async (tx) => {
         await tx.update(apMap).set({ apiEnabled: true, apiScopes: ['map'] }).where(eq(apMap.id, mapId));
-        return { scopes: ['map'] as const };
+        return { scopes: ['map'] as ApiScope[] };
       },
     });
 

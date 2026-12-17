@@ -11,7 +11,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { getDeviceApprovalState, submitDeviceApproval } from '@/app/(app)/actions/deviceAuth';
+import {
+  getDeviceApprovalState,
+  revealDeviceApprovalTokens,
+  submitDeviceApproval,
+} from '@/app/(app)/actions/deviceAuth';
 import { API_SCOPE_LABEL, formatUserCodeForDisplay } from '@/lib/userApi/device';
 import type { ApiScope, DeviceApprovalMap } from '@/types';
 import { apertureConfig } from '../../../aperture.config';
@@ -28,9 +32,12 @@ export function DeviceApprovalPage({ userCode }: { userCode: string }) {
   const [rollbackBanner, setRollbackBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<'approved' | 'denied' | null>(null);
+  const [linkedMapCount, setLinkedMapCount] = useState(0);
+  const [linkedMapNames, setLinkedMapNames] = useState<string[]>([]);
   const [mintedTokens, setMintedTokens] = useState<
     Array<{ token: string; mapName: string; mapId: string }>
   >([]);
+  const [revealError, setRevealError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const maxMaps = apertureConfig.USER_API_DEVICE_MAX_MAPS_PER_APPROVAL;
@@ -106,10 +113,24 @@ export function DeviceApprovalPage({ userCode }: { userCode: string }) {
         }
         return;
       }
-      if ('data' in res && res.data?.tokens?.length) {
-        setMintedTokens(res.data.tokens);
+      if ('data' in res && res.data) {
+        setLinkedMapCount(res.data.linkedMapCount);
+        setLinkedMapNames(res.data.linkedMapNames);
       }
       setDone(approve ? 'approved' : 'denied');
+    });
+  };
+
+  const revealForCopy = () => {
+    if (!userCode) return;
+    start(async () => {
+      setRevealError(null);
+      const res = await revealDeviceApprovalTokens(userCode);
+      if (!res.ok) {
+        setRevealError('error' in res ? res.error : 'Could not reveal tokens.');
+        return;
+      }
+      setMintedTokens(res.data.tokens);
     });
   };
 
@@ -128,19 +149,22 @@ export function DeviceApprovalPage({ userCode }: { userCode: string }) {
     return (
       <main className="mx-auto max-w-lg px-4 py-16">
         <h1 className="text-xl font-semibold">
-          Linked {mintedTokens.length > 1 ? `${mintedTokens.length} maps` : '1 map'}
+          Linked {linkedMapCount > 1 ? `${linkedMapCount} maps` : '1 map'}
         </h1>
         {clientDisplayName ? (
           <p className="mt-2 text-muted-foreground">
             <span className="font-medium text-foreground">{clientDisplayName}</span> was approved
-            for {mintedTokens.length > 1 ? 'these maps' : 'this map'}.
+            for {linkedMapCount > 1 ? 'these maps' : 'this map'}.
+            {linkedMapNames.length > 0 ? (
+              <span className="mt-1 block text-xs">{linkedMapNames.join(' · ')}</span>
+            ) : null}
           </p>
         ) : null}
         {mintedTokens.length > 0 ? (
           <div className="mt-6 space-y-4">
             <p className="text-sm text-muted-foreground">
-              If the app does not pick the tokens up by itself, copy each token into it. Each token
-              is shown once and cannot be retrieved again.
+              Copy each token into the app if needed. Each token is shown once and cannot be
+              retrieved again.
             </p>
             {mintedTokens.map((t) => (
               <div key={t.mapId} className="space-y-1">
@@ -163,7 +187,15 @@ export function DeviceApprovalPage({ userCode }: { userCode: string }) {
             </p>
           </div>
         ) : (
-          <p className="mt-2 text-muted-foreground">Return to your app to finish connecting.</p>
+          <div className="mt-6 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Return to the app and wait for it to pick up the tokens automatically.
+            </p>
+            <Button type="button" variant="outline" disabled={pending} onClick={revealForCopy}>
+              Show tokens to copy
+            </Button>
+            {revealError ? <p className="text-sm text-destructive">{revealError}</p> : null}
+          </div>
         )}
       </main>
     );

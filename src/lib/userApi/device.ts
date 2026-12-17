@@ -225,7 +225,14 @@ async function claimPollInterval(
   return result.rows.length > 0;
 }
 
-async function consumeApprovedToken(sessionId: bigint, now: Date) {
+type ConsumedDeviceMintRow = {
+  minted_token_enc: string;
+  map_id: string;
+  minted_token_id: string | null;
+  requested_scopes: ApiScope[];
+};
+
+async function consumeApprovedToken(sessionId: bigint, now: Date): Promise<ConsumedDeviceMintRow | undefined> {
   const result = await db.execute<{
     minted_token_enc: string;
     map_id: string;
@@ -239,7 +246,108 @@ async function consumeApprovedToken(sessionId: bigint, now: Date) {
       AND minted_token_enc IS NOT NULL
     RETURNING minted_token_enc, map_id, minted_token_id, requested_scopes
   `);
-  return result.rows[0] ?? null;
+  return result.rows[0] ?? undefined;
+}
+
+async function buildDeviceTokenDelivery(consumed: ConsumedDeviceMintRow) {
+  const plaintext = decryptToken(consumed.minted_token_enc);
+  const parsedMint = parseDeviceMintPayload(plaintext);
+  const mintedTokenId = consumed.minted_token_id ? BigInt(consumed.minted_token_id) : null;
+
+  let tokens: Array<{
+    mapId: string;
+    mapName: string;
+    token: string;
+    scopes: ApiScope[];
+    expiresAt: string | null;
+  }>;
+
+  if (parsedMint.kind === 'bundle') {
+    tokens = parsedMint.bundle.tokens.map((t) => ({
+      mapId: t.mapId,
+      mapName: t.mapName,
+      token: t.token,
+      scopes: t.scopes,
+      expiresAt: t.expiresAt,
+    }));
+  } else {
+    const mapId = BigInt(consumed.map_id);
+    const [map] = await db
+      .select({ name: apMap.name })
+      .from(apMap)
+      .where(eq(apMap.id, mapId))
+      .limit(1);
+    if (!map) throw new Error('Map is missing.');
+    const [minted] = mintedTokenId
+      ? await db
+          .select({ expiresAt: apMapApiToken.expiresAt, scopes: apMapApiToken.scopes })
+          .from(apMapApiToken)
+          .where(eq(apMapApiToken.id, mintedTokenId))
+          .limit(1)
+      : [];
+    tokens = [
+      {
+        mapId: mapId.toString(),
+        mapName: map.name,
+        token: parsedMint.token,
+        scopes: minted?.scopes ?? consumed.requested_scopes,
+        expiresAt: minted?.expiresAt?.toISOString() ?? null,
+      },
+    ];
+  }
+
+  const primary = tokens[0]!;
+  const data: Record<string, unknown> = { tokens };
+  if (tokens.length === 1) {
+    data.token = primary.token;
+    data.map = { id: primary.mapId, name: primary.mapName };
+    data.scopes = primary.scopes;
+    data.expiresAt = primary.expiresAt;
+  }
+  return data;
+}
+
+/**
+ * Manual fallback: atomically consumes an approved session and returns minted
+ * tokens (competes with the app's `POST /api/v1/device/token` poll).
+ */
+export async function revealDeviceMintedTokens(
+  userCode: string,
+  userId: number,
+): Promise<
+  | { ok: true; tokens: DeviceMintedTokenView[]; token?: string; mapName?: string }
+  | { ok: false; error: string }
+> {
+  const row = await getDeviceSessionForUserCode(userCode);
+  if (!row || row.status !== 'approved') {
+    return {
+      ok: false,
+      error:
+        row?.status === 'consumed'
+          ? 'The app already received this token.'
+          : 'Nothing is waiting to reveal.',
+    };
+  }
+  if (row.userId !== null && row.userId !== userId) {
+    return { ok: false, error: 'You cannot reveal tokens for this code.' };
+  }
+
+  const consumed = await consumeApprovedToken(row.id, new Date());
+  if (!consumed) {
+    return { ok: false, error: 'The app already received this token.' };
+  }
+
+  const data = await buildDeviceTokenDelivery(consumed);
+  const tokens = (data.tokens as DeviceMintedTokenView[]) ?? [];
+  if (tokens.length === 1) {
+    return {
+      ok: true,
+      tokens,
+      token: data.token as string,
+      mapName: (data.map as { name: string }).name,
+    };
+  }
+  return { ok: true, tokens };
 }
 
 /** `POST /api/v1/device/token` — poll by `deviceCode` only (RFC 8628). */
@@ -343,64 +451,12 @@ export const serveUserApiDeviceToken: UserApiPublicServe = async (request: NextR
     };
   }
 
-  const plaintext = decryptToken(consumed.minted_token_enc);
-  const parsedMint = parseDeviceMintPayload(plaintext);
-  const mintedTokenId = consumed.minted_token_id ? BigInt(consumed.minted_token_id) : null;
-
-  let tokens: Array<{
-    mapId: string;
-    mapName: string;
-    token: string;
-    scopes: ApiScope[];
-    expiresAt: string | null;
-  }>;
-
-  if (parsedMint.kind === 'bundle') {
-    tokens = parsedMint.bundle.tokens.map((t) => ({
-      mapId: t.mapId,
-      mapName: t.mapName,
-      token: t.token,
-      scopes: t.scopes,
-      expiresAt: t.expiresAt,
-    }));
-  } else {
-    const mapId = BigInt(consumed.map_id);
-    const [map] = await db
-      .select({ name: apMap.name })
-      .from(apMap)
-      .where(eq(apMap.id, mapId))
-      .limit(1);
-    if (!map) {
-      return { ok: false, status: 500, code: 'server_error', error: 'Map is missing.' };
-    }
-    const [minted] = mintedTokenId
-      ? await db
-          .select({ expiresAt: apMapApiToken.expiresAt, scopes: apMapApiToken.scopes })
-          .from(apMapApiToken)
-          .where(eq(apMapApiToken.id, mintedTokenId))
-          .limit(1)
-      : [];
-    tokens = [
-      {
-        mapId: mapId.toString(),
-        mapName: map.name,
-        token: parsedMint.token,
-        scopes: minted?.scopes ?? consumed.requested_scopes,
-        expiresAt: minted?.expiresAt?.toISOString() ?? null,
-      },
-    ];
+  try {
+    const data = await buildDeviceTokenDelivery(consumed);
+    return { ok: true, data };
+  } catch {
+    return { ok: false, status: 500, code: 'server_error', error: 'Map is missing.' };
   }
-
-  const primary = tokens[0]!;
-  const data: Record<string, unknown> = { tokens };
-  if (tokens.length === 1) {
-    data.token = primary.token;
-    data.map = { id: primary.mapId, name: primary.mapName };
-    data.scopes = primary.scopes;
-    data.expiresAt = primary.expiresAt;
-  }
-
-  return { ok: true, data };
 };
 
 function liveTokenWhere(now: Date) {
@@ -532,7 +588,7 @@ const approveSchema = z.object({
 export type DeviceMintedTokenView = { token: string; mapName: string; mapId: string };
 
 export type DeviceAuthorizationResult =
-  | { ok: true; tokens?: DeviceMintedTokenView[]; token?: string; mapName?: string }
+  | { ok: true; linkedMapCount: number; linkedMapNames: string[] }
   | {
       ok: false;
       error: string;
@@ -540,9 +596,8 @@ export type DeviceAuthorizationResult =
     };
 
 /**
- * Approve or deny a device session. Approval mints a token inside the same
- * transaction as the pending-row claim; returns the raw bearer token once for
- * copy-paste (poll competes on the same single-use consume).
+ * Approve or deny a device session. Approval mints token(s) and leaves the row
+ * `approved` with `minted_token_enc` until poll or manual reveal consumes once.
  */
 export async function decideDeviceAuthorization(
   input: z.input<typeof approveSchema>,
@@ -573,7 +628,7 @@ export async function decideDeviceAuthorization(
       .update(apUserApiDevice)
       .set({ status: 'denied', deniedAt: new Date(), userId })
       .where(and(eq(apUserApiDevice.id, row.id), eq(apUserApiDevice.status, 'pending')));
-    return { ok: true };
+    return { ok: true, linkedMapCount: 0, linkedMapNames: [] };
   }
 
   const multiple = row.multipleMaps;
@@ -698,20 +753,11 @@ export async function decideDeviceAuthorization(
         .where(eq(apUserApiDevice.id, row.id));
     });
 
-    const delivered = await consumeApprovedToken(row.id, now);
-    if (!delivered) {
-      return { ok: false, error: 'The app already received this token.' };
-    }
-
-    const views: DeviceMintedTokenView[] = bundleEntries.map((e) => ({
-      token: e.token,
-      mapName: e.mapName,
-      mapId: e.mapId,
-    }));
-    if (views.length === 1) {
-      return { ok: true, token: views[0]!.token, mapName: views[0]!.mapName, tokens: views };
-    }
-    return { ok: true, tokens: views };
+    return {
+      ok: true,
+      linkedMapCount: bundleEntries.length,
+      linkedMapNames: bundleEntries.map((e) => e.mapName),
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Could not approve.';
     const mapName = err instanceof Error ? (err as Error & { mapName?: string }).mapName : undefined;

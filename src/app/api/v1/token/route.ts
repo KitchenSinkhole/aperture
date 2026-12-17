@@ -1,9 +1,5 @@
-import {
-  serveUserApiToken,
-  userApiRoute,
-  type UserApiDeleteRouteHandlers,
-  type UserApiRouteHandlers,
-} from '@/lib/userApi/handler';
+import { serveUserApiToken, userApiRoute, type UserApiDeleteRouteHandlers } from '@/lib/userApi/handler';
+import type { UserApiRouteHandlers } from '@/types';
 import { serveUserApiSelfRevoke } from '@/lib/userApi/selfRevoke';
 
 /** GET /api/v1/token. DELETE revokes the presented token. */

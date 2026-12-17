@@ -4,6 +4,7 @@ import {
   decideDeviceAuthorization,
   getDeviceSessionForUserCode,
   listDeviceApprovalMaps,
+  revealDeviceMintedTokens,
 } from '@/lib/userApi/device';
 import { requireSession } from '@/lib/session';
 import { getUserApiDeviceClient } from '../../../../aperture.config';
@@ -41,15 +42,25 @@ export async function submitDeviceApproval(input: {
   const session = await requireSession();
   const result = await decideDeviceAuthorization(input, session.userId, BigInt(session.characterId));
   if (!result.ok) return result;
-  if (result.tokens && result.tokens.length > 0) {
-    return {
-      ok: true as const,
-      data: {
-        tokens: result.tokens,
-        token: result.token,
-        mapName: result.mapName,
-      },
-    };
-  }
-  return { ok: true as const };
+  return {
+    ok: true as const,
+    data: {
+      linkedMapCount: result.linkedMapCount,
+      linkedMapNames: result.linkedMapNames,
+    },
+  };
+}
+
+export async function revealDeviceApprovalTokens(userCode: string) {
+  const session = await requireSession();
+  const result = await revealDeviceMintedTokens(userCode, session.userId);
+  if (!result.ok) return result;
+  return {
+    ok: true as const,
+    data: {
+      tokens: result.tokens,
+      token: result.token,
+      mapName: result.mapName,
+    },
+  };
 }

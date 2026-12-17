@@ -19,6 +19,7 @@ import { POST as tokenPOST } from '@/app/api/v1/device/token/route';
 import {
   __resetUserApiDeviceRateLimit,
   decideDeviceAuthorization,
+  revealDeviceMintedTokens,
 } from '@/lib/userApi/device';
 import { invalidateUserApiInstanceSwitch } from '@/lib/userApi/instance';
 import { apertureConfig } from '../../aperture.config';
@@ -173,21 +174,27 @@ describe.skipIf(!run)('Device authorization API', () => {
     expect(body.code).toBe('slow_down');
   });
 
-  it('delivers the minted token exactly once across poll and approve', async () => {
+  it('delivers the minted token exactly once across poll and manual reveal', async () => {
     const { deviceCode, userCode } = await startSession();
+    const approved = await decideDeviceAuthorization(
+      { userCode, mapId: mapId.toString(), approve: true },
+      userId,
+      MAIN,
+    );
+    expect(approved.ok).toBe(true);
     vi.advanceTimersByTime(POLL_MS + 1);
 
-    const [pollRes, approved] = await Promise.all([
+    const [pollRes, revealed] = await Promise.all([
       poll(deviceCode),
-      decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN),
+      revealDeviceMintedTokens(userCode, userId),
     ]);
     const pollWon = pollRes.status === 200;
-    const approveWon = approved.ok && 'token' in approved && Boolean(approved.token);
-    expect(Number(pollWon) + Number(approveWon)).toBe(1);
+    const revealWon = revealed.ok && revealed.tokens.length > 0;
+    expect(Number(pollWon) + Number(revealWon)).toBe(1);
     if (pollWon) {
       expect((await pollRes.json()).data.token).toMatch(/^apu_/);
-    } else if (approved.ok && 'token' in approved) {
-      expect(approved.token).toMatch(/^apu_/);
+    } else if (revealed.ok) {
+      expect(revealed.token).toMatch(/^apu_/);
     }
 
     vi.advanceTimersByTime(POLL_MS + 1);
@@ -223,7 +230,7 @@ describe.skipIf(!run)('Device authorization API', () => {
       decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN),
       decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN),
     ]);
-    const okCount = [a, b].filter((r) => r.ok && 'token' in r && r.token).length;
+    const okCount = [a, b].filter((r) => r.ok).length;
     expect(okCount).toBe(1);
   });
 

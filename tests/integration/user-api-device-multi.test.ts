@@ -137,7 +137,9 @@ describe.skipIf(!run)('Device authorization multi-map', () => {
       MAIN,
     );
     expect(approved.ok).toBe(true);
-    expect(approved.tokens?.length).toBe(2);
+    if (approved.ok) {
+      expect(approved.linkedMapCount).toBe(2);
+    }
 
     const tokens = await db.select().from(apMapApiToken);
     expect(tokens).toHaveLength(2);

@@ -14,10 +14,10 @@
 - Only lists maps with `apiEnabled` whose exposed scopes cover the request.
 - **Deny** is always available, even when no map qualifies; it calls `submitDeviceApproval` with `approve: false`.
 - Approve requires a selected map and calls `submitDeviceApproval` with `approve: true` and `mapId`.
-- After approval, when the server returns a raw token, shows it once with a copy control and notes that the desktop client can also receive it via poll.
+- After approval, offers **Show tokens to copy** which calls `revealDeviceApprovalTokens` (single-use, races the desktop client's poll).
 
 ### Renders
 Pending form with client label, requested scopes, map picker, Approve and Deny. Approved state shows optional one-time token display; denied state is a short confirmation.
 
 ### Emits / Calls
-- `getDeviceApprovalState`, `submitDeviceApproval` server actions
+- `getDeviceApprovalState`, `submitDeviceApproval`, `revealDeviceApprovalTokens` server actions
