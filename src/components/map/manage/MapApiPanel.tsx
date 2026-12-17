@@ -32,39 +32,62 @@ import {
   getMapApiState,
   updateMapApiSettings,
 } from '@/app/(app)/actions/mapApi';
+import { API_SCOPE_DESCRIPTION, API_SCOPE_LABEL } from '@/lib/userApi/apiScopeLabels';
 import type { ApiScope, MapApiState, UserApiTokenListItem } from '@/types';
 import { apertureConfig } from '../../../../aperture.config';
 
 const API_REFERENCE_URL = `https://github.com/${apertureConfig.GITHUB_CHANGELOG_REPO}/blob/master/docs/api/README.md`;
 
-const SCOPES: { scope: ApiScope; label: string; description: string }[] = [
-  {
-    scope: 'map',
-    label: 'Map',
-    description: 'The systems on the map and the connections between them.',
-  },
+const SCOPES: { scope: ApiScope; label: string; description: string; write?: boolean }[] = [
+  { scope: 'map', label: API_SCOPE_LABEL.map, description: API_SCOPE_DESCRIPTION.map },
   {
     scope: 'signatures',
-    label: 'Signatures',
-    description: 'Every signature in the systems on the map.',
+    label: API_SCOPE_LABEL.signatures,
+    description: API_SCOPE_DESCRIPTION.signatures,
   },
   {
     scope: 'signatures_write',
-    label: 'Signatures (write)',
-    description: 'Upload probe-scanner pastes into systems on the map.',
+    label: API_SCOPE_LABEL.signatures_write,
+    description: API_SCOPE_DESCRIPTION.signatures_write,
+    write: true,
   },
   {
-    scope: 'pilots',
-    label: 'Pilots',
-    description: 'Online tracked pilots and where they are, including pilot names and ships.',
+    scope: 'connections_write',
+    label: API_SCOPE_LABEL.connections_write,
+    description: API_SCOPE_DESCRIPTION.connections_write,
+    write: true,
   },
-  { scope: 'notes', label: 'Notes', description: 'Map notes and the intel notes on each system.' },
+  {
+    scope: 'systems_write',
+    label: API_SCOPE_LABEL.systems_write,
+    description: API_SCOPE_DESCRIPTION.systems_write,
+    write: true,
+  },
+  { scope: 'pilots', label: API_SCOPE_LABEL.pilots, description: API_SCOPE_DESCRIPTION.pilots },
+  { scope: 'notes', label: API_SCOPE_LABEL.notes, description: API_SCOPE_DESCRIPTION.notes },
+  {
+    scope: 'notes_write',
+    label: API_SCOPE_LABEL.notes_write,
+    description: API_SCOPE_DESCRIPTION.notes_write,
+    write: true,
+  },
   {
     scope: 'mass_log',
-    label: 'Mass log',
-    description: 'Every logged jump through current connections, including pilot names and ships.',
+    label: API_SCOPE_LABEL.mass_log,
+    description: API_SCOPE_DESCRIPTION.mass_log,
   },
-  { scope: 'kills', label: 'Kills', description: 'Recent kills in the systems on the map.' },
+  { scope: 'kills', label: API_SCOPE_LABEL.kills, description: API_SCOPE_DESCRIPTION.kills },
+  {
+    scope: 'structures',
+    label: API_SCOPE_LABEL.structures,
+    description: API_SCOPE_DESCRIPTION.structures,
+  },
+  {
+    scope: 'structures_write',
+    label: API_SCOPE_LABEL.structures_write,
+    description: API_SCOPE_DESCRIPTION.structures_write,
+    write: true,
+  },
 ];
 const SCOPE_LABEL = Object.fromEntries(SCOPES.map((s) => [s.scope, s.label])) as Record<
   ApiScope,
@@ -296,7 +319,7 @@ function ManagerSettings({
 
       <fieldset className="flex flex-col gap-1" disabled={!enabled}>
         <legend className="px-2 pb-1 text-xs text-muted-foreground">
-          What tokens on this map may read
+          What tokens on this map may read or write
         </legend>
         {SCOPES.map((s) => (
           <label
@@ -306,6 +329,9 @@ function ManagerSettings({
             <div className="flex flex-1 flex-col gap-0.5">
               <span className="font-medium text-foreground">{s.label}</span>
               <span className="text-xs text-muted-foreground">{s.description}</span>
+              {s.write ? (
+                <span className="text-xs text-amber-400">A linked app can change map data.</span>
+              ) : null}
             </div>
             <input
               type="checkbox"

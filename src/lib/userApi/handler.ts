@@ -16,6 +16,7 @@ import type {
   UserApiRequestOutcome,
   UserApiResource,
   UserApiMutationOutcome,
+  UserApiMutationContext,
   UserApiMutationRouteHandlers,
   UserApiMutationServe,
   UserApiPublicRouteHandlers,
@@ -72,6 +73,9 @@ const ERROR_TEXT: Record<UserApiErrorCode, string> = {
   paste_too_many_rows: 'The paste contains too many signatures.',
   not_scanner_data: 'The paste did not look like probe-scanner output.',
   system_not_on_map: 'That solar system is not on this map.',
+  not_found: 'Not found.',
+  esi_scope_missing:
+    'This account’s main character needs the in-game waypoint scope. Sign out and back in to grant it.',
   slow_down: 'Poll again after the interval.',
   authorization_pending: 'Waiting for approval in the browser.',
   access_denied: 'Authorization was denied.',
@@ -250,11 +254,12 @@ async function handle(
       new Response(null, { status: 304, headers: { ...BASE_HEADERS, ...rateHeaders, ...etagHeader } }),
     );
   }
+  const status = served.status ?? 200;
   return finish(
     endpoint,
-    'ok',
+    status === 200 ? 'ok' : 'error',
     new Response(served.body, {
-      status: 200,
+      status,
       headers: {
         ...BASE_HEADERS,
         ...rateHeaders,
@@ -331,8 +336,9 @@ function mutationJson(
 async function handleMutation(
   request: NextRequest,
   endpoint: UserApiEndpoint,
-  scope: ApiScope,
+  scope: ApiScope | null,
   serve: UserApiMutationServe,
+  ctx?: UserApiMutationContext,
 ): Promise<Response> {
   if (!(await isUserApiInstanceEnabled())) return notFound();
 
@@ -380,17 +386,19 @@ async function handleMutation(
   }
   recordUserApiUsage(tokenId);
 
-  const allowed = checkUserApiScope(record, scope);
-  if (!allowed.ok) {
-    return finish(
-      endpoint,
-      'forbidden',
-      failure(403, 'insufficient_scope', { headers: rateHeaders }),
-    );
+  if (scope !== null) {
+    const allowed = checkUserApiScope(record, scope);
+    if (!allowed.ok) {
+      return finish(
+        endpoint,
+        'forbidden',
+        failure(403, 'insufficient_scope', { headers: rateHeaders }),
+      );
+    }
   }
 
   try {
-    const outcome = await serve(request, record);
+    const outcome = await serve(request, record, ctx);
     return finish(endpoint, mutationMetricOutcome(outcome), mutationJson(outcome, rateHeaders));
   } catch (err) {
     const live = await isMapLive(record.map.id).catch(() => true);
@@ -523,25 +531,54 @@ export function userApiRoute(
   return handlers;
 }
 
+type UserApiMutationRouteOptions = {
+  patch?: UserApiMutationServe;
+  delete?: UserApiMutationServe;
+};
+
 /**
- * Authenticated `POST` mutation behind the same pipeline as reads, with a
- * required scope and `insufficient_scope` when the token lacks it.
+ * Authenticated map mutations behind the same pipeline as reads. `scope` is the
+ * write scope the token needs, or null for a base-link action any live token may
+ * call. Optional `patch` / `delete` handlers share the same scope gate.
  */
 export function userApiMutationRoute(
   endpoint: UserApiEndpoint,
-  scope: ApiScope,
-  serve: UserApiMutationServe,
+  scope: ApiScope | null,
+  serve: UserApiMutationServe | null,
+  options?: UserApiMutationRouteOptions,
 ): UserApiMutationRouteHandlers {
   const template = `/api/v1/${endpoint}`;
-  return {
-    POST: withApiMetrics(template, (request: NextRequest) =>
-      handleMutation(request, endpoint, scope, serve),
-    ),
-    OPTIONS: withApiMetrics(
-      template,
-      () => preflight('POST, OPTIONS', 'Authorization, Content-Type'),
-    ),
+  const methods: string[] = [];
+  if (serve) methods.push('POST');
+  if (options?.patch) methods.push('PATCH');
+  if (options?.delete) methods.push('DELETE');
+  methods.push('OPTIONS');
+  const allowHeaders =
+    methods.includes('POST') || methods.includes('PATCH')
+      ? 'Authorization, Content-Type'
+      : 'Authorization';
+  const preflightMethods = methods.join(', ');
+
+  const wrap =
+    (handler: UserApiMutationServe) => (request: NextRequest, ctx: unknown) =>
+      handleMutation(request, endpoint, scope, handler, ctx as UserApiMutationContext | undefined);
+
+  const handlers: UserApiMutationRouteHandlers = {
+    OPTIONS: withApiMetrics(template, () => preflight(preflightMethods, allowHeaders)),
   };
+  if (serve) handlers.POST = withApiMetrics(template, wrap(serve));
+  if (options?.patch) handlers.PATCH = withApiMetrics(template, wrap(options.patch));
+  if (options?.delete) handlers.DELETE = withApiMetrics(template, wrap(options.delete));
+  return handlers;
+}
+
+/** Shared `OPTIONS` preflight for one path segment that mixes read and write verbs. */
+export function userApiOptionsPreflight(
+  template: string,
+  methods: string,
+  headers: string,
+): (request: NextRequest, ctx: unknown) => Promise<Response> {
+  return withApiMetrics(template, () => preflight(methods, headers));
 }
 
 /**

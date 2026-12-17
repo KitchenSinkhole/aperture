@@ -43,6 +43,7 @@ export type AddSystemInput = {
   positionY?: number;
   /** Optional outer transaction (joined by `addSystemWithStargateLinks` so the add + its gate links commit atomically). */
   tx?: Tx;
+  via?: { client: string };
 };
 
 /** The system.added event plus any auto-created `stargate` connection events, in commit order. */
@@ -57,6 +58,7 @@ export type RemoveSystemInput = {
   characterId: bigint | null;
   /** Optional outer transaction (joined by `subchain.ts` to drop a whole branch atomically). */
   tx?: Tx;
+  via?: { client: string };
 };
 
 /** Fields a client may change on a placed system. Omitted keys are left untouched. */
@@ -77,6 +79,7 @@ export type UpdateSystemInput = {
   mapSystemId: bigint;
   characterId: bigint | null;
   patch: UpdateSystemPatch;
+  via?: { client: string };
 };
 
 /**
@@ -91,6 +94,7 @@ export function addSystem(input: AddSystemInput): Promise<ActionResult<MapEventP
     characterId: input.characterId,
     kind: 'system.added',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       const now = new Date();
       const reactivate: Partial<InferInsertModel<typeof apMapSystem>> = {
@@ -133,6 +137,7 @@ export function removeSystem(input: RemoveSystemInput): Promise<ActionResult<Map
     characterId: input.characterId,
     kind: 'system.removed',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       // Locked-system delete guard: a locked system is a full block on removal —
       // it forces a mindful unlock before deletion (issue #157). Applies to every
@@ -219,6 +224,7 @@ export function updateSystem(input: UpdateSystemInput): Promise<ActionResult<Map
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'system.updated',
+    via: input.via,
     mutate: async (tx) => {
       const { patch } = input;
       const set: Partial<InferInsertModel<typeof apMapSystem>> = { updatedAt: new Date() };

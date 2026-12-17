@@ -45,12 +45,12 @@ describe('every /api/v1 route exports through the user API wrapper', () => {
       src,
       `${file} must import a user API wrapper from @/lib/userApi/handler`,
     ).toMatch(
-      /import\s*\{[^}]*\buserApi(?:Route|MutationRoute|PublicRoute)\b[^}]*\}\s*from\s*'@\/lib\/userApi\/handler'/,
+      /import\s*\{[^}]*\buserApi(?:Route|MutationRoute|PublicRoute|OptionsPreflight)\b[^}]*\}\s*from\s*'@\/lib\/userApi\/handler'/,
     );
     expect(
       src,
-      `${file} must build \`const route = userApi(Route|MutationRoute|PublicRoute)(...)\``,
-    ).toMatch(/const route = userApi(?:Route|MutationRoute|PublicRoute)\(/);
+      `${file} must build handlers through userApi(Route|MutationRoute|PublicRoute)(...)`,
+    ).toMatch(/const \w+ = userApi(?:Route|MutationRoute|PublicRoute)\(/);
   });
 
   it.each(routeFiles)('%s exports only wrapper handlers and segment config', (file) => {
@@ -58,19 +58,23 @@ describe('every /api/v1 route exports through the user API wrapper', () => {
     const methods: string[] = [];
     for (const statement of exportsFound) {
       const config = /^export const (runtime|dynamic) = '[a-z-]+';$/.test(statement);
-      const method = /^export const ([A-Z]+) = route\.([A-Z]+);$/.exec(statement);
+      const method = /^export const ([A-Z]+) = (\w+)\.([A-Z]+)!?;$/.exec(statement);
+      const optionsPreflight =
+        /^export const OPTIONS = userApiOptionsPreflight\(/.test(statement);
       const throughWrapper =
-        method !== null && method[1] === method[2] && HTTP_METHODS.includes(method[1]!);
+        method !== null && method[1] === method[3] && HTTP_METHODS.includes(method[1]!);
       expect(
-        config || throughWrapper,
-        `${file}: \`${statement}\` is neither segment config nor \`export const <METHOD> = route.<METHOD>;\``,
+        config || throughWrapper || optionsPreflight,
+        `${file}: \`${statement}\` is neither segment config nor a user API handler export`,
       ).toBe(true);
       if (method) methods.push(method[1]!);
     }
-    if (methods.includes('GET')) {
+    const hasRead = methods.includes('GET');
+    const hasWrite = methods.some((m) => m === 'POST' || m === 'PATCH' || m === 'DELETE');
+    if (hasRead) {
       expect(methods, `${file} must export GET through the wrapper`).toContain('GET');
     } else {
-      expect(methods, `${file} must export POST through the wrapper`).toContain('POST');
+      expect(hasWrite, `${file} must export a write handler through the wrapper`).toBe(true);
     }
   });
 

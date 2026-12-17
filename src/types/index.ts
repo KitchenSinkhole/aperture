@@ -301,6 +301,8 @@ export type UserApiErrorCode =
   | 'paste_too_many_rows'
   | 'not_scanner_data'
   | 'system_not_on_map'
+  | 'not_found'
+  | 'esi_scope_missing'
   | 'slow_down'
   | 'authorization_pending'
   | 'access_denied'
@@ -411,11 +413,23 @@ export type UserApiEndpoint =
   | 'token'
   | 'map'
   | 'signatures'
+  | 'signatures-create'
+  | 'signatures-item'
   | 'signatures-paste'
+  | 'connections'
+  | 'connections-item'
+  | 'systems'
+  | 'systems-item'
   | 'pilots'
   | 'notes'
+  | 'notes-create'
+  | 'notes-item'
   | 'mass-log'
   | 'kills'
+  | 'structures'
+  | 'structures-create'
+  | 'structures-item'
+  | 'character-waypoint'
   | 'device-start'
   | 'device-token';
 
@@ -656,7 +670,7 @@ export type UserApiProjectionLoader = (
 export type UserApiTokenLoader = (hash: string, now: Date) => Promise<UserApiTokenRecord | null>;
 
 /** A served user API success body, and its weak ETag when the resource has one. */
-export type UserApiServed = { body: string; etag: string | null };
+export type UserApiServed = { body: string; etag: string | null; status?: number };
 
 /** Serves one `/api/v1/*` resource for a token that passed every gate. */
 export type UserApiServe = (
@@ -675,14 +689,20 @@ export type UserApiMutationOutcome =
   | { ok: true; data: unknown; status?: number }
   | { ok: false; status: number; code: string; error: string; retryAfterSec?: number };
 
-/** Serves one authenticated `POST /api/v1/*` mutation. */
+/** Dynamic route segment bag passed to write handlers that carry an id in the path. */
+export type UserApiMutationContext = { params: Promise<Record<string, string>> };
+
+/** Serves one authenticated `/api/v1/*` mutation. */
 export type UserApiMutationServe = (
   request: NextRequest,
   record: UserApiTokenRecord,
+  ctx?: UserApiMutationContext,
 ) => Promise<UserApiMutationOutcome>;
 
 export type UserApiMutationRouteHandlers = {
-  POST: (request: NextRequest, ctx: unknown) => Promise<Response>;
+  POST?: (request: NextRequest, ctx: unknown) => Promise<Response>;
+  PATCH?: (request: NextRequest, ctx: unknown) => Promise<Response>;
+  DELETE?: (request: NextRequest, ctx: unknown) => Promise<Response>;
   OPTIONS: (request: NextRequest, ctx: unknown) => Promise<Response>;
 };
 

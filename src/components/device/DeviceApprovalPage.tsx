@@ -16,7 +16,8 @@ import {
   revealDeviceApprovalTokens,
   submitDeviceApproval,
 } from '@/app/(app)/actions/deviceAuth';
-import { API_SCOPE_LABEL, formatUserCodeForDisplay } from '@/lib/userApi/device';
+import { API_SCOPE_DESCRIPTION, API_SCOPE_LABEL } from '@/lib/userApi/apiScopeLabels';
+import { formatUserCodeForDisplay } from '@/lib/userApi/device';
 import type { ApiScope, DeviceApprovalMap } from '@/types';
 import { apertureConfig } from '../../../aperture.config';
 
@@ -239,13 +240,18 @@ export function DeviceApprovalPage({ userCode }: { userCode: string }) {
           <p className="text-sm font-medium">It is asking to</p>
           <ul className="mt-2 space-y-1 text-sm">
             {scopes.map((s) => (
-              <li key={s} className="flex items-center gap-2">
-                <span>{API_SCOPE_LABEL[s] ?? s}</span>
-                {s.endsWith('_write') ? (
-                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                    Write
-                  </span>
-                ) : null}
+              <li key={s} className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-2">
+                  <span>{API_SCOPE_LABEL[s] ?? s}</span>
+                  {s.endsWith('_write') ? (
+                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                      Write
+                    </span>
+                  ) : null}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {API_SCOPE_DESCRIPTION[s] ?? ''}
+                </span>
               </li>
             ))}
           </ul>
@@ -350,6 +356,11 @@ export function DeviceApprovalPage({ userCode }: { userCode: string }) {
           </Button>
         </div>
       ) : null}
+
+      <p className="mt-6 text-xs text-muted-foreground">
+        Any linked app can set your main character&apos;s in-game destination to a system on an
+        approved map. No extra scope is required for that.
+      </p>
 
       <div className="mt-6">
         <Button variant="outline" disabled={pending} onClick={() => submit(false)}>

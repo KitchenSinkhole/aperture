@@ -32,6 +32,7 @@ export type CreateConnectionInput = {
   targetBubbled?: boolean;
   /** Optional outer transaction (joined by `addSystemWithStargateLinks` to commit gate links atomically with the system add). */
   tx?: Tx;
+  via?: { client: string };
 };
 
 export type DeleteConnectionInput = {
@@ -40,6 +41,7 @@ export type DeleteConnectionInput = {
   characterId: bigint | null;
   /** Optional outer transaction (joined by `bulkSignatures.ts` to tear down orphan WH connections atomically with sig deletes). */
   tx?: Tx;
+  via?: { client: string };
 };
 
 /** Fields a client may change on a connection. Omitted keys are left untouched. */
@@ -60,6 +62,7 @@ export type UpdateConnectionInput = {
   connectionId: bigint;
   characterId: bigint | null;
   patch: UpdateConnectionPatch;
+  via?: { client: string };
 };
 
 /** Create a connection between two map systems. Emits `connection.create` with the full edge body. */
@@ -71,6 +74,7 @@ export function createConnection(
     characterId: input.characterId,
     kind: 'connection.create',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       // Asserting both endpoints against input.mapId also guarantees the edge
       // cannot span two maps — no separate equality check needed.
@@ -143,6 +147,7 @@ export function deleteConnection(
     characterId: input.characterId,
     kind: 'connection.delete',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       const [row] = await tx
         .delete(apMapConnection)
@@ -177,6 +182,7 @@ export function updateConnection(
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'connection.update',
+    via: input.via,
     mutate: async (tx) => {
       const { patch } = input;
       const set: Partial<InferInsertModel<typeof apMapConnection>> = { updatedAt: new Date() };
