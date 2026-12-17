@@ -35,6 +35,7 @@ const MAIN = 97349211n;
 const REGION = 97349202;
 const CONST = 97349203;
 const SYSTEM_ID = 97349204;
+const emptyCtx = { params: Promise.resolve({}) };
 
 describe.skipIf(!run)('user API signature writes', () => {
   let mapId = 0n;
@@ -75,7 +76,7 @@ describe.skipIf(!run)('user API signature writes', () => {
       .onConflictDoNothing();
     await db
       .insert(universeSystem)
-      .values({ id: SYSTEM_ID, constellationId: CONST, name: 'J-SIG-WRITE', securityClass: 'W', securityStatus: '0.0' })
+      .values({ id: SYSTEM_ID, constellationId: CONST, name: 'J-SIG-WRITE', security: 'C4' })
       .onConflictDoNothing();
     const [map] = await db
       .insert(apMap)
@@ -94,15 +95,17 @@ describe.skipIf(!run)('user API signature writes', () => {
       .values({ mapId, systemId: SYSTEM_ID, visible: true })
       .returning({ id: apMapSystem.id });
     mapSystemId = ms!.id;
-    const minted = await generateUserApiToken({
+    const minted = generateUserApiToken();
+    await db.insert(apMapApiToken).values({
       mapId,
       userId,
+      tokenHash: minted.hash,
+      tokenPrefix: minted.prefix,
       label: 'sig write',
       scopes: ['signatures_write'],
-      expiresAt: null,
       client: 'eves-little-copilot',
     });
-    token = minted.raw;
+    token = minted.token;
   });
 
   beforeEach(() => {
@@ -120,24 +123,76 @@ describe.skipIf(!run)('user API signature writes', () => {
     return { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   }
 
+  it('returns api_disabled when the map API is off', async () => {
+    await db.update(apMap).set({ apiEnabled: false }).where(eq(apMap.id, mapId));
+    clearUserApiAuthCache();
+    invalidateUserApiMap(mapId);
+    const res = await createPOST!(
+      new NextRequest('http://localhost/api/v1/signatures', {
+        method: 'POST',
+        headers: await authHeaders(),
+        body: JSON.stringify({
+          mapSystemId: mapSystemId.toString(),
+          sigId: 'OFF',
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        }),
+      }),
+      emptyCtx,
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('api_disabled');
+    await db.update(apMap).set({ apiEnabled: true }).where(eq(apMap.id, mapId));
+    clearUserApiAuthCache();
+    invalidateUserApiMap(mapId);
+  });
+
+  it('returns insufficient_scope when the map does not expose signatures_write', async () => {
+    await db.update(apMap).set({ apiScopes: ['signatures'] }).where(eq(apMap.id, mapId));
+    clearUserApiAuthCache();
+    invalidateUserApiMap(mapId);
+    const res = await createPOST!(
+      new NextRequest('http://localhost/api/v1/signatures', {
+        method: 'POST',
+        headers: await authHeaders(),
+        body: JSON.stringify({
+          mapSystemId: mapSystemId.toString(),
+          sigId: 'MAP',
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        }),
+      }),
+      emptyCtx,
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('insufficient_scope');
+    await db
+      .update(apMap)
+      .set({ apiScopes: ['signatures_write'] })
+      .where(eq(apMap.id, mapId));
+    clearUserApiAuthCache();
+    invalidateUserApiMap(mapId);
+  });
+
   it('refuses without write scope intersection', async () => {
-    const minted = await generateUserApiToken({
+    const readOnly = generateUserApiToken();
+    await db.insert(apMapApiToken).values({
       mapId,
       userId,
+      tokenHash: readOnly.hash,
+      tokenPrefix: readOnly.prefix,
       label: 'read only',
       scopes: ['signatures'],
-      expiresAt: null,
     });
     const res = await createPOST!(
       new NextRequest('http://localhost/api/v1/signatures', {
         method: 'POST',
-        headers: { authorization: `Bearer ${minted.raw}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${readOnly.token}`, 'content-type': 'application/json' },
         body: JSON.stringify({
           mapSystemId: mapSystemId.toString(),
           sigId: 'ABC',
           expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
         }),
       }),
+      emptyCtx,
     );
     expect(res.status).toBe(403);
     const json = await res.json();
@@ -155,6 +210,7 @@ describe.skipIf(!run)('user API signature writes', () => {
           expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
         }),
       }),
+      emptyCtx,
     );
     expect(res.status).toBe(200);
     const json = await res.json();
