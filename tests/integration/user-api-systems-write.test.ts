@@ -204,6 +204,26 @@ describe.skipIf(!run)('user API system writes', () => {
     );
     expect(patchRes.status).toBe(200);
 
+    const delLockedRes = await deletePOST!(
+      new NextRequest(`http://localhost/api/v1/systems/${mapSystemId}`, {
+        method: 'DELETE',
+        headers: auth(),
+      }),
+      { params: Promise.resolve({ systemId: mapSystemId }) },
+    );
+    expect(delLockedRes.status).toBe(400);
+    expect((await delLockedRes.json()).code).toBe('invalid_request');
+
+    const unlockRes = await patchPOST!(
+      new NextRequest(`http://localhost/api/v1/systems/${mapSystemId}`, {
+        method: 'PATCH',
+        headers: auth(),
+        body: JSON.stringify({ locked: false }),
+      }),
+      { params: Promise.resolve({ systemId: mapSystemId }) },
+    );
+    expect(unlockRes.status).toBe(200);
+
     const delRes = await deletePOST!(
       new NextRequest(`http://localhost/api/v1/systems/${mapSystemId}`, {
         method: 'DELETE',

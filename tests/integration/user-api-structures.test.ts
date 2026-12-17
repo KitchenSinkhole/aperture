@@ -185,7 +185,7 @@ describe.skipIf(!run)('user API structures', () => {
       emptyCtx,
     );
     expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe('insufficient_scope');
+    expect((await res.json()).code).toBe('scope_not_granted');
   });
 
   it('lists structures for a system on the token map', async () => {
