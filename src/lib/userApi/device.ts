@@ -239,12 +239,39 @@ async function consumeApprovedToken(sessionId: bigint, now: Date): Promise<Consu
     minted_token_id: string | null;
     requested_scopes: ApiScope[];
   }>(sql`
-    UPDATE ap_user_api_device
-    SET status = 'consumed', consumed_at = ${now}, minted_token_enc = NULL
-    WHERE id = ${sessionId}
-      AND status = 'approved'
-      AND minted_token_enc IS NOT NULL
-    RETURNING minted_token_enc, map_id, minted_token_id, requested_scopes
+    WITH prev AS (
+      SELECT
+        id,
+        minted_token_enc,
+        map_id,
+        minted_token_id,
+        requested_scopes
+      FROM ap_user_api_device
+      WHERE id = ${sessionId}
+        AND status = 'approved'
+        AND minted_token_enc IS NOT NULL
+      FOR UPDATE
+    ),
+    upd AS (
+      UPDATE ap_user_api_device d
+      SET
+        status = 'consumed',
+        consumed_at = ${now},
+        minted_token_enc = NULL
+      FROM prev
+      WHERE d.id = prev.id
+      RETURNING
+        prev.minted_token_enc,
+        prev.map_id,
+        prev.minted_token_id,
+        prev.requested_scopes
+    )
+    SELECT
+      minted_token_enc,
+      map_id,
+      minted_token_id,
+      requested_scopes
+    FROM upd
   `);
   return result.rows[0] ?? undefined;
 }
