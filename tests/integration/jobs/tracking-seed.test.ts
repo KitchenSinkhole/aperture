@@ -15,6 +15,8 @@ import {
   seedTrackingForGainedAccess,
   seedTrackingForMap,
   setAutoTrackNewMaps,
+  snapshotSeededMapAccess,
+  stopTrackingCharacter,
   stopTrackingEverywhere,
 } from '@/lib/jobs/tracking';
 
@@ -37,6 +39,12 @@ const CHAR_OPTOUT = 95110004n;
 const CHARS = [CHAR_A, CHAR_B, CHAR_KICKED, CHAR_OPTOUT];
 const KEYS = CHARS.map((id) => `location-poll:${id}`);
 const CORP = 98110001n;
+const OTHER_CORP = 98110002n;
+
+/** Move characters between corps, as a refreshed affiliation would. */
+async function setCorp(ids: bigint[], corporationId: bigint): Promise<void> {
+  await db.update(apCharacter).set({ corporationId }).where(inArray(apCharacter.id, ids));
+}
 
 /** Remove only this test's poll jobs (public API) — leaves the dev queue alone. */
 async function removeOwnPollJobs(): Promise<void> {
@@ -127,12 +135,13 @@ describe.skipIf(!run)('seedTrackingForMap / seedTrackingForGainedAccess (real Po
       .where(inArray(apMapCharacterTracking.characterId, CHARS));
     await db
       .update(apCharacter)
-      .set({ autoTrackNewMaps: true, autoTrackNewMapsSince: null })
+      .set({ autoTrackNewMaps: true })
       .where(inArray(apCharacter.id, [CHAR_A, CHAR_B]));
     await db
       .update(apCharacter)
-      .set({ autoTrackNewMaps: false, autoTrackNewMapsSince: null })
+      .set({ autoTrackNewMaps: false })
       .where(eq(apCharacter.id, CHAR_OPTOUT));
+    await setCorp([CHAR_A, CHAR_B, CHAR_OPTOUT], CORP);
     await removeOwnPollJobs();
   });
 
@@ -190,74 +199,96 @@ describe.skipIf(!run)('seedTrackingForMap / seedTrackingForGainedAccess (real Po
     expect(await trackedCharacterIds(mapId)).toEqual([]);
   });
 
-  it('seedTrackingForGainedAccess re-tracks an opted-in character on a seeded map', async () => {
-    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+  it('snapshotSeededMapAccess lists the seeded maps the character can view', async () => {
+    await db.insert(apMapTrackingSeed).values([
+      { mapId, userId },
+      { mapId: corpMapId, userId },
+    ]);
 
-    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A);
+    // The unowned map is admin-only, so only the corp map is viewable.
+    expect([...(await snapshotSeededMapAccess(CHAR_A))]).toEqual([corpMapId]);
+    await setCorp([CHAR_A], OTHER_CORP);
+    expect([...(await snapshotSeededMapAccess(CHAR_A))]).toEqual([]);
+  });
+
+  it('seedTrackingForGainedAccess tracks a character on a seeded map it has regained', async () => {
+    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+    await setCorp([CHAR_A], OTHER_CORP);
+    const before = await snapshotSeededMapAccess(CHAR_A);
+    await setCorp([CHAR_A], CORP);
+
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A, before);
 
     expect(seededMapIds).toEqual([corpMapId]);
     expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_A]);
     expect(await pollJobCount()).toBe(1);
   });
 
+  it('seedTrackingForGainedAccess tracks a character new to the account on every seeded map it can view', async () => {
+    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A, new Set());
+
+    expect(seededMapIds).toEqual([corpMapId]);
+  });
+
   it('seedTrackingForGainedAccess adds nothing for an opted-out character', async () => {
     await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
 
-    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT, new Set());
 
     expect(seededMapIds).toEqual([]);
     expect(await trackedCharacterIds(corpMapId)).toEqual([]);
     expect(await pollJobCount()).toBe(0);
   });
 
-  it('seedTrackingForGainedAccess does not re-track an opted-back-in character on maps opened before it opted in', async () => {
-    // Opened while the character was opted out.
-    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
+  it('seedTrackingForGainedAccess keeps a per-map untick while the character keeps access', async () => {
+    await seedTrackingForMap({ mapId: corpMapId, userId });
+    await stopTrackingCharacter({ mapId: corpMapId, characterId: CHAR_A });
 
-    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
-    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT);
+    // A re-login with no affiliation change: the map was viewable before and after.
+    const before = await snapshotSeededMapAccess(CHAR_A);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A, before);
 
     expect(seededMapIds).toEqual([]);
-    expect(await trackedCharacterIds(corpMapId)).toEqual([]);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_B]);
+  });
+
+  it('seedTrackingForGainedAccess does not track an opted-back-in character on a map it kept access to', async () => {
+    // Opened while the character was opted out.
+    await seedTrackingForMap({ mapId: corpMapId, userId });
+    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
+
+    const before = await snapshotSeededMapAccess(CHAR_OPTOUT);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT, before);
+
+    expect(seededMapIds).toEqual([]);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_A, CHAR_B]);
   });
 
   it('seedTrackingForGainedAccess does not undo Stop tracking everywhere after the setting is turned back on', async () => {
-    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
-    await seedTrackingForGainedAccess(CHAR_A);
-    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_A]);
-
+    await seedTrackingForMap({ mapId: corpMapId, userId });
     await stopTrackingEverywhere(CHAR_A);
     await setAutoTrackNewMaps(CHAR_A, true);
-    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A);
+
+    const before = await snapshotSeededMapAccess(CHAR_A);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_A, before);
 
     expect(seededMapIds).toEqual([]);
-    expect(await trackedCharacterIds(corpMapId)).toEqual([]);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_B]);
   });
 
-  it('seedTrackingForGainedAccess still re-tracks an opted-back-in character on maps opened after it opted in', async () => {
+  it('seedTrackingForGainedAccess treats a regained map as new, whatever was selected on it before', async () => {
+    // Opened while opted out, so never tracked there; then opted back in.
+    await seedTrackingForMap({ mapId: corpMapId, userId });
     await setAutoTrackNewMaps(CHAR_OPTOUT, true);
-    // The marker must postdate the opt-in stamp; now() is per transaction, so this is later.
-    await db.insert(apMapTrackingSeed).values({ mapId: corpMapId, userId });
 
-    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT);
+    await setCorp([CHAR_OPTOUT], OTHER_CORP);
+    const before = await snapshotSeededMapAccess(CHAR_OPTOUT);
+    await setCorp([CHAR_OPTOUT], CORP);
+    const { seededMapIds } = await seedTrackingForGainedAccess(CHAR_OPTOUT, before);
 
     expect(seededMapIds).toEqual([corpMapId]);
-    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_OPTOUT]);
-  });
-
-  it('setAutoTrackNewMaps keeps the opt-in stamp when the setting is already on', async () => {
-    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
-    const read = async () =>
-      (
-        await db
-          .select({ since: apCharacter.autoTrackNewMapsSince })
-          .from(apCharacter)
-          .where(eq(apCharacter.id, CHAR_OPTOUT))
-      )[0]!.since;
-    const first = await read();
-    expect(first).not.toBeNull();
-
-    await setAutoTrackNewMaps(CHAR_OPTOUT, true);
-    expect(await read()).toEqual(first);
+    expect(await trackedCharacterIds(corpMapId)).toEqual([CHAR_A, CHAR_B, CHAR_OPTOUT]);
   });
 });
