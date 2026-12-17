@@ -21,9 +21,11 @@ const DEFAULT_PREFS: RoutePrefs = {
  * The account's route-planner settings + saved destinations. Defaults are used
  * when the `ap_user` row is somehow missing (mirrors the column defaults).
  */
-export async function loadRouteConfig(
-  userId: number,
-): Promise<{ prefs: RoutePrefs; destinations: RouteDestinationView[] }> {
+export async function loadRouteConfig(userId: number): Promise<{
+  prefs: RoutePrefs;
+  allowZarzakh: boolean;
+  destinations: RouteDestinationView[];
+}> {
   const [userRows, destRows] = await Promise.all([
     db
       .select({
@@ -33,6 +35,7 @@ export async function loadRouteConfig(
         avoidCritical: apUser.routeAvoidCritical,
         avoidEol: apUser.routeAvoidEol,
         includeEveScout: apUser.routeIncludeEveScout,
+        allowZarzakh: apUser.routeAllowZarzakh,
       })
       .from(apUser)
       .where(eq(apUser.id, userId)),
@@ -51,7 +54,7 @@ export async function loadRouteConfig(
       .orderBy(apRouteDestination.createdAt),
   ]);
 
-  const prefs: RoutePrefs = userRows[0] ?? DEFAULT_PREFS;
+  const { allowZarzakh, ...prefs } = userRows[0] ?? { ...DEFAULT_PREFS, allowZarzakh: false };
   const destinations: RouteDestinationView[] = destRows.map((r) => ({
     id: Number(r.id),
     systemId: r.systemId,
@@ -60,5 +63,5 @@ export async function loadRouteConfig(
     securityStatus: r.securityStatus,
     label: r.label,
   }));
-  return { prefs, destinations };
+  return { prefs, allowZarzakh, destinations };
 }

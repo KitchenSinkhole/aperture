@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { Star, Trash2, Volume2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
@@ -22,6 +23,7 @@ import { getCustomSoundStore, useCustomSounds } from '@/lib/sounds/customStore';
 import { getSoundEngine, useSoundPrefs } from '@/lib/sounds/engine';
 import { subscribeSoundPrefs } from '@/lib/sounds/prefsSync';
 import { saveSoundPrefs } from '@/lib/sounds/savePrefs';
+import { announceRouteAllowZarzakh, subscribeRouteAllowZarzakh } from '@/lib/map/routeZarzakhSync';
 import {
   Dialog,
   DialogContent,
@@ -35,6 +37,7 @@ import { cn } from '@/lib/utils';
 import {
   setConnectionTravelAnimationAction,
   setMainCharacterAction,
+  setRouteAllowZarzakhAction,
   setSignatureIndicatorPrefsAction,
 } from '@/app/(app)/actions/account';
 import { AccountApiTokens } from './AccountApiTokens';
@@ -70,6 +73,7 @@ export function AccountSettingsDialog({
   mainCharacterId,
   activeCharacter,
   travelAnimation,
+  routeAllowZarzakh,
   signatureIndicators,
   soundPrefs,
 }: {
@@ -79,13 +83,16 @@ export function AccountSettingsDialog({
   mainCharacterId: string | null;
   activeCharacter: { id: string; name: string };
   travelAnimation: boolean;
+  routeAllowZarzakh: boolean;
   signatureIndicators: SignatureIndicatorAccountSettings;
   soundPrefs: SoundPrefs;
 }) {
   // Optimistic local copy so the "Main" marker moves immediately on success.
   const [mainId, setMainId] = useState(mainCharacterId);
   const [travelOn, setTravelOn] = useState(travelAnimation);
+  const [zarzakhOn, setZarzakhOn] = useState(routeAllowZarzakh);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
   // Signature-indicator prefs. The threshold is edited in hours; blank ⇒ use the
   // corp default. The override can never exceed the global cap (server-enforced).
@@ -217,6 +224,32 @@ export function AccountSettingsDialog({
     });
   }
 
+  function onToggleZarzakh(next: boolean) {
+    setZarzakhOn(next);
+    startTransition(async () => {
+      const result = await setRouteAllowZarzakhAction(next);
+      if (result.ok) {
+        announceRouteAllowZarzakh(next);
+      } else {
+        setZarzakhOn(!next);
+        toast.error(result.error);
+      }
+    });
+  }
+
+  // The route-plan endpoint reads the saved value on every request, so a save in
+  // another tab must reach this one's checkbox and Routes panel together, or the
+  // next re-plan here would silently follow a setting the UI doesn't show. The
+  // refresh re-reads the server props the Routes panel keys its re-plan on.
+  useEffect(
+    () =>
+      subscribeRouteAllowZarzakh((enabled) => {
+        setZarzakhOn(enabled);
+        router.refresh();
+      }),
+    [router],
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-md flex-col">
@@ -284,6 +317,23 @@ export function AccountSettingsDialog({
               disabled={pending}
               onChange={(e) => onToggleTravel(e.target.checked)}
               aria-label="Show connection travel animation"
+            />
+          </label>
+
+          <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+            <div className="flex flex-1 flex-col gap-0.5">
+              <span className="font-medium text-foreground">Allow routing through Zarzakh</span>
+              <span className="text-xs text-muted-foreground">
+                Entering Zarzakh locks you to the gate you came in by. Routes to or from Zarzakh work regardless of this setting.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={zarzakhOn}
+              disabled={pending}
+              onChange={(e) => onToggleZarzakh(e.target.checked)}
+              aria-label="Allow routing through Zarzakh"
             />
           </label>
 

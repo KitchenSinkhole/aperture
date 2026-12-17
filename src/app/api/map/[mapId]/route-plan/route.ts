@@ -1,7 +1,7 @@
 import 'server-only';
 import { type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { getSession } from '@/lib/session';
+import { getRouteAllowZarzakh, getSession } from '@/lib/session';
 import { planRoutes } from '@/lib/map/routePlanner';
 import { routePrefsSchema } from '@/lib/map/routePrefs';
 import { requireMapView } from '../../utils';
@@ -50,6 +50,7 @@ export const POST = withApiMetrics('/api/map/:mapId/route-plan', async function 
     sourceSystemId: parsed.sourceSystemId,
     destinationSystemIds: parsed.destinationSystemIds,
     prefs: parsed.prefs,
+    allowZarzakh: await getRouteAllowZarzakh(session!.userId),
   });
   return Response.json({ ok: true, data });
 });

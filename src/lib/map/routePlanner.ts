@@ -8,6 +8,7 @@ import {
   universeStargateEdge,
   universeSystem,
 } from '@/db/schema';
+import { buildGateAdjacency, ZARZAKH_SYSTEM_ID } from './gateGraph';
 import { loadTheraConnections } from './thera';
 import { recordRoutePlan } from '@/lib/metrics/registry';
 import type { RouteHop, RoutePlan, RoutePrefs, WhJumpMass } from '@/types';
@@ -61,22 +62,9 @@ async function loadGateGraph(): Promise<GateGraph> {
       .from(universeStargateEdge),
     db.select({ id: universeSystem.id, trueSec: universeSystem.trueSec }).from(universeSystem),
   ]);
-  const adjacency = new Map<number, number[]>();
-  // Stargates are bidirectional; index both directions defensively (the SDE may
-  // list only one).
-  for (const e of edges) {
-    pushEdge(adjacency, e.from, e.to);
-    pushEdge(adjacency, e.to, e.from);
-  }
   const trueSec = new Map<number, number>();
   for (const s of systems) if (s.trueSec != null) trueSec.set(s.id, s.trueSec);
-  return { adjacency, trueSec };
-}
-
-function pushEdge(adjacency: Map<number, number[]>, from: number, to: number): void {
-  const list = adjacency.get(from);
-  if (list) list.push(to);
-  else adjacency.set(from, [to]);
+  return { adjacency: buildGateAdjacency(edges), trueSec };
 }
 
 /**
@@ -221,6 +209,8 @@ export type PlanGraphInput = {
   sourceSystemId: number;
   destinationSystemIds: number[];
   prefs: RoutePrefs;
+  /** The account's opt-in to route through Zarzakh; off, it is a dead end. */
+  allowZarzakh: boolean;
 };
 
 /**
@@ -230,8 +220,16 @@ export type PlanGraphInput = {
  * `jumps` is the true hop count, independent of the safety weighting.
  */
 export function planRoutesOnGraph(input: PlanGraphInput): RawRoutePlan[] {
-  const { adjacency, trueSec, overlay, onMapSystemIds, sourceSystemId, destinationSystemIds, prefs } =
-    input;
+  const {
+    adjacency,
+    trueSec,
+    overlay,
+    onMapSystemIds,
+    sourceSystemId,
+    destinationSystemIds,
+    prefs,
+    allowZarzakh,
+  } = input;
 
   // Build a filtered, bidirectional overlay adjacency once.
   const overlayAdj = new Map<number, Array<{ to: number; via: RouteHop['via']; connectionId: number | null }>>();
@@ -257,6 +255,7 @@ export function planRoutesOnGraph(input: PlanGraphInput): RawRoutePlan[] {
     const u = heap.pop()!;
     if (settled.has(u)) continue;
     settled.add(u);
+    if (u === ZARZAKH_SYSTEM_ID && u !== sourceSystemId && !allowZarzakh) continue;
     const baseDist = dist.get(u)!;
 
     const relax = (v: number, via: RouteHop['via'], connectionId: number | null) => {
@@ -303,10 +302,11 @@ export async function planRoutes(args: {
   sourceSystemId: number;
   destinationSystemIds: number[];
   prefs: RoutePrefs;
+  allowZarzakh: boolean;
 }): Promise<RoutePlan[]> {
   const start = performance.now();
   try {
-    const { mapId, sourceSystemId, destinationSystemIds, prefs } = args;
+    const { mapId, sourceSystemId, destinationSystemIds, prefs, allowZarzakh } = args;
     const { adjacency, trueSec } = await getGateGraph();
     const [whEdges, scoutEdges, mapSystems, sigs] = await Promise.all([
       loadMapWormholeEdges(mapId),
@@ -322,6 +322,7 @@ export async function planRoutes(args: {
       sourceSystemId,
       destinationSystemIds,
       prefs,
+      allowZarzakh,
     });
     return await enrichPlans(raw, mapSystems.tags, sigs);
   } finally {

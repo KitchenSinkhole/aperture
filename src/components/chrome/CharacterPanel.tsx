@@ -47,6 +47,7 @@ export function CharacterPanel({
   characters,
   mainCharacterId,
   travelAnimation,
+  routeAllowZarzakh,
   signatureIndicators,
   soundPrefs,
 }: {
@@ -54,6 +55,7 @@ export function CharacterPanel({
   characters: PanelCharacter[];
   mainCharacterId: string | null;
   travelAnimation: boolean;
+  routeAllowZarzakh: boolean;
   signatureIndicators: SignatureIndicatorAccountSettings;
   soundPrefs: SoundPrefs;
 }) {
@@ -203,6 +205,7 @@ export function CharacterPanel({
         mainCharacterId={mainCharacterId}
         activeCharacter={active}
         travelAnimation={travelAnimation}
+        routeAllowZarzakh={routeAllowZarzakh}
         signatureIndicators={signatureIndicators}
         soundPrefs={soundPrefs}
       />
