@@ -224,6 +224,26 @@ describe('BookmarkModule', () => {
     expect(namesMock).not.toHaveBeenCalled();
   });
 
+  it('still forgets a buffered jump when the expiry timer fires early', () => {
+    vi.useFakeTimers();
+    render({ connections: [] });
+    const perf0 = performance.now();
+    const date0 = Date.now();
+    fireJump();
+
+    // The timer fires while the clocks read 1ms short of the TTL.
+    const perfNow = vi.spyOn(performance, 'now').mockReturnValue(perf0 + 2999);
+    const dateNow = vi.spyOn(Date, 'now').mockReturnValue(date0 + 2999);
+    act(() => vi.advanceTimersByTime(3000));
+    perfNow.mockRestore();
+    dateNow.mockRestore();
+    act(() => vi.advanceTimersByTime(10));
+
+    render({ connections: [whConnection] });
+    expect(container.textContent).toContain('Jump through a wormhole');
+    expect(namesMock).not.toHaveBeenCalled();
+  });
+
   // Verified by mutation: with the transit hold bypassed (re-deriving
   // `here`/`cameFrom`/`connections`/`hopsFromHome` from live props every render
   // instead of freezing them), this test fails — the pair picks up "RENAMED",
@@ -385,6 +405,20 @@ describe('BookmarkModule', () => {
     const boundSig = sig({ id: 'sig-1', mapSystemId: 'src', mapConnectionId: 'conn-wh' });
     render({ connections: [whConnection], signatures: [boundSig] });
     expect(container.textContent).toContain('naming scheme ran into an error');
+    expect(reportMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['an object missing cameFrom', { here: 'H' }],
+    ['non-string names', { here: 1, cameFrom: 2 }],
+  ])('confines a scheme that returns %s to the panel', (_label, result) => {
+    namesMock.mockImplementation(() => result);
+    render({ connections: [whConnection] });
+    fireJump();
+
+    expect(container.textContent).toContain('naming scheme ran into an error');
+    expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(reportMock).toHaveBeenCalledTimes(1);
   });
 

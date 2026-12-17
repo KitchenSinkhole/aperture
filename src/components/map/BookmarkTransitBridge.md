@@ -43,5 +43,5 @@ A hook for the owner of the Bookmarks panel's state. `args` is `{ systems, conne
 - `@/lib/map/transitResolve` (`resolveTransit`, `BUFFER_TTL_MS`), `@/lib/map/subchainGraph` (`hopsFromHome`).
 
 ### Local State
-- `pending: { characterId, fromSystemId, toSystemId, at }[]` — own-pilot jumps not yet resolvable against live props, at most one per pilot; `at` (ms epoch) drives the `BUFFER_TTL_MS` expiry timer, which fires at the soonest expiry.
+- `pending: { characterId, fromSystemId, toSystemId, at }[]` — own-pilot jumps not yet resolvable against live props, at most one per pilot; `at` (`performance.now()`, monotonic) drives the `BUFFER_TTL_MS` expiry timer, which fires at the soonest expiry and re-arms for the remainder if it fires early.
 - `held: { transit: BookmarkTransit, at } | null` — the frozen capture the panel renders from, plus when its jump was observed.
