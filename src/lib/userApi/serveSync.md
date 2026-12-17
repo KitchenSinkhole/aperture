@@ -6,4 +6,4 @@
 ---
 
 ### serveUserApiSync(request, record): UserApiServed
-Returns `{ ok, data, generatedAt }` with defaults merged from `ap_map.api_sync` and a weak ETag for conditional requests.
+Returns `{ ok, data: { sync, bounds }, generatedAt }` with defaults merged from `ap_map.api_sync`, bounds from `aperture.config.ts`, and a weak ETag for conditional requests.

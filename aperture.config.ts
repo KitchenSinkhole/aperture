@@ -638,7 +638,7 @@ export const apertureConfig = {
     notes: { intervalSec: 300 },
     structures: { intervalSec: 300 },
     kills: { intervalSec: 60 },
-    pilots: { intervalSec: 10 },
+    pilots: { intervalSec: 15 },
     massLog: { mode: 'on_demand' as const },
   },
 

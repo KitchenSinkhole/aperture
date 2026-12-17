@@ -128,6 +128,7 @@ export const mapDeletedLoadSchema = z.object({
 });
 
 export const characterLogoutLoadSchema = z.object({
+  eventId: z.number().int().positive().optional(),
   characterIds: z.array(z.number().int().positive()),
 });
 

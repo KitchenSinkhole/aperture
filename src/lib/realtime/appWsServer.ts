@@ -94,12 +94,12 @@ export function attachAppWsServer(httpServer: HttpServer): WebSocketServer {
         socket.destroy();
         return;
       }
-      if (appSocketCount(record.token.id) >= apertureConfig.APP_WS_MAX_PER_TOKEN) {
-        socket.write('HTTP/1.1 4008 Too Many Connections\r\n\r\n');
-        socket.destroy();
-        return;
-      }
+      const atCap = appSocketCount(record.token.id) >= apertureConfig.APP_WS_MAX_PER_TOKEN;
       appWss.handleUpgrade(req, socket, head, (ws) => {
+        if (atCap) {
+          ws.close(4008, 'too many connections');
+          return;
+        }
         appWss.emit('connection', ws, record, hash);
       });
     })();

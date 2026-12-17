@@ -24,6 +24,14 @@ globalThis.__apertureUserApiLastRotate = lastRotate;
 export async function serveUserApiTokenRotate(
   record: UserApiTokenRecord,
 ): Promise<UserApiMutationOutcome> {
+  if (record.token.client === null) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'invalid_request',
+      error: 'Only device-linked app tokens may be rotated. Create a new manual token instead.',
+    };
+  }
   const key = record.token.id.toString();
   const now = Date.now();
   const prev = lastRotate.get(key);

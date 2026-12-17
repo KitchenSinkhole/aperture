@@ -22,9 +22,11 @@ export async function broadcastCharacterLogout(
   characterIds: bigint[],
 ): Promise<void> {
   if (characterIds.length === 0) return;
+  const { nextTransientEventId } = await import('./transientEventSeq');
+  const eventId = await nextTransientEventId();
   const envelope = JSON.stringify({
     task: 'characterLogout',
-    load: { characterIds: characterIds.map(Number) },
+    load: { eventId, characterIds: characterIds.map(Number) },
   });
   const channel = `${apertureConfig.MAP_EVENT_NOTIFY_CHANNEL_PREFIX}${mapId.toString()}`;
   await db.execute(sql`SELECT pg_notify(${channel}, ${envelope})`);

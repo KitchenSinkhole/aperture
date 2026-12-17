@@ -101,11 +101,12 @@ export function translateBusMessageForApp(
 
   if (message.task === 'characterLogout') {
     if (!hasScope(effective, 'pilots')) return null;
+    const eventId = message.load.eventId ?? message.load.characterIds[0] ?? 0;
     return {
       type: 'event',
       mapId: record.map.id.toString(),
       resource: 'pilots',
-      eventId: `logout-${message.load.characterIds.join(',')}`,
+      eventId,
       kind: 'characterLogout',
       data: { characterIds: message.load.characterIds.map(String) },
     };

@@ -8,7 +8,7 @@
 ---
 
 ### broadcastCharacterLogout(mapId: bigint, characterIds: bigint[]): Promise<void>
-Publishes `{ task: 'characterLogout', load: { characterIds } }` via a direct `pg_notify('map:'||mapId, …)` (bypasses `ap_map_event`, mirroring the location-poll's `characterUpdate` pattern). No-op when `characterIds` is empty.
+Publishes `{ task: 'characterLogout', load: { eventId, characterIds } }` via a direct `pg_notify('map:'||mapId, …)` (bypasses `ap_map_event`, mirroring the location-poll's `characterUpdate` pattern). `eventId` comes from `ap_realtime_transient_event_seq`. No-op when `characterIds` is empty.
 
 **Parameters:**
 - `mapId` — the map channel to broadcast on.
