@@ -10,7 +10,7 @@ import { persistLogin } from '@/lib/auth/persistLogin';
 import { clearLinkCookie, readLinkUserId } from '@/lib/auth/link-cookie';
 import { isLoginAllowed } from '@/lib/auth/loginGate';
 import { syncCharacterAuthz } from '@/lib/auth/syncCharacterAuthz';
-import { seedTrackingForGainedAccess } from '@/lib/jobs/tracking';
+import { seedTrackingForGainedAccess, snapshotSeededMapAccess } from '@/lib/jobs/tracking';
 import { AUTH_COOKIE_OPTIONS } from '@/lib/cookies';
 import { fetchAffiliations } from '@/lib/esi/affiliation';
 import { getLogger } from '@/lib/log/logger';
@@ -152,6 +152,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // "Add character" flow: a signed cookie carries the account to link the
         // new character onto. Absent/forged/expired → fresh-account behavior.
         const linkUserId = await readLinkUserId();
+        const [prior] = await db
+          .select({ userId: apCharacter.userId })
+          .from(apCharacter)
+          .where(eq(apCharacter.id, eve.characterId));
         const userId = await persistLogin(
           eve,
           {
@@ -185,11 +189,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // titles. Best-effort: ESI failure logs a warning but does not block
         // login — the user can still see the maps they already had access to.
         try {
+          // Every map is gained for a character new to this account; otherwise
+          // only maps it could not view under the affiliation cached before sync.
+          const viewableBefore =
+            prior?.userId === userId
+              ? await snapshotSeededMapAccess(eve.characterId)
+              : new Set<bigint>();
           await syncCharacterAuthz(eve.characterId);
-          // With fresh affiliation/authz cached, auto-track this character on
-          // every already-seeded map it can now view — so a re-joining pilot or
-          // a freshly-added alt lands tracked without waiting for the cron.
-          await seedTrackingForGainedAccess(eve.characterId);
+          // Auto-track on gained maps here so a re-joining pilot or a freshly-added
+          // alt lands tracked without waiting for the cron, which sees no
+          // affiliation change once this sync has refreshed the cache.
+          await seedTrackingForGainedAccess(eve.characterId, viewableBefore);
         } catch (err) {
           log.warn('syncCharacterAuthz failed', { characterId: eve.characterId, err });
         }

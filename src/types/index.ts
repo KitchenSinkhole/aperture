@@ -1007,6 +1007,9 @@ export type {
 // Route module view-model (computed in src/lib/map/route.ts).
 export type { HubRoute } from '@/lib/map/route';
 
+// Bookmark-scheme contract + input (src/lib/bookmarking/types.ts).
+export type { BookmarkInput, BookmarkScheme } from '@/lib/bookmarking/types';
+
 // Read-side intel module view-models (computed in src/lib/map/intel.ts).
 export type {
   SovereigntyIntel,
@@ -1234,7 +1237,8 @@ export type PanelId =
   | 'systemGraph'
   | 'systemKillboard'
   | 'tags'
-  | 'thera';
+  | 'thera'
+  | 'bookmarks';
 
 /** Responsive breakpoint keys. Each holds an independent arrangement. */
 export type Breakpoint = 'lg' | 'md' | 'sm';
@@ -1555,4 +1559,21 @@ export type AlertTransition = {
   detail: string;
   /** Epoch ms the condition started firing — present on both fire and resolve. */
   firingSince: number;
+};
+
+// --- Account-level character tracking ---
+
+/** Where one character is tracked: live maps it can view by name, every other row counted. */
+export type CharacterTracking = {
+  maps: { mapId: bigint; name: string }[];
+  /** Tracking rows on any other map (soft-deleted, or not viewable by the character). */
+  otherCount: number;
+};
+
+/** One character's account-level tracking state, as the Characters panel reads it (ids as strings). */
+export type AccountCharacterTracking = {
+  characterId: string;
+  autoTrackNewMaps: boolean;
+  maps: { id: string; name: string }[];
+  otherMapCount: number;
 };
