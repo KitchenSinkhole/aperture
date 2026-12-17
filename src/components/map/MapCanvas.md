@@ -137,7 +137,7 @@ A free-form dashboard (the page scrolls). While Blackout is on, a `BlackoutBanne
 - `mapInfoOpen: boolean` — whether the `MapInfoDialog` is open.
 - `settingsOpen: boolean` — whether the `MapSettingsDialog` is open.
 - `addSystemOpen: boolean` — whether the `AddSystemDialog` is open.
-- `sigSearchFilters: SigSearchFilters` — the live filter state for the `sigSearch` panel's `SignatureSearchModule` (name, groupKey, maxAgeHours, securityClasses, includeAnomalies, includeSignatures, activity, inChain; `inChain` starts true).
+- `sigSearchFilters: SigSearchFilters` — the live filter state for the `sigSearch` panel's `SignatureSearchModule` (name, groupKey, maxAgeHours, securityClasses, includeAnomalies, includeSignatures, activity, inChain; `inChain` starts false).
 - `flashSigId: string | null` — a signature id to highlight in the signature panel for 3s after search navigation; clears itself via a setTimeout when set.
 - `pasteFlash: Record<string, 'created' | 'updated'>` — sig ids a local bulk paste just created/updated, mapped to which; drives the signature-panel sonar-ping highlight (green/blue). Set by `onBulkPaste`, cleared after 2.5s.
 - `flowInstance: ReactFlowInstance | null` (ref) — captured in `onInit`; used to map screen → flow coords for manual system placement.

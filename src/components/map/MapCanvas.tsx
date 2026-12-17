@@ -397,7 +397,7 @@ export function MapCanvas({
     includeAnomalies: true,
     includeSignatures: true,
     activity: null,
-    inChain: true,
+    inChain: false,
   });
   const [flashSigId, setFlashSigId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
