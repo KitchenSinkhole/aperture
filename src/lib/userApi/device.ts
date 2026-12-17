@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db/client';
@@ -24,9 +24,15 @@ import {
 import { generateUserApiToken } from '@/lib/userApi/token';
 import { isUserApiInstanceEnabled } from '@/lib/userApi/instance';
 import type { ApiScope, DeviceApprovalMap, UserApiPublicServe } from '@/types';
-import { apertureConfig } from '../../../aperture.config';
+import { API_SCOPE_LABEL, formatMissingScopeReason } from '@/lib/userApi/apiScopeLabels';
+import {
+  encodeDeviceMintBundle,
+  parseDeviceMintPayload,
+  type DeviceMintBundleEntry,
+} from '@/lib/userApi/deviceMintBundle';
+import { apertureConfig, getUserApiDeviceClient } from '../../../aperture.config';
 
-const REGISTERED_CLIENTS = new Set(['eves-little-copilot']);
+export { API_SCOPE_LABEL };
 
 declare global {
   var __apertureUserApiDeviceIp: Map<string, { count: number; windowStart: number }> | undefined;
@@ -94,7 +100,19 @@ export function __resetUserApiDeviceRateLimit(): void {
 const startSchema = z.object({
   client: z.string().min(1).max(60),
   scopes: z.array(z.enum(apiScope.enumValues)).min(1),
+  multipleMaps: z.boolean().optional(),
 });
+
+export function validateDeviceClient(
+  clientId: string,
+  scopes: ApiScope[],
+): { ok: true; client: NonNullable<ReturnType<typeof getUserApiDeviceClient>> } | { ok: false } {
+  const client = getUserApiDeviceClient(clientId);
+  if (!client) return { ok: false };
+  const allowed = new Set(client.allowedScopes);
+  if (scopes.some((s) => !allowed.has(s))) return { ok: false };
+  return { ok: true, client };
+}
 
 const MAX_START_ATTEMPTS = 5;
 
@@ -115,8 +133,14 @@ export const serveUserApiDeviceStart: UserApiPublicServe = async (request: NextR
       error: parsed.error.issues[0]?.message ?? 'Invalid input.',
     };
   }
-  if (!REGISTERED_CLIENTS.has(parsed.data.client)) {
-    return { ok: false, status: 400, code: 'invalid_request', error: 'Unknown client.' };
+  const clientCheck = validateDeviceClient(parsed.data.client, normaliseScopes(parsed.data.scopes));
+  if (!clientCheck.ok) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'invalid_request',
+      error: 'Unknown client or disallowed scope.',
+    };
   }
 
   const device = deviceCode();
@@ -133,6 +157,7 @@ export const serveUserApiDeviceStart: UserApiPublicServe = async (request: NextR
         deviceCodeHash: hashDeviceCode(device),
         userCode: userCodeStored,
         client: parsed.data.client,
+        multipleMaps: parsed.data.multipleMaps ?? false,
         requestedScopes: scopes,
         expiresAt,
         pollIntervalSec: interval,
@@ -318,43 +343,115 @@ export const serveUserApiDeviceToken: UserApiPublicServe = async (request: NextR
     };
   }
 
-  const mapId = BigInt(consumed.map_id);
-  const [map] = await db
-    .select({ name: apMap.name })
-    .from(apMap)
-    .where(eq(apMap.id, mapId))
-    .limit(1);
-  if (!map) {
-    return { ok: false, status: 500, code: 'server_error', error: 'Map is missing.' };
-  }
-
-  const token = decryptToken(consumed.minted_token_enc);
+  const plaintext = decryptToken(consumed.minted_token_enc);
+  const parsedMint = parseDeviceMintPayload(plaintext);
   const mintedTokenId = consumed.minted_token_id ? BigInt(consumed.minted_token_id) : null;
 
-  const [minted] = mintedTokenId
-    ? await db
-        .select({ expiresAt: apMapApiToken.expiresAt, scopes: apMapApiToken.scopes })
-        .from(apMapApiToken)
-        .where(eq(apMapApiToken.id, mintedTokenId))
-        .limit(1)
-    : [];
+  let tokens: Array<{
+    mapId: string;
+    mapName: string;
+    token: string;
+    scopes: ApiScope[];
+    expiresAt: string | null;
+  }>;
 
-  return {
-    ok: true,
-    data: {
-      token,
-      map: { id: mapId.toString(), name: map.name },
-      scopes: minted?.scopes ?? consumed.requested_scopes,
-      expiresAt: minted?.expiresAt?.toISOString() ?? null,
-    },
-  };
+  if (parsedMint.kind === 'bundle') {
+    tokens = parsedMint.bundle.tokens.map((t) => ({
+      mapId: t.mapId,
+      mapName: t.mapName,
+      token: t.token,
+      scopes: t.scopes,
+      expiresAt: t.expiresAt,
+    }));
+  } else {
+    const mapId = BigInt(consumed.map_id);
+    const [map] = await db
+      .select({ name: apMap.name })
+      .from(apMap)
+      .where(eq(apMap.id, mapId))
+      .limit(1);
+    if (!map) {
+      return { ok: false, status: 500, code: 'server_error', error: 'Map is missing.' };
+    }
+    const [minted] = mintedTokenId
+      ? await db
+          .select({ expiresAt: apMapApiToken.expiresAt, scopes: apMapApiToken.scopes })
+          .from(apMapApiToken)
+          .where(eq(apMapApiToken.id, mintedTokenId))
+          .limit(1)
+      : [];
+    tokens = [
+      {
+        mapId: mapId.toString(),
+        mapName: map.name,
+        token: parsedMint.token,
+        scopes: minted?.scopes ?? consumed.requested_scopes,
+        expiresAt: minted?.expiresAt?.toISOString() ?? null,
+      },
+    ];
+  }
+
+  const primary = tokens[0]!;
+  const data: Record<string, unknown> = { tokens };
+  if (tokens.length === 1) {
+    data.token = primary.token;
+    data.map = { id: primary.mapId, name: primary.mapName };
+    data.scopes = primary.scopes;
+    data.expiresAt = primary.expiresAt;
+  }
+
+  return { ok: true, data };
 };
 
-/** Maps the account's main may mint on for a device request. */
+function liveTokenWhere(now: Date) {
+  return and(
+    isNull(apMapApiToken.revokedAt),
+    or(isNull(apMapApiToken.expiresAt), gt(apMapApiToken.expiresAt, now)),
+  )!;
+}
+
+async function liveTokenCountByMap(userId: number, now: Date): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ mapId: apMapApiToken.mapId, n: count() })
+    .from(apMapApiToken)
+    .where(and(eq(apMapApiToken.userId, userId), liveTokenWhere(now)))
+    .groupBy(apMapApiToken.mapId);
+  return new Map(rows.map((r) => [r.mapId.toString(), Number(r.n ?? 0)]));
+}
+
+function eligibilityForMap(args: {
+  map: { apiEnabled: boolean; apiScopes: ApiScope[] };
+  requestedScopes: ApiScope[];
+  liveOnMap: number;
+  mainCanUse: boolean;
+}): { eligible: boolean; disabledReason: string | null } {
+  if (!args.mainCanUse) {
+    return { eligible: false, disabledReason: "Your account's main cannot use the API on this map." };
+  }
+  if (!args.map.apiEnabled) {
+    return { eligible: false, disabledReason: 'The API is turned off on this map.' };
+  }
+  const missing = args.requestedScopes.find((s) => !args.map.apiScopes.includes(s));
+  if (missing) {
+    return { eligible: false, disabledReason: formatMissingScopeReason(missing) };
+  }
+  const cap = apertureConfig.USER_API_MAX_TOKENS_PER_ACCOUNT_PER_MAP;
+  if (args.liveOnMap >= cap) {
+    return {
+      eligible: false,
+      disabledReason: `Token limit reached: you already have ${cap} live tokens on this map`,
+    };
+  }
+  return { eligible: true, disabledReason: null };
+}
+
+/** Maps the account's main may consider for a device request. */
 export async function listDeviceApprovalMaps(
   userId: number,
   requestedScopes: ApiScope[],
+  options: { includeIneligible: boolean },
 ): Promise<DeviceApprovalMap[]> {
+  const now = new Date();
   const [main] = await db
     .select({
       mainId: apCharacter.id,
@@ -379,30 +476,40 @@ export async function listDeviceApprovalMaps(
 
   const viewable = await viewableMapPredicate(main.mainId);
   const needed = new Set(requestedScopes);
-  const maps = await db
-    .select({
-      id: apMap.id,
-      name: apMap.name,
-      apiEnabled: apMap.apiEnabled,
-      apiScopes: apMap.apiScopes,
-    })
-    .from(apMap)
-    .where(
-      and(
-        isNull(apMap.deletedAt),
-        eq(apMap.apiEnabled, true),
-        viewable === undefined ? sql`true` : viewable,
-      ),
-    );
+  const [maps, liveByMap] = await Promise.all([
+    db
+      .select({
+        id: apMap.id,
+        name: apMap.name,
+        apiEnabled: apMap.apiEnabled,
+        apiScopes: apMap.apiScopes,
+      })
+      .from(apMap)
+      .where(and(isNull(apMap.deletedAt), viewable === undefined ? sql`true` : viewable)),
+    liveTokenCountByMap(userId, now),
+  ]);
 
-  return maps
-    .filter((m) => requestedScopes.every((s) => m.apiScopes.includes(s)))
-    .map((m) => ({
+  const rows: DeviceApprovalMap[] = [];
+  for (const m of maps) {
+    const mainCanUse = await accountMainCanUseMap(userId, m.id);
+    const { eligible, disabledReason } = eligibilityForMap({
+      map: m,
+      requestedScopes,
+      liveOnMap: liveByMap.get(m.id.toString()) ?? 0,
+      mainCanUse,
+    });
+    if (!options.includeIneligible && !eligible) continue;
+    rows.push({
       id: m.id.toString(),
       name: m.name,
       apiEnabled: m.apiEnabled,
       apiScopes: normaliseScopes(m.apiScopes).filter((s) => needed.has(s)),
-    }));
+      eligible,
+      disabledReason,
+    });
+  }
+  rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return rows;
 }
 
 export async function getDeviceSessionForUserCode(userCode: string) {
@@ -415,17 +522,22 @@ export async function getDeviceSessionForUserCode(userCode: string) {
   return row ?? null;
 }
 
-const approveSchema = z
-  .object({
-    userCode: z.string().min(4),
-    mapId: z.string().regex(/^\d+$/).optional(),
-    approve: z.boolean(),
-  })
-  .refine((v) => !v.approve || v.mapId !== undefined, { message: 'Pick a map.' });
+const approveSchema = z.object({
+  userCode: z.string().min(4),
+  mapId: z.string().regex(/^\d+$/).optional(),
+  mapIds: z.array(z.string().regex(/^\d+$/)).optional(),
+  approve: z.boolean(),
+});
+
+export type DeviceMintedTokenView = { token: string; mapName: string; mapId: string };
 
 export type DeviceAuthorizationResult =
-  | { ok: true; token?: string; mapName?: string }
-  | { ok: false; error: string };
+  | { ok: true; tokens?: DeviceMintedTokenView[]; token?: string; mapName?: string }
+  | {
+      ok: false;
+      error: string;
+      rollback?: { mapName: string; reason: string };
+    };
 
 /**
  * Approve or deny a device session. Approval mints a token inside the same
@@ -464,19 +576,37 @@ export async function decideDeviceAuthorization(
     return { ok: true };
   }
 
-  const mapId = BigInt(parsed.data.mapId!);
-  if (!(await accountMainCanUseMap(userId, mapId))) {
-    return { ok: false, error: "Your account's main cannot use the API on this map." };
+  const multiple = row.multipleMaps;
+  const mapIdsRaw = multiple
+    ? parsed.data.mapIds ?? []
+    : parsed.data.mapId
+      ? [parsed.data.mapId]
+      : [];
+  if (mapIdsRaw.length === 0) {
+    return { ok: false, error: multiple ? 'Pick at least one map.' : 'Pick a map.' };
+  }
+  if (multiple && mapIdsRaw.length > apertureConfig.USER_API_DEVICE_MAX_MAPS_PER_APPROVAL) {
+    return {
+      ok: false,
+      error: `At most ${apertureConfig.USER_API_DEVICE_MAX_MAPS_PER_APPROVAL} maps per approval.`,
+    };
+  }
+  if (!multiple && (parsed.data.mapIds?.length ?? 0) > 0) {
+    return { ok: false, error: 'This session only allows one map.' };
   }
 
+  const sortedMapIds = [...new Set(mapIdsRaw)]
+    .map((id) => BigInt(id))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
   const scopes = normaliseScopes(row.requestedScopes);
-  const label = row.client === 'eves-little-copilot' ? "Eve's Little CoPilot" : row.client;
-  const { token, hash, prefix } = generateUserApiToken();
+  const clientDef = getUserApiDeviceClient(row.client);
+  const label = clientDef?.displayName ?? row.client;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + USER_API_DEFAULT_MINT_EXPIRY_DAYS * 86_400_000);
 
   try {
-    let mapName = '';
+    const bundleEntries: DeviceMintBundleEntry[] = [];
     await db.transaction(async (tx) => {
       const [claimed] = await tx
         .update(apUserApiDevice)
@@ -485,34 +615,85 @@ export async function decideDeviceAuthorization(
         .returning({ id: apUserApiDevice.id });
       if (!claimed) throw new Error('This authorization is no longer waiting.');
 
-      const committed = await commitMapEvent({
-        tx,
-        mapId,
-        characterId: actorCharacterId,
-        kind: 'api.token_created',
-        mutate: async (innerTx) =>
-          mintMapApiTokenInTx(
-            innerTx,
-            { mapId, userId, label, scopes, expiresAt, hash, prefix },
-            now,
-          ),
-      });
-      if (!committed.ok) throw new Error(committed.error);
-      if (committed.data.kind !== 'api.token_created') throw new Error('Mint failed.');
-      const tokenId = BigInt(committed.data.tokenId);
+      for (const mapId of sortedMapIds) {
+        const [map] = await tx
+          .select({ name: apMap.name, apiEnabled: apMap.apiEnabled, apiScopes: apMap.apiScopes })
+          .from(apMap)
+          .where(eq(apMap.id, mapId));
+        if (!map) throw new Error('Map not found.');
 
-      const [map] = await tx.select({ name: apMap.name }).from(apMap).where(eq(apMap.id, mapId));
-      mapName = map?.name ?? '';
+        const liveOnMap = await tx
+          .select({ n: count() })
+          .from(apMapApiToken)
+          .where(
+            and(
+              eq(apMapApiToken.userId, userId),
+              eq(apMapApiToken.mapId, mapId),
+              liveTokenWhere(now),
+            ),
+          );
+        const eligibility = eligibilityForMap({
+          map,
+          requestedScopes: scopes,
+          liveOnMap: Number(liveOnMap[0]?.n ?? 0),
+          mainCanUse: await accountMainCanUseMap(userId, mapId),
+        });
+        if (!eligibility.eligible) {
+          const err = new Error(eligibility.disabledReason ?? 'Map unavailable.');
+          (err as Error & { mapName?: string }).mapName = map.name;
+          throw err;
+        }
+
+        const { token, hash, prefix } = generateUserApiToken();
+        const committed = await commitMapEvent({
+          tx,
+          mapId,
+          characterId: actorCharacterId,
+          kind: 'api.token_created',
+          mutate: async (innerTx) =>
+            mintMapApiTokenInTx(
+              innerTx,
+              {
+                mapId,
+                userId,
+                label,
+                scopes,
+                expiresAt,
+                hash,
+                prefix,
+                client: row.client,
+              },
+              now,
+            ),
+        });
+        if (!committed.ok) throw new Error(committed.error);
+        if (committed.data.kind !== 'api.token_created') throw new Error('Mint failed.');
+
+        bundleEntries.push({
+          tokenId: committed.data.tokenId,
+          mapId: mapId.toString(),
+          mapName: map.name,
+          token,
+          scopes,
+          expiresAt: expiresAt.toISOString(),
+        });
+      }
+
+      const primary = bundleEntries[0]!;
+      const enc =
+        bundleEntries.length === 1
+          ? encryptToken(primary.token)
+          : encryptToken(encodeDeviceMintBundle(bundleEntries));
 
       await tx
         .update(apUserApiDevice)
         .set({
           status: 'approved',
           approvedAt: now,
-          mapId,
+          mapId: BigInt(primary.mapId),
           approvedByCharacterId: actorCharacterId,
-          mintedTokenId: tokenId,
-          mintedTokenEnc: encryptToken(token),
+          mintedTokenId: BigInt(primary.tokenId),
+          mintedTokenEnc: enc,
         })
         .where(eq(apUserApiDevice.id, row.id));
     });
@@ -522,8 +703,25 @@ export async function decideDeviceAuthorization(
       return { ok: false, error: 'The app already received this token.' };
     }
 
-    return { ok: true, token, mapName };
+    const views: DeviceMintedTokenView[] = bundleEntries.map((e) => ({
+      token: e.token,
+      mapName: e.mapName,
+      mapId: e.mapId,
+    }));
+    if (views.length === 1) {
+      return { ok: true, token: views[0]!.token, mapName: views[0]!.mapName, tokens: views };
+    }
+    return { ok: true, tokens: views };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Could not approve.' };
+    const message = err instanceof Error ? err.message : 'Could not approve.';
+    const mapName = err instanceof Error ? (err as Error & { mapName?: string }).mapName : undefined;
+    if (mapName) {
+      return {
+        ok: false,
+        error: `${mapName} could not be linked: ${message} No tokens were created for any map.`,
+        rollback: { mapName, reason: message },
+      };
+    }
+    return { ok: false, error: message };
   }
 }
