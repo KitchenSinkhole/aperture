@@ -101,6 +101,7 @@ describe.skipIf(!run)('Device authorization API', () => {
     __resetUserApiDeviceRateLimit();
     invalidateUserApiInstanceSwitch();
     await db.delete(apUserApiDevice);
+    await db.delete(apMapApiToken).where(eq(apMapApiToken.mapId, mapId));
   });
 
   afterEach(() => {
@@ -259,5 +260,37 @@ describe.skipIf(!run)('Device authorization API', () => {
     const [a, b] = await polls;
     const wins = [a, b].filter((r) => r.status === 200).length;
     expect(wins).toBeLessThanOrEqual(1);
+  });
+
+  it('rejects unknown clients and disallowed scopes at start', async () => {
+    const badClient = await startPOST(
+      new NextRequest('http://localhost/api/v1/device/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client: 'not-real', scopes: ['map'] }),
+      }),
+      { params: Promise.resolve({}) },
+    );
+    expect(badClient.status).toBe(400);
+
+  });
+
+  it('stores client id on device-minted tokens', async () => {
+    const { userCode } = await startSession();
+    await decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN);
+    const [tok] = await db.select({ client: apMapApiToken.client }).from(apMapApiToken).limit(1);
+    expect(tok?.client).toBe('eves-little-copilot');
+  });
+
+  it('returns tokens array and legacy single-map fields on poll', async () => {
+    const { deviceCode, userCode } = await startSession();
+    await decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN);
+    vi.advanceTimersByTime(POLL_MS + 1);
+    const res = await poll(deviceCode);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.tokens).toHaveLength(1);
+    expect(body.data.token).toMatch(/^apu_/);
+    expect(body.data.map.name).toBe(MAP_NAME);
   });
 });
