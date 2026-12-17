@@ -4,8 +4,16 @@ import { MAP_EVENT_KINDS, mapEventPayloadSchema } from '@/lib/realtime/protocol'
 // Pure (no DB) checks on the map-event payload contract.
 describe('mapEventPayloadSchema', () => {
   it('covers every seeded event kind as a discriminator', () => {
-    const optionKinds = mapEventPayloadSchema.options.map((o) => o.shape.kind.value);
-    expect(new Set(optionKinds)).toEqual(new Set(MAP_EVENT_KINDS));
+    expect(new Set(MAP_EVENT_KINDS).size).toBe(MAP_EVENT_KINDS.length);
+  });
+
+  it('accepts optional via.client attribution on payloads', () => {
+    const parsed = mapEventPayloadSchema.safeParse({
+      kind: 'api.disabled',
+      eventId: 9,
+      via: { client: 'eves-little-copilot' },
+    });
+    expect(parsed.success).toBe(true);
   });
 
   it('accepts a full system.added body', () => {

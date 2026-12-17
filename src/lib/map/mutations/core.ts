@@ -63,6 +63,8 @@ export type CommitMapEventArgs<K extends MapEventKind> = {
    * `{ ok: false, error }` (the default behaviour every API route relies on).
    */
   tx?: Tx;
+  /** Optional third-party client attribution stored on the event payload (`via.client`). */
+  via?: { client: string };
 };
 
 /**
@@ -78,7 +80,7 @@ export type CommitMapEventArgs<K extends MapEventKind> = {
 export async function commitMapEvent<K extends MapEventKind>(
   args: CommitMapEventArgs<K>,
 ): Promise<ActionResult<MapEventPayload>> {
-  const { mapId, characterId, kind, mutate, tx: outerTx } = args;
+  const { mapId, characterId, kind, mutate, tx: outerTx, via } = args;
 
   const run = async (tx: Tx) => {
     const [seq] = (
@@ -89,7 +91,7 @@ export async function commitMapEvent<K extends MapEventKind>(
     const eventId = Number(seq!.id);
 
     const patch = await mutate(tx, eventId);
-    const payload = mapEventPayloadSchema.parse({ kind, eventId, ...patch });
+    const payload = mapEventPayloadSchema.parse({ kind, eventId, ...patch, ...(via ? { via } : {}) });
     const occurredAt = new Date();
 
     await tx

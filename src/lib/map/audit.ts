@@ -17,6 +17,7 @@ import {
   type MapEventPayload,
 } from '@/lib/realtime/protocol';
 import { describeMapEvent, type WebhookEventContext } from '@/lib/webhooks/formatters';
+import { getUserApiDeviceClient } from '../../../aperture.config';
 
 /**
  * Read layer for the in-map audit console (`GET /api/map/[mapId]/audit`, gated
@@ -47,6 +48,8 @@ export interface AuditEventRow {
   /** Acting character id; `null` for job-driven / automation events. Absent when actors are hidden. */
   characterId?: string | null;
   characterName?: string | null;
+  /** Device-flow client display name when `payload.via.client` is set. Omitted when actors are hidden. */
+  viaClientName?: string | null;
   /** Sentence-cased action with no actor ("Set Jita status to `friendly`."). Never null. */
   summary: string;
   /** A destroy-shaped action (system/connection/signature removal, map delete/purge). */
@@ -287,11 +290,16 @@ export async function queryAuditEvents(params: AuditQueryParams): Promise<AuditP
     const actorName = r.mainName ?? r.characterName;
     const parsed = mapEventPayloadSchema.safeParse(r.payload);
     let action: string | null = null;
+    let viaClientName: string | null = null;
     if (parsed.success) {
       action = describeMapEvent(
         parsed.data,
         buildContext(parsed.data, actorName, names, params.hideActors === true),
       );
+      const clientId = parsed.data.via?.client;
+      if (clientId) {
+        viaClientName = getUserApiDeviceClient(clientId)?.displayName ?? clientId;
+      }
     }
     return {
       id: r.id.toString(),
@@ -300,7 +308,11 @@ export async function queryAuditEvents(params: AuditQueryParams): Promise<AuditP
       category: kindCategory(kind),
       ...(params.hideActors
         ? {}
-        : { characterId: actorId?.toString() ?? null, characterName: actorName }),
+        : {
+            characterId: actorId?.toString() ?? null,
+            characterName: actorName,
+            viaClientName,
+          }),
       // The actor lives in its own column — the summary is the action alone, with
       // the first letter capitalized so it reads as a standalone log line.
       summary: capitalize(action ?? fallbackSummary(kind)),

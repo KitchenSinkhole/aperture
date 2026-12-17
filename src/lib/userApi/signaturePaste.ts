@@ -103,6 +103,7 @@ export async function serveUserApiSignaturePaste(
   }
 
   const resolved = await resolveSignatureRows(rows);
+  const via = record.token.client ? { client: record.token.client } : undefined;
   const result = await pasteSignatures({
     mapId: record.map.id,
     mapSystemId: mapSystem.id,
@@ -110,6 +111,7 @@ export async function serveUserApiSignaturePaste(
     rows: resolved,
     options: LAZY_DELETE_PASTE_OPTIONS,
     defaultExpiresAt: new Date(Date.now() + apertureConfig.SIGNATURE_DEFAULT_TTL_MS),
+    via,
   });
 
   if (!result.ok) {
