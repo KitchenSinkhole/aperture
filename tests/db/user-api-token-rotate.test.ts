@@ -119,53 +119,6 @@ describe.skipIf(!run)('POST /api/v1/token/rotate (Postgres)', () => {
     expect(body.code).toBe('invalid_request');
   });
 
-  it('rotates at the per-map live-token cap', async () => {
-    await db.delete(apMapApiToken);
-    const [mapRow] = await db.select({ id: apMap.id }).from(apMap).limit(1);
-    const mapScopes: ApiScope[] = ['map'];
-    const fillerValues = Array.from(
-      { length: apertureConfig.USER_API_MAX_TOKENS_PER_ACCOUNT_PER_MAP - 1 },
-      (_, i) => {
-        const t = generateUserApiToken();
-        return {
-          mapId: mapRow!.id,
-          userId,
-          tokenHash: t.hash,
-          tokenPrefix: t.prefix,
-          label: `filler-${i}`,
-          scopes: mapScopes,
-          client: 'eve-little-copilot',
-        };
-      },
-    );
-    const rotateTarget = generateUserApiToken();
-    await db.insert(apMapApiToken).values([
-      ...fillerValues,
-      {
-        mapId: mapRow!.id,
-        userId,
-        tokenHash: rotateTarget.hash,
-        tokenPrefix: rotateTarget.prefix,
-        label: 'rotate-at-cap',
-        scopes: mapScopes,
-        client: 'eve-little-copilot',
-      },
-    ]);
-    clearUserApiAuthCache();
-    const capHeader = `Bearer ${rotateTarget.token}`;
-    const res = await rotatePost!(
-      new NextRequest('http://localhost/api/v1/token/rotate', {
-        method: 'POST',
-        headers: { Authorization: capHeader },
-      }),
-      {},
-    );
-    expect(res.status).toBe(200);
-    clearUserApiAuthCache();
-    const old = await authorizeUserApiBearer(capHeader);
-    expect(old.ok).toBe(false);
-  });
-
   it('rotates an app token and revokes the old one immediately', async () => {
     const res = await rotatePost!(
       new NextRequest('http://localhost/api/v1/token/rotate', {
@@ -183,5 +136,53 @@ describe.skipIf(!run)('POST /api/v1/token/rotate (Postgres)', () => {
     expect(old.ok).toBe(false);
     const next = await authorizeUserApiBearer(`Bearer ${body.data.token}`);
     expect(next.ok).toBe(true);
+  });
+
+  it('rotates at the per-map live-token cap', async () => {
+    await db.delete(apMapApiToken);
+    const [mapRow] = await db.select({ id: apMap.id }).from(apMap).limit(1);
+    const mapScopes: ApiScope[] = ['map'];
+    const clientId = 'eves-little-copilot';
+    const fillerValues = Array.from(
+      { length: apertureConfig.USER_API_MAX_TOKENS_PER_ACCOUNT_PER_MAP - 1 },
+      (_, i) => {
+        const t = generateUserApiToken();
+        return {
+          mapId: mapRow!.id,
+          userId,
+          tokenHash: t.hash,
+          tokenPrefix: t.prefix,
+          label: `filler-${i}`,
+          scopes: mapScopes,
+          client: clientId,
+        };
+      },
+    );
+    const rotateTarget = generateUserApiToken();
+    await db.insert(apMapApiToken).values([
+      ...fillerValues,
+      {
+        mapId: mapRow!.id,
+        userId,
+        tokenHash: rotateTarget.hash,
+        tokenPrefix: rotateTarget.prefix,
+        label: 'rotate-at-cap',
+        scopes: mapScopes,
+        client: clientId,
+      },
+    ]);
+    clearUserApiAuthCache();
+    const capHeader = `Bearer ${rotateTarget.token}`;
+    const res = await rotatePost!(
+      new NextRequest('http://localhost/api/v1/token/rotate', {
+        method: 'POST',
+        headers: { Authorization: capHeader },
+      }),
+      {},
+    );
+    expect(res.status).toBe(200);
+    clearUserApiAuthCache();
+    const old = await authorizeUserApiBearer(capHeader);
+    expect(old.ok).toBe(false);
   });
 });
