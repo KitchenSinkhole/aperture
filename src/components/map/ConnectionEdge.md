@@ -30,5 +30,6 @@ A `BaseEdge` styled via `connectionStyle` (scope→colour, wormhole recoloured b
 - `@base-ui/react/tooltip` (`Tooltip`) for the do-not-jump flag tooltips.
 - `lucide-react` (`RefreshCw` rolling icon, `Shield` preserve-mass icon, `Eye` watched icon, `LucideIcon` type).
 - `./styling` for stroke + badge calculation.
+- `@/lib/massPalettePrefs` — `useMassPalette`, the device's mass-colour palette passed to `connectionStyle`.
 - `./ConnectionDetailPopover` — hover popover wrapping the badge cluster.
 - `@/lib/connectionWatchPrefs` — `useIsConnectionWatched`, driving the eye pill.
