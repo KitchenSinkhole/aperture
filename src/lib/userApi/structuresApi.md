@@ -8,7 +8,7 @@
 ---
 
 ### serveUserApiStructures(request, record): UserApiServe
-`GET /api/v1/structures?systemId=`. Returns structure intel rows the main may see on the token's map for one on-map EVE `systemId`. Missing or invalid `systemId` → `400`; system not on map → `404`; viewer outside map tenancy → empty `data` with a stable weak ETag.
+`GET /api/v1/structures?systemId=`. Returns structure intel rows the main may see on the token's map for one on-map EVE `systemId`. Missing or invalid `systemId` → `400`; system not on map or viewer outside map tenancy → `404`. Weak `ETag` is a digest of the serialised `data` array.
 
 ### serveUserApiStructureCreate(request, record): Promise<UserApiMutationOutcome>
 `POST /api/v1/structures`. Body: `systemId`, `name`, `structureTypeId`, optional owner corp fields and `notes`. Row scope is derived from map tenancy. Returns the created row as a `StructureIntel`-shaped DTO (`withTypeName`).

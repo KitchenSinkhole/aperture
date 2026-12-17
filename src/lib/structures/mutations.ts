@@ -3,6 +3,7 @@ import { eq, type InferInsertModel } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apStructure, apStructureEvent } from '@/db/schema';
 import { upsertCorporations } from './corporations';
+import { notifyStructureIntelChange } from './structureIntelNotify';
 import type { IntelScopeOwner } from './guard';
 import type { ApStructure } from '@/types';
 
@@ -115,8 +116,8 @@ export async function createStructure(input: CreateStructureInput): Promise<ApSt
     input.ownerCorporationId,
     input.ownerName,
   );
-  return db.transaction(async (tx) => {
-    const [row] = await tx
+  const row = await db.transaction(async (tx) => {
+    const [inserted] = await tx
       .insert(apStructure)
       .values({
         systemId: input.systemId,
@@ -129,24 +130,23 @@ export async function createStructure(input: CreateStructureInput): Promise<ApSt
       })
       .returning();
     await tx.insert(apStructureEvent).values({
-      structureId: row!.id,
-      systemId: row!.systemId,
+      structureId: inserted!.id,
+      systemId: inserted!.systemId,
       characterId: input.characterId,
       kind: 'create',
-      payload: snapshot(row!, input.viaClient),
-      ...scopeOf(row!),
+      payload: snapshot(inserted!, input.viaClient),
+      ...scopeOf(inserted!),
     });
-    void import('./structureIntelNotify').then((m) =>
-      m.notifyStructureIntelChange({
-        kind: 'create',
-        structure: row!,
-        structureId: row!.id,
-        systemId: row!.systemId,
-        scope: input.scope,
-      }),
-    );
-    return row!;
+    return inserted!;
   });
+  await notifyStructureIntelChange({
+    kind: 'create',
+    structure: row,
+    structureId: row.id,
+    systemId: row.systemId,
+    scope: input.scope,
+  });
+  return row;
 }
 
 /**
@@ -163,71 +163,71 @@ export async function updateStructure(input: UpdateStructureInput): Promise<ApSt
   const ownerCorporationId = ownerKeyPresent
     ? await resolveOwnerCorporationId(patch.ownerCorporationId, patch.ownerName)
     : null;
-  return db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     const set: Partial<InferInsertModel<typeof apStructure>> = { updatedAt: new Date() };
     if ('name' in patch) set.name = patch.name;
     if ('structureTypeId' in patch) set.structureTypeId = patch.structureTypeId;
     if (ownerKeyPresent) set.ownerCorporationId = ownerCorporationId;
     if ('notes' in patch) set.notes = patch.notes;
 
-    const [row] = await tx
+    const [updated] = await tx
       .update(apStructure)
       .set(set)
       .where(eq(apStructure.id, input.structureId))
       .returning();
-    if (!row) return null;
+    if (!updated) return null;
 
     await tx.insert(apStructureEvent).values({
-      structureId: row.id,
-      systemId: row.systemId,
+      structureId: updated.id,
+      systemId: updated.systemId,
       characterId: input.characterId,
       kind: 'update',
       payload: auditPayload(patch, input.viaClient),
-      ...scopeOf(row),
+      ...scopeOf(updated),
     });
-    void import('./structureIntelNotify').then((m) =>
-      m.notifyStructureIntelChange({
-        kind: 'update',
-        structure: row,
-        structureId: row.id,
-        systemId: row.systemId,
-        scope: scopeOf(row),
-      }),
-    );
-    return row;
+    return updated;
   });
+  if (!row) return null;
+  await notifyStructureIntelChange({
+    kind: 'update',
+    structure: row,
+    structureId: row.id,
+    systemId: row.systemId,
+    scope: scopeOf(row),
+  });
+  return row;
 }
 
 /**
  * Hard-delete a structure + a `delete` audit event holding the full pre-delete
  * snapshot. Returns the deleted row, or null if the id did not exist.
  */
-export function deleteStructure(input: DeleteStructureInput): Promise<ApStructure | null> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
+export async function deleteStructure(input: DeleteStructureInput): Promise<ApStructure | null> {
+  const row = await db.transaction(async (tx) => {
+    const [deleted] = await tx
       .delete(apStructure)
       .where(eq(apStructure.id, input.structureId))
       .returning();
-    if (!row) return null;
+    if (!deleted) return null;
 
     await tx.insert(apStructureEvent).values({
-      structureId: row.id,
-      systemId: row.systemId,
+      structureId: deleted.id,
+      systemId: deleted.systemId,
       characterId: input.characterId,
       kind: 'delete',
-      payload: snapshot(row, input.viaClient),
-      ...scopeOf(row),
+      payload: snapshot(deleted, input.viaClient),
+      ...scopeOf(deleted),
     });
-    const scope = scopeOf(row);
-    void import('./structureIntelNotify').then((m) =>
-      m.notifyStructureIntelChange({
-        kind: 'delete',
-        structure: null,
-        structureId: row.id,
-        systemId: row.systemId,
-        scope,
-      }),
-    );
-    return row;
+    return deleted;
   });
+  if (!row) return null;
+  const scope = scopeOf(row);
+  await notifyStructureIntelChange({
+    kind: 'delete',
+    structure: null,
+    structureId: row.id,
+    systemId: row.systemId,
+    scope,
+  });
+  return row;
 }

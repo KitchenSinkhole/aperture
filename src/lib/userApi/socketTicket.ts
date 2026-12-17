@@ -33,10 +33,6 @@ export function socketTicketsIssuedThisWindow(tokenId: bigint, now: number = Dat
   return rollTicketWindow(tokenId.toString(), now).count;
 }
 
-function noteSocketTicketIssued(tokenId: bigint, now: number = Date.now()): void {
-  rollTicketWindow(tokenId.toString(), now).count += 1;
-}
-
 type TicketConsumeRow = { tokenId: bigint; mapId: bigint };
 
 /**
@@ -46,10 +42,8 @@ type TicketConsumeRow = { tokenId: bigint; mapId: bigint };
 export async function mintUserApiSocketTicket(
   record: UserApiTokenRecord,
 ): Promise<UserApiMutationOutcome> {
-  if (
-    socketTicketsIssuedThisWindow(record.token.id) >=
-    apertureConfig.USER_API_SOCKET_TICKETS_MAX_PER_TOKEN
-  ) {
+  const window = rollTicketWindow(record.token.id.toString(), Date.now());
+  if (window.count >= apertureConfig.USER_API_SOCKET_TICKETS_MAX_PER_TOKEN) {
     return {
       ok: false,
       status: 429,
@@ -57,16 +51,21 @@ export async function mintUserApiSocketTicket(
       error: 'Too many socket tickets requested. Wait before requesting another.',
     };
   }
+  window.count += 1;
   const raw = randomBytes(32).toString('base64url');
   const hash = ticketHash(raw);
   const expiresAt = new Date(Date.now() + apertureConfig.USER_API_SOCKET_TICKET_TTL_MS);
-  await db.insert(apUserApiSocketTicket).values({
-    ticketHash: hash,
-    tokenId: record.token.id,
-    mapId: record.map.id,
-    expiresAt,
-  });
-  noteSocketTicketIssued(record.token.id);
+  try {
+    await db.insert(apUserApiSocketTicket).values({
+      ticketHash: hash,
+      tokenId: record.token.id,
+      mapId: record.map.id,
+      expiresAt,
+    });
+  } catch (err) {
+    window.count -= 1;
+    throw err;
+  }
   return {
     ok: true,
     data: { ticket: raw, expiresAt: expiresAt.toISOString() },

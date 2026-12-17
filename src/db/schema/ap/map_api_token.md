@@ -23,6 +23,7 @@
 - `revoked_at` — `timestamptz`, nullable. Non-null = revoked; not a row delete.
 - `revoked_reason` — `api_token_revoke_reason` enum, nullable (`creator` / `manager` / `abuse` / `admin`).
 - `revoked_by_character_id` — `bigint`, → `ap_character` **SET NULL** (audit).
+- `rotated_from_token_id` — `bigint`, nullable, → `ap_map_api_token.id` **SET NULL** (migration 0079). Set on the replacement row when an app token is rotated.
 
 Indexes `ap_map_api_token_map_id_idx` on `map_id` and `ap_map_api_token_user_id_idx` on `user_id`.
 

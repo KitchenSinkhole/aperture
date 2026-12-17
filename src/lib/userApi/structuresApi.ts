@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { NextRequest } from 'next/server';
@@ -47,6 +48,11 @@ const updateBodySchema = z.object({
 
 function errorBody(code: string, error: string): string {
   return JSON.stringify({ ok: false, error, code });
+}
+
+function weakEtag(value: unknown): string {
+  const digest = createHash('sha256').update(JSON.stringify(value)).digest('base64url');
+  return `W/"${digest.slice(0, 27)}"`;
 }
 
 async function systemOnMap(mapId: bigint, systemId: number): Promise<boolean> {
@@ -127,18 +133,16 @@ export const serveUserApiStructures: UserApiServe = async (request, record) => {
   }
   const tenant = await requireIntelTenant(record.map.id, mainId);
   if (!tenant.ok) {
-    const payload = { data: [] as unknown[] };
-    return {
-      body: JSON.stringify({ ok: true, ...payload, generatedAt: new Date().toISOString() }),
-      etag: 'W/"empty"',
-    };
+    return { status: 404, body: errorBody('not_found', 'Not found.'), etag: null };
   }
   const rows = await structuresForSystems(record.map.id, [systemId], mainId);
   const data = rows[systemId] ?? [];
   const payload = { data };
+  const generatedAt = new Date().toISOString();
+  const body = JSON.stringify({ ok: true, ...payload, generatedAt });
   return {
-    body: JSON.stringify({ ok: true, ...payload, generatedAt: new Date().toISOString() }),
-    etag: `W/"${systemId}:${data.length}"`,
+    body,
+    etag: weakEtag({ data }),
   };
 };
 

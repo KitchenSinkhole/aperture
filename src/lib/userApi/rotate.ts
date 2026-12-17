@@ -2,8 +2,10 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apMapApiToken } from '@/db/schema';
+import { commitMapEvent } from '@/lib/map/mutations/core';
 import { invalidateUserApiToken } from '@/lib/userApi/authorize';
 import { mintMapApiTokenInTx, USER_API_DEFAULT_MINT_EXPIRY_DAYS } from '@/lib/userApi/mint';
+import { userApiVia } from '@/lib/userApi/mutationHelpers';
 import { generateUserApiToken } from '@/lib/userApi/token';
 import { apertureConfig } from '../../../aperture.config';
 import type { UserApiMutationOutcome, UserApiTokenRecord } from '@/types';
@@ -32,6 +34,10 @@ export async function serveUserApiTokenRotate(
       error: 'Only device-linked app tokens may be rotated. Create a new manual token instead.',
     };
   }
+  const actorId = record.account.mainCharacterId;
+  if (actorId === null) {
+    return { ok: false, status: 403, code: 'access_lost', error: "This token's owner can no longer view the map." };
+  }
   const key = record.token.id.toString();
   const now = Date.now();
   const prev = lastRotate.get(key);
@@ -49,11 +55,13 @@ export async function serveUserApiTokenRotate(
 
   const { token, hash, prefix } = generateUserApiToken();
   const expiresAt = new Date(now + USER_API_DEFAULT_MINT_EXPIRY_DAYS * DAY_MS);
+  const via = userApiVia(record);
 
   try {
     await db.transaction(async (tx) => {
       const [old] = await tx
         .select({
+          id: apMapApiToken.id,
           label: apMapApiToken.label,
           scopes: apMapApiToken.scopes,
           client: apMapApiToken.client,
@@ -66,36 +74,60 @@ export async function serveUserApiTokenRotate(
         .for('update');
       if (!old || old.revokedAt !== null) throw new Error('invalid');
 
-      const minted = await mintMapApiTokenInTx(
+      const revoked = await commitMapEvent({
         tx,
-        {
-          mapId: old.mapId,
-          userId: old.userId,
-          label: old.label,
-          scopes: old.scopes,
-          expiresAt,
-          hash,
-          prefix,
-          client: old.client,
+        mapId: old.mapId,
+        characterId: actorId,
+        kind: 'api.token_revoked',
+        via,
+        mutate: async (innerTx) => {
+          await innerTx
+            .update(apMapApiToken)
+            .set({
+              revokedAt: new Date(now),
+              revokedReason: 'creator',
+              revokedByCharacterId: actorId,
+            })
+            .where(eq(apMapApiToken.id, old.id));
+          return { tokenId: old.id.toString(), label: old.label, reason: 'creator' as const };
         },
-        new Date(now),
-      );
+      });
+      if (!revoked.ok) throw new Error(revoked.error);
 
-      await tx
-        .update(apMapApiToken)
-        .set({
-          rotatedFromTokenId: record.token.id,
-        })
-        .where(eq(apMapApiToken.id, BigInt(minted.tokenId)));
-
-      await tx
-        .update(apMapApiToken)
-        .set({
-          revokedAt: new Date(now),
-          revokedReason: 'creator',
-          revokedByCharacterId: record.account.mainCharacterId,
-        })
-        .where(eq(apMapApiToken.id, record.token.id));
+      const created = await commitMapEvent({
+        tx,
+        mapId: old.mapId,
+        characterId: actorId,
+        kind: 'api.token_created',
+        via,
+        mutate: async (innerTx) => {
+          const minted = await mintMapApiTokenInTx(
+            innerTx,
+            {
+              mapId: old.mapId,
+              userId: old.userId,
+              label: old.label,
+              scopes: old.scopes,
+              expiresAt,
+              hash,
+              prefix,
+              client: old.client,
+            },
+            new Date(now),
+          );
+          await innerTx
+            .update(apMapApiToken)
+            .set({ rotatedFromTokenId: old.id })
+            .where(eq(apMapApiToken.id, BigInt(minted.tokenId)));
+          return {
+            tokenId: minted.tokenId,
+            label: old.label,
+            scopes: old.scopes,
+            expiresAt: expiresAt.toISOString(),
+          };
+        },
+      });
+      if (!created.ok) throw new Error(created.error);
     });
   } catch {
     return { ok: false, status: 401, code: 'invalid_token', error: 'The bearer token is missing, malformed, unknown, revoked or expired.' };

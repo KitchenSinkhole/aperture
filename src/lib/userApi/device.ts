@@ -250,6 +250,7 @@ async function consumeApprovedToken(sessionId: bigint, now: Date): Promise<Consu
       WHERE id = ${sessionId}
         AND status = 'approved'
         AND minted_token_enc IS NOT NULL
+        AND expires_at > ${now}
       FOR UPDATE
     ),
     upd AS (
@@ -354,6 +355,13 @@ export async function revealDeviceMintedTokens(
           ? 'The app already received this token.'
           : 'Nothing is waiting to reveal.',
     };
+  }
+  if (row.expiresAt <= new Date()) {
+    await db
+      .update(apUserApiDevice)
+      .set({ status: 'expired', mintedTokenEnc: null })
+      .where(eq(apUserApiDevice.id, row.id));
+    return { ok: false, error: 'This device code has expired.' };
   }
   if (row.userId !== null && row.userId !== userId) {
     return { ok: false, error: 'You cannot reveal tokens for this code.' };
@@ -461,6 +469,19 @@ export const serveUserApiDeviceToken: UserApiPublicServe = async (request: NextR
       status: 400,
       code: 'authorization_pending',
       error: 'Waiting for approval in the browser.',
+    };
+  }
+
+  if (row.status === 'approved' && row.expiresAt <= now) {
+    await db
+      .update(apUserApiDevice)
+      .set({ status: 'expired', mintedTokenEnc: null })
+      .where(eq(apUserApiDevice.id, row.id));
+    return {
+      ok: false,
+      status: 400,
+      code: 'expired_token',
+      error: 'This device code has expired.',
     };
   }
 

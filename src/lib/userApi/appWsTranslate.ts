@@ -16,6 +16,14 @@ export type AppWsOutbound =
   | { type: 'resync'; resources: string[] }
   | { type: 'connected'; mapId: string; build: string };
 
+export type AppWsClientContext = {
+  record: UserApiTokenRecord;
+  /** null while standing is unresolved — fail closed for filtered tasks. */
+  ownCharacterIds: ReadonlySet<number> | null;
+  /** null while unknown (fail closed); false when `requireIntelTenant` refuses. */
+  intelTenantAdmitted: boolean | null;
+};
+
 const MAP_KINDS = new Set([
   'system.added',
   'system.updated',
@@ -44,11 +52,24 @@ function resourceForMapEvent(kind: string): { resource: string; scope: ApiScope 
   return null;
 }
 
+function redactMapScopedPayload(
+  kind: string,
+  data: unknown,
+  effective: ApiScope[],
+): unknown {
+  if (hasScope(effective, 'notes')) return data;
+  if (!kind.startsWith('system.') || typeof data !== 'object' || data === null) return data;
+  const copy = { ...(data as Record<string, unknown>) };
+  delete copy.intelNotes;
+  return copy;
+}
+
 /** Maps one bus message to an app socket frame, or null when the token must not see it. */
 export function translateBusMessageForApp(
   message: ServerToClientMessage,
-  record: UserApiTokenRecord,
+  ctx: AppWsClientContext,
 ): AppWsOutbound | null {
+  const { record } = ctx;
   const effective = effectiveUserApiScopes(record);
   const viewer =
     record.access?.blackout ?? { active: false, cleared: true, userId: record.account.userId };
@@ -57,18 +78,22 @@ export function translateBusMessageForApp(
     const payload = message.load.data as MapEventPayload | undefined;
     const kind = message.load.kind ?? payload?.kind;
     if (!kind || !payload) return null;
+    if (kind === 'api.sync_changed') {
+      return { type: 'resync', resources: ['sync'] };
+    }
     const mapping = resourceForMapEvent(kind);
     if (!mapping || !hasScope(effective, mapping.scope)) return null;
     const eventId = 'eventId' in payload ? Number(payload.eventId) : 0;
     const removal =
       kind.endsWith('.removed') || kind.endsWith('.delete') || kind.endsWith('.deleted');
+    const rawData = removal ? { id: extractRemovalId(kind, payload) } : payload;
     return {
       type: 'event',
       mapId: record.map.id.toString(),
       resource: mapping.resource,
       eventId,
       kind,
-      data: removal ? { id: extractRemovalId(kind, payload) } : payload,
+      data: redactMapScopedPayload(kind, rawData, effective),
     };
   }
 
@@ -101,6 +126,20 @@ export function translateBusMessageForApp(
 
   if (message.task === 'characterLogout') {
     if (!hasScope(effective, 'pilots')) return null;
+    if (isBlackedOut(viewer)) {
+      if (ctx.ownCharacterIds === null) return null;
+      const characterIds = message.load.characterIds.filter((id) => ctx.ownCharacterIds!.has(id));
+      if (characterIds.length === 0) return null;
+      const eventId = message.load.eventId ?? characterIds[0] ?? 0;
+      return {
+        type: 'event',
+        mapId: record.map.id.toString(),
+        resource: 'pilots',
+        eventId,
+        kind: 'characterLogout',
+        data: { characterIds: characterIds.map(String) },
+      };
+    }
     const eventId = message.load.eventId ?? message.load.characterIds[0] ?? 0;
     return {
       type: 'event',
@@ -141,6 +180,7 @@ export function translateBusMessageForApp(
 
   if (message.task === 'structureIntel') {
     if (!hasScope(effective, 'structures')) return null;
+    if (ctx.intelTenantAdmitted !== true) return null;
     return {
       type: 'event',
       mapId: record.map.id.toString(),

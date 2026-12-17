@@ -414,11 +414,15 @@ Apps should poll each resource at most as often as the map allows, never faster.
 
 ### WebSocket `WSS /ws/app`
 
-Live map changes are pushed as JSON frames `{ type: 'event', mapId, resource, eventId, kind, data }`. Connect with `Authorization: Bearer apu_…` on the upgrade, or obtain a single-use ticket from `POST /api/v1/socket/ticket` and connect with `?ticket=…` (30 seconds, one use).
+Live map changes are pushed as JSON frames `{ type: 'event', mapId, resource, eventId, kind, data }`, or `{ type: 'resync', resources: ['sync'] }` when map poll intervals change (`api.sync_changed` — refetch `GET /api/v1/sync`). Connect with `Authorization: Bearer apu_…` on the upgrade, or obtain a single-use ticket from `POST /api/v1/socket/ticket` and connect with `?ticket=…` (30 seconds, one use).
 
-Open the socket after an initial REST fetch with `If-None-Match`. After a disconnect, resync each resource with conditional GETs and clear your dedupe set. At most **3** sockets per token.
+Open the socket after an initial REST fetch with `If-None-Match`. After a disconnect, resync each resource with conditional GETs and clear your dedupe set. At most **3** sockets per token (extra connections are rejected with close code **4008**).
 
-`POST /api/v1/token/rotate` renews a token in place (same map, scopes, label, client; new 90-day expiry). At most once per hour per token.
+**Close codes:** **4001** — token invalid or revoked; **4003** — access lost (API off, scope removed, block, suspension, or main no longer admitted); **4008** — too many sockets on this token.
+
+Blackout, API setting changes, account blocks and scope edits apply to open app sockets immediately (not only on the heartbeat). Structure intel events are sent only when the token's main is an intel tenant on the map (same rule as `GET /api/v1/structures`). Tokens with `map` but not `notes` do not receive `intelNotes` on system events.
+
+`POST /api/v1/token/rotate` renews a token in place (same map, scopes, label, client; new 90-day expiry). At most once per hour per token. Rotation writes `api.token_revoked` and `api.token_created` audit events and closes existing app sockets with **4001**.
 
 ## Caching, ETag and 304
 

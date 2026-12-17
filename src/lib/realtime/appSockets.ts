@@ -47,7 +47,7 @@ export function appSocketCount(tokenId: bigint): number {
   return state.byTokenId.get(tokenId.toString())?.size ?? 0;
 }
 
-export function registerAppSocket(tokenId: bigint, close: CloseFn): () => void {
+export function registerAppSocket(tokenId: bigint, close: CloseFn): 'ok' | 'at_cap' | (() => void) {
   const key = tokenId.toString();
   let set = state.byTokenId.get(key);
   if (!set) {
@@ -55,10 +55,40 @@ export function registerAppSocket(tokenId: bigint, close: CloseFn): () => void {
     state.byTokenId.set(key, set);
   }
   set.add(close);
+  if (set.size > apertureConfig.APP_WS_MAX_PER_TOKEN) {
+    set.delete(close);
+    if (set.size === 0) state.byTokenId.delete(key);
+    return 'at_cap';
+  }
   return () => {
     set!.delete(close);
     if (set!.size === 0) state.byTokenId.delete(key);
   };
+}
+
+type AppWsInvalidationHooks = {
+  onMapInvalidated?: (mapId: bigint) => void;
+  onAccountInvalidated?: (userId: number) => void;
+  onAuthCacheCleared?: () => void;
+};
+
+let invalidationHooks: AppWsInvalidationHooks = {};
+
+/** Registered by `attachAppWsServer` so token-cache invalidation can re-auth live sockets. */
+export function setAppWsInvalidationHooks(hooks: AppWsInvalidationHooks): void {
+  invalidationHooks = hooks;
+}
+
+export function notifyAppWsMapInvalidated(mapId: bigint): void {
+  invalidationHooks.onMapInvalidated?.(mapId);
+}
+
+export function notifyAppWsAccountInvalidated(userId: number): void {
+  invalidationHooks.onAccountInvalidated?.(userId);
+}
+
+export function notifyAppWsAuthCacheCleared(): void {
+  invalidationHooks.onAuthCacheCleared?.();
 }
 
 export function closeAppSocketsForToken(tokenId: bigint, code: number, reason?: string): void {

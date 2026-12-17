@@ -4892,6 +4892,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "ap_map_api_token_rotated_from_token_id_ap_map_api_token_id_fk": {
+          "name": "ap_map_api_token_rotated_from_token_id_ap_map_api_token_id_fk",
+          "tableFrom": "ap_map_api_token",
+          "tableTo": "ap_map_api_token",
+          "columnsFrom": [
+            "rotated_from_token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},

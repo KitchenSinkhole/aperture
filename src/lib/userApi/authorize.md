@@ -60,16 +60,16 @@ One query for the token row (revoke reason included) with its map, owning accoun
 ---
 
 ### invalidateUserApiToken(tokenId: bigint): void
-Drops the cached record of one token (revoke, suspend).
+Drops the cached record of one token (revoke, suspend) and closes its `/ws/app` sockets with `4001`.
 
 ### invalidateUserApiMap(mapId: bigint): void
-Drops every cached record on one map (API switch, scope change, title delegation change, map soft-delete).
+Drops every cached record on one map (API switch, scope change, title delegation change, map soft-delete) and re-authorises live app sockets on that map.
 
 ### invalidateUserApiAccount(userId: number): void
-Drops every cached record owned by one account (block, lift, main change, account deletion, losing a character to a re-home).
+Drops every cached record owned by one account (block, lift, main change, account deletion, losing a character to a re-home) and re-authorises that account's app sockets.
 
 ### clearUserApiAuthCache(): void
-Drops every cached record, misses included (the Blackout switch, cleared-list edits, tests).
+Drops every cached record, misses included (the Blackout switch, cleared-list edits, tests) and re-authorises every app socket.
 
 ---
 

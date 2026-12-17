@@ -15,7 +15,12 @@ import type {
   UserApiTokenRecord,
 } from '@/types';
 import { apertureConfig } from '../../../aperture.config';
-import { closeAppSocketsForToken } from '@/lib/realtime/appSockets';
+import {
+  closeAppSocketsForToken,
+  notifyAppWsAccountInvalidated,
+  notifyAppWsAuthCacheCleared,
+  notifyAppWsMapInvalidated,
+} from '@/lib/realtime/appSockets';
 import { sanitiseUserApiSyncOverrides } from './syncConfig';
 import { hashUserApiToken, parseUserApiBearer } from './token';
 
@@ -309,11 +314,13 @@ export function invalidateUserApiToken(tokenId: bigint): void {
 /** Drops every cached token record on one map (API switch, scope change). */
 export function invalidateUserApiMap(mapId: bigint): void {
   invalidateWhere((r) => r.map.id === mapId);
+  notifyAppWsMapInvalidated(mapId);
 }
 
 /** Drops every cached token record owned by one account (block, lift, main change). */
 export function invalidateUserApiAccount(userId: number): void {
   invalidateWhere((r) => r.account.userId === userId);
+  notifyAppWsAccountInvalidated(userId);
 }
 
 /** Drops every cached record, misses included (the Blackout switch). */
@@ -321,4 +328,5 @@ export function clearUserApiAuthCache(): void {
   state.generation += 1;
   state.inflight.clear();
   state.cache.clear();
+  notifyAppWsAuthCacheCleared();
 }

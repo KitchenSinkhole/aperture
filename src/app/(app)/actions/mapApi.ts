@@ -358,9 +358,9 @@ export async function updateMapApiSettings(
   if (!guard.ok) return { ok: false, error: guard.error };
   const actorId = guard.characterId;
 
-  let eventId: number | null;
+  let eventIds: number[];
   try {
-    eventId = await db.transaction(async (tx) => {
+    eventIds = await db.transaction(async (tx) => {
       const [current] = await tx
         .select({
           apiEnabled: apMap.apiEnabled,
@@ -380,8 +380,8 @@ export async function updateMapApiSettings(
       const syncChanged = userApiSyncChanged(beforeSync, apiSync);
 
       if (current.apiEnabled === enabled) {
-        if (!scopesChanged && !syncChanged) return null;
-        let lastId: number | null = null;
+        if (!scopesChanged && !syncChanged) return [];
+        const ids: number[] = [];
         if (scopesChanged) {
           const committed = await commitMapEvent({
             tx,
@@ -394,7 +394,7 @@ export async function updateMapApiSettings(
             },
           });
           if (!committed.ok) throw new Error(committed.error);
-          lastId = committed.eventId;
+          ids.push(committed.eventId);
         }
         if (syncChanged) {
           const changed = userApiSyncChangedSets(beforeSync, apiSync);
@@ -409,9 +409,9 @@ export async function updateMapApiSettings(
             },
           });
           if (!committed.ok) throw new Error(committed.error);
-          lastId = committed.eventId;
+          ids.push(committed.eventId);
         }
-        return lastId;
+        return ids;
       }
 
       if (enabled) {
@@ -429,7 +429,7 @@ export async function updateMapApiSettings(
           },
         });
         if (!committed.ok) throw new Error(committed.error);
-        return committed.eventId;
+        return [committed.eventId];
       }
 
       if (scopesChanged) {
@@ -446,15 +446,17 @@ export async function updateMapApiSettings(
         },
       });
       if (!committed.ok) throw new Error(committed.error);
-      return committed.eventId;
+      return [committed.eventId];
     });
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not save.' };
   }
-  if (eventId === null) return { ok: true };
+  if (eventIds.length === 0) return { ok: true };
 
   invalidateUserApiMap(mapId);
-  await enqueueWebhookDispatch(mapId, eventId);
+  for (const eventId of eventIds) {
+    await enqueueWebhookDispatch(mapId, eventId);
+  }
   return { ok: true };
 }
 

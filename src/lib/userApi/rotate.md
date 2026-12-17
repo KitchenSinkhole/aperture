@@ -6,4 +6,4 @@
 ---
 
 ### serveUserApiTokenRotate(record): Promise\<UserApiMutationOutcome\>
-Locks the old row, mints a successor with the same label, scopes and client, revokes the old token, and records `rotated_from_token_id`. At most one rotation per token per hour.
+In one transaction: locks the old row, commits `api.token_revoked`, revokes the old token, mints a successor (same label, scopes, client), commits `api.token_created`, and sets `rotated_from_token_id` on the new row. Revoking before mint avoids the per-map live-token cap. At most one rotation per token per hour. `via.client` is attributed when the token has a device client. Calls `invalidateUserApiToken` after commit (closes `/ws/app` with `4001`).

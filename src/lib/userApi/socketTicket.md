@@ -5,8 +5,13 @@
 
 ---
 
-### mintUserApiSocketTicket(record, ticketsThisWindow): Promise\<UserApiMutationOutcome\>
-Inserts `ap_user_api_socket_ticket` with a sha256 hash of the random ticket returned once in `data.ticket`.
+### socketTicketsIssuedThisWindow(tokenId, now?): number
+In-memory count of tickets reserved this rate window for one token.
+
+---
+
+### mintUserApiSocketTicket(record): Promise\<UserApiMutationOutcome\>
+Reserves a slot in the per-token window counter, then inserts `ap_user_api_socket_ticket` (rolls the counter back on insert failure). Enforces `USER_API_SOCKET_TICKETS_MAX_PER_TOKEN`. Returns the raw ticket once in `data.ticket`.
 
 ---
 

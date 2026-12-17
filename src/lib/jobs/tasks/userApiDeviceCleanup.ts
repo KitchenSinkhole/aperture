@@ -30,6 +30,7 @@ async function reap(): Promise<{ deleted: number }> {
             .where(
               or(
                 and(eq(apUserApiDevice.status, 'pending'), lt(apUserApiDevice.expiresAt, sql`now()`)),
+                and(eq(apUserApiDevice.status, 'approved'), lt(apUserApiDevice.expiresAt, sql`now()`)),
                 and(
                   inArray(apUserApiDevice.status, ['expired', 'consumed', 'denied']),
                   lt(

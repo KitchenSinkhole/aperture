@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { translateBusMessageForApp } from '@/lib/userApi/appWsTranslate';
+import { translateBusMessageForApp, type AppWsClientContext } from '@/lib/userApi/appWsTranslate';
 import type { UserApiTokenRecord } from '@/types';
 
 function record(scopes: UserApiTokenRecord['token']['scopes']): UserApiTokenRecord {
@@ -41,6 +41,14 @@ function record(scopes: UserApiTokenRecord['token']['scopes']): UserApiTokenReco
   };
 }
 
+function ctx(rec: UserApiTokenRecord): AppWsClientContext {
+  return {
+    record: rec,
+    ownCharacterIds: new Set([Number(rec.account.mainCharacterId)]),
+    intelTenantAdmitted: true,
+  };
+}
+
 describe('app WebSocket translation', () => {
   it('drops map events when the token lacks map scope', () => {
     const frame = translateBusMessageForApp(
@@ -53,7 +61,7 @@ describe('app WebSocket translation', () => {
           data: { kind: 'system.added', eventId: 1, id: '1', systemId: 1, name: 'Jita' } as never,
         },
       },
-      record(['pilots']),
+      ctx(record(['pilots'])),
     );
     expect(frame).toBeNull();
   });
@@ -76,7 +84,7 @@ describe('app WebSocket translation', () => {
           },
         },
       },
-      record(['kills', 'map']),
+      ctx(record(['kills', 'map'])),
     );
     expect(frame).toMatchObject({
       type: 'event',
@@ -105,8 +113,85 @@ describe('app WebSocket translation', () => {
           eventId: 7,
         },
       },
-      r,
+      ctx(r),
     );
     expect(frame).toBeNull();
+  });
+
+  it('drops structureIntel for non-tenant mains', () => {
+    const frame = translateBusMessageForApp(
+      {
+        task: 'structureIntel',
+        mapId: 9,
+        load: {
+          eventId: 1,
+          kind: 'create',
+          structureId: '5',
+          systemId: 30000142,
+          data: { id: '5', name: 'Fort' },
+        },
+      },
+      { ...ctx(record(['structures'])), intelTenantAdmitted: false },
+    );
+    expect(frame).toBeNull();
+  });
+
+  it('narrows characterLogout under Blackout to ownCharacterIds', () => {
+    const r = record(['pilots']);
+    r.access!.blackout = { active: true, cleared: false, userId: 1 };
+    const frame = translateBusMessageForApp(
+      {
+        task: 'characterLogout',
+        mapId: 9,
+        load: { eventId: 2, characterIds: [1, 100] },
+      },
+      ctx(r),
+    );
+    expect(frame).toMatchObject({
+      type: 'event',
+      kind: 'characterLogout',
+      data: { characterIds: ['1'] },
+    });
+  });
+
+  it('strips intelNotes from map events without notes scope', () => {
+    const r = record(['map']);
+    const frame = translateBusMessageForApp(
+      {
+        task: 'mapUpdate',
+        mapId: 9,
+        load: {
+          mapId: 9,
+          kind: 'system.updated',
+          data: {
+            kind: 'system.updated',
+            eventId: 3,
+            id: '1',
+            intelNotes: 'secret',
+            alias: 'J-123',
+          } as never,
+        },
+      },
+      ctx(r),
+    );
+    expect(frame).toMatchObject({ type: 'event', resource: 'map' });
+    expect((frame as { data: Record<string, unknown> }).data.intelNotes).toBeUndefined();
+  });
+
+  it('forwards api.sync_changed as resync', () => {
+    expect(
+      translateBusMessageForApp(
+        {
+          task: 'mapUpdate',
+          mapId: 9,
+          load: {
+            mapId: 9,
+            kind: 'api.sync_changed',
+            data: { kind: 'api.sync_changed', eventId: 4, changed: ['map'] },
+          },
+        },
+        ctx(record(['map'])),
+      ),
+    ).toEqual({ type: 'resync', resources: ['sync'] });
   });
 });

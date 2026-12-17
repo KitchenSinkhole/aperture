@@ -6,7 +6,7 @@
 ---
 
 ### attachWsServer(httpServer: http.Server): WebSocketServer
-Wires two `noServer` `ws` servers onto the HTTP server's `upgrade` event, routed by `pathname`: the session path at `apertureConfig.WS_PATH`, and a public path at `apertureConfig.WS_PUBLIC_PATH`. Any other upgrade request is left for Next/HMR. Returns the session `WebSocketServer`.
+Wires two `noServer` `ws` servers onto the HTTP server's `upgrade` event, routed by `pathname`: the session path at `apertureConfig.WS_PATH`, and a public path at `apertureConfig.WS_PUBLIC_PATH`. Also calls `attachAppWsServer` for bearer-linked apps at `WS_APP_PATH`. Any other upgrade request is left for Next/HMR. Returns the session `WebSocketServer`.
 
 **Session connections** (`WS_PATH`):
 - **Auth at upgrade:** decodes the Auth.js v5 session cookie (`__Secure-authjs.session-token` / `authjs.session-token`) via `next-auth/jwt` `decode` keyed on `AUTH_SECRET`. No/invalid session → `401` and the socket is destroyed.
