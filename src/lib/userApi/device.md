@@ -3,8 +3,11 @@
 **Purpose:** Device-authorization flow for minting per-map user API tokens without pasting secrets into desktop apps.
 **File:** `src/lib/userApi/device.ts`
 
+### deviceVerificationOrigin(requestUrl, authUrl): string
+Public origin for device verification links: normalized `AUTH_URL` (trailing slash stripped) when it parses as a URL, otherwise `new URL(requestUrl).origin`.
+
 ### serveUserApiDeviceStart
-Starts a session: stores a hashed `device_code`, returns codes and verification URIs.
+Starts a session: stores a hashed `device_code`, returns codes and verification URIs built from `deviceVerificationOrigin(request.url, env.AUTH_URL)`.
 
 ### serveUserApiDeviceToken
 Polls by `deviceCode` only (RFC 8628). Answers `authorization_pending`, `slow_down` (429 with `retryAfterSec`), `expired_token`, `access_denied`, or returns the minted bearer token once on the first successful poll, then marks the session `consumed`.

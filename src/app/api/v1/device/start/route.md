@@ -5,4 +5,6 @@
 
 **Body:** `{ client: 'eves-little-copilot', scopes: ApiScope[] }`.
 
+**Response:** includes `verificationUri` / `verificationUriComplete` using `env.AUTH_URL` when set, not the raw bind address from the request.
+
 **Depends on:** `userApiPublicRoute`, `serveUserApiDeviceStart`.

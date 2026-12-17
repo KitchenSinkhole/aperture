@@ -30,6 +30,7 @@ import {
   parseDeviceMintPayload,
   type DeviceMintBundleEntry,
 } from '@/lib/userApi/deviceMintBundle';
+import { env } from '@/lib/env';
 import { apertureConfig, getUserApiDeviceClient } from '../../../aperture.config';
 
 export { API_SCOPE_LABEL };
@@ -116,6 +117,19 @@ export function validateDeviceClient(
 
 const MAX_START_ATTEMPTS = 5;
 
+/** Origin for device verification links: `AUTH_URL` when set, else the request URL. */
+export function deviceVerificationOrigin(requestUrl: string, authUrl: string): string {
+  const trimmed = authUrl.trim().replace(/\/+$/, '');
+  if (trimmed) {
+    try {
+      return new URL(trimmed).origin;
+    } catch {
+      // invalid AUTH_URL — fall back to the request
+    }
+  }
+  return new URL(requestUrl).origin;
+}
+
 /** `POST /api/v1/device/start` — begin a device authorization session. */
 export const serveUserApiDeviceStart: UserApiPublicServe = async (request: NextRequest) => {
   let raw: unknown;
@@ -146,7 +160,7 @@ export const serveUserApiDeviceStart: UserApiPublicServe = async (request: NextR
   const device = deviceCode();
   const expiresAt = new Date(Date.now() + apertureConfig.USER_API_DEVICE_EXPIRES_MS);
   const interval = apertureConfig.USER_API_DEVICE_POLL_INTERVAL_SEC;
-  const origin = new URL(request.url).origin;
+  const origin = deviceVerificationOrigin(request.url, env.AUTH_URL);
   const scopes = normaliseScopes(parsed.data.scopes);
 
   for (let attempt = 0; attempt < MAX_START_ATTEMPTS; attempt++) {
