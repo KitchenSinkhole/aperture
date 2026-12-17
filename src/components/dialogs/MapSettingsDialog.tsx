@@ -18,12 +18,14 @@ import { updateMapSettingsAction } from '@/app/(app)/actions/map';
 import { exportMapOnServer, importMapOnServer } from '@/lib/map/client';
 import { readLowContrast, writeLowContrast } from '@/lib/lowContrast';
 import { readWhPickerPrefs, writeWhPickerPrefs } from '@/lib/wormholePickerPrefs';
+import { useMassPalette, writeMassPalette } from '@/lib/massPalettePrefs';
 import { MapBehaviorForm } from '@/components/map/manage/MapBehaviorForm';
 import { MapTaggingForm } from '@/components/map/manage/MapTaggingForm';
 import { MapWebhooksPanel } from '@/components/map/manage/MapWebhooksPanel';
 import { MapRolesForm } from '@/components/map/manage/MapRolesForm';
 import { MapSharePanel } from '@/components/map/manage/MapSharePanel';
-import type { MapCapability, MapEventPayload, MapSettings } from '@/types';
+import { MapApiPanel } from '@/components/map/manage/MapApiPanel';
+import type { ApiScope, MapCapability, MapEventPayload, MapSettings } from '@/types';
 
 /**
  * Map Settings dialog — the consolidated edit / settings / management /
@@ -33,9 +35,10 @@ import type { MapCapability, MapEventPayload, MapSettings } from '@/types';
  * `resolveMapCapabilities`; a manager holds all): Behavior + Auto-tagging ←
  * `settings_manage`, Webhooks ← `webhooks_manage`, Share links ←
  * `share_manage`, Export ← `map_export`, Import ← `map_import` — all
- * re-checked server-side. The Roles & Permissions tab (delegating features
- * to titles) is manager-only (`canManage`) and corp-map-only. The audit log
- * lives in its own dialog (`MapAuditDialog`).
+ * re-checked server-side. The API tab shows to every viewer while the map's API
+ * is on, and to a holder of `api_manage` always. The Roles & Permissions tab
+ * (delegating features to titles) is manager-only (`canManage`) and
+ * corp-map-only. The audit log lives in its own dialog (`MapAuditDialog`).
  */
 export function MapSettingsDialog({
   open,
@@ -45,6 +48,8 @@ export function MapSettingsDialog({
   canManage,
   capabilities,
   systems,
+  apiEnabled,
+  apiScopes,
   onImported,
 }: {
   open: boolean;
@@ -57,10 +62,15 @@ export function MapSettingsDialog({
   capabilities: MapCapability[];
   /** Visible map systems for the Auto-tagging Home picker. */
   systems: { id: string; name: string; alias: string | null }[];
+  /** The map's live user API switch (`MapViewData.map.apiEnabled`). */
+  apiEnabled: boolean;
+  /** The map's live exposed API scopes (`MapViewData.map.apiScopes`). */
+  apiScopes: ApiScope[];
   /** Fold imported event payloads onto the live canvas (reuses the bulk-paste handler). */
   onImported: (payloads: MapEventPayload[]) => void;
 }) {
   const can = (capability: MapCapability) => capabilities.includes(capability);
+  const showApi = apiEnabled || can('api_manage');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] w-full max-w-4xl flex-col">
@@ -79,6 +89,7 @@ export function MapSettingsDialog({
             {can('settings_manage') && <TabsTab value="tagging">Auto-tagging</TabsTab>}
             {can('webhooks_manage') && <TabsTab value="webhooks">Webhooks</TabsTab>}
             {can('share_manage') && <TabsTab value="shares">Share links</TabsTab>}
+            {showApi && <TabsTab value="api">API</TabsTab>}
             {can('map_export') && <TabsTab value="export">Export</TabsTab>}
             {can('map_import') && <TabsTab value="import">Import</TabsTab>}
             {canManage && settings.type === 'corp' && (
@@ -126,6 +137,11 @@ export function MapSettingsDialog({
                 <MapSharePanel mapId={mapId} />
               </TabsPanel>
             )}
+            {showApi && (
+              <TabsPanel value="api">
+                <MapApiPanel mapId={mapId} apiEnabled={apiEnabled} apiScopes={apiScopes} />
+              </TabsPanel>
+            )}
             {can('map_export') && (
               <TabsPanel value="export">
                 <ExportPanel mapId={mapId} mapName={settings.name} />
@@ -154,6 +170,7 @@ function SettingsPanel() {
   // the dialog opens (never during SSR), so there's no hydration mismatch.
   const [lowContrast, setLowContrast] = useState(readLowContrast);
   const [whPicker, setWhPicker] = useState(readWhPickerPrefs);
+  const massPalette = useMassPalette();
 
   function onToggleLowContrast(next: boolean) {
     setLowContrast(next);
@@ -185,6 +202,23 @@ function SettingsPanel() {
           checked={lowContrast}
           onChange={(e) => onToggleLowContrast(e.target.checked)}
           aria-label="Low-contrast theme"
+        />
+      </label>
+
+      <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+        <div className="flex flex-1 flex-col gap-0.5">
+          <span className="font-medium text-foreground">Colorblind-friendly mass colors</span>
+          <span className="text-xs text-muted-foreground">
+            Shows wormhole mass as blue, amber, and magenta instead of green, amber, and red,
+            which are hard to tell apart with red-green color blindness. Off by default.
+          </span>
+        </div>
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={massPalette === 'colourblind'}
+          onChange={(e) => writeMassPalette(e.target.checked ? 'colourblind' : 'standard')}
+          aria-label="Colorblind-friendly mass colors"
         />
       </label>
 

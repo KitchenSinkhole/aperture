@@ -12,6 +12,7 @@ import {
 import { Tooltip } from '@base-ui/react/tooltip';
 import { RefreshCw, Shield, type LucideIcon } from 'lucide-react';
 import { connectionBadges, connectionStyle, systemClassColor } from '@/components/map/styling';
+import { useMassPalette } from '@/lib/massPalettePrefs';
 import { ConnectionBubble } from '@/components/map/ConnectionBubble';
 import { useEdgeAnchors, type EdgeAnchor } from '@/components/map/useEdgeAnchors';
 import type { PublicMapConnectionEdge } from '@/types';
@@ -136,7 +137,8 @@ export function PublicConnectionEdge(props: EdgeProps & { data: PublicConnection
     data.scope === 'stargate'
       ? getSmoothStepPath({ ...pathArgs, borderRadius: 0 })
       : getBezierPath(pathArgs);
-  const style = connectionStyle(data);
+  const massPalette = useMassPalette();
+  const style = connectionStyle(data, massPalette);
   const badges = connectionBadges(data);
   const hasLabel = badges.length > 0 || data.isRolling || data.preserveMass;
   // Absent entirely when the token withholds endpoint codes — no empty affordance.

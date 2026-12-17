@@ -7,7 +7,7 @@
 Receives xyflow `EdgeProps` with `data: PublicConnectionEdgeData` (`PublicMapConnectionEdge` plus `endpointSecurity: { source, target }` — each end's `universe_system.security` label, for tinting the sig tags; `highlighted: boolean`, set while this hole is on the lit route; and `onHoverChange: (connectionId: string | null) => void`, which this edge calls on hover/unhover so `SpectatorMap` can ring both endpoint tiles).
 
 ### Renders
-A `BaseEdge` whose stroke comes from `connectionStyle` (scope picks the base colour, wormholes are recoloured by mass status, EOL stages dash progressively, frigate holes thin out). Gate links use an orthogonal path; everything else is a bezier. Each end flagged bubbled draws a `ConnectionBubble` under the stroke. Midpoint labels render the `connectionBadges` row (`STATIC`, jump-mass size, EOL) plus standalone red rolling / preserve-mass flags with explanatory tooltips.
+A `BaseEdge` whose stroke comes from `connectionStyle` (scope picks the base colour, wormholes are recoloured by mass status in the device's mass-colour palette, EOL stages dash progressively, frigate holes thin out). Gate links use an orthogonal path; everything else is a bezier. Each end flagged bubbled draws a `ConnectionBubble` under the stroke. Midpoint labels render the `connectionBadges` row (`STATIC`, jump-mass size, EOL) plus standalone red rolling / preserve-mass flags with explanatory tooltips.
 
 ### Behaviour & Interactions
 - Endpoint sides come from `useEdgeAnchors(id, source, target)`: dominant-axis face selection, then this edge's rank among the other edges sharing that face (by departure angle) picks its own attachment point, fanning multiple connections off one face instead of converging them on a point. Parallel holes between one node pair need no special case — they share a departure angle and separate only by the rank tie-break. Falls back to the `sourceX/Y/Position` / `targetX/Y/Position` props while a node is unmeasured.
@@ -22,6 +22,7 @@ A `BaseEdge` whose stroke comes from `connectionStyle` (scope picks the base col
 - `@xyflow/react` (`BaseEdge`, `EdgeLabelRenderer`, `getBezierPath`, `getSmoothStepPath`, `Position`)
 - `@/components/map/useEdgeAnchors` — per-edge face-fan attachment points (shared with the app's `ConnectionEdge`)
 - `@/components/map/styling` (`connectionStyle`, `connectionBadges`, `systemClassColor`)
+- `@/lib/massPalettePrefs` — `useMassPalette`, the device's mass-colour palette passed to `connectionStyle`
 - `@/components/map/ConnectionBubble` — the bubble ring + wash visual (shared with the app's `ConnectionEdge`)
 - `@base-ui/react/tooltip`, `lucide-react` (`RefreshCw`, `Shield`)
 - Type `PublicMapConnectionEdge` from `@/types`

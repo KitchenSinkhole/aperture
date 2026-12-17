@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMapActiveChar } from '@/components/map/MapActiveCharContext';
 import { usePresenceForSystem } from '@/components/map/MapPresenceContext';
 import { connectionBadges, connectionStyle, systemClassColor } from '@/components/map/styling';
+import { useMassPalette } from '@/lib/massPalettePrefs';
 import { ShipClassIcon } from '@/components/icons/ShipClassIcon';
 import { ChevronDown, ChevronUp, Flag } from 'lucide-react';
 import { connectionExpiredSinceMs, connectionTimeLeftMs } from '@/lib/map/connectionState';
@@ -619,7 +620,8 @@ function ConnectionRow({
   sig: string | null;
 }) {
   const countdown = useEolCountdown(edge);
-  const dotColor = connectionStyle(edge).stroke;
+  const massPalette = useMassPalette();
+  const dotColor = connectionStyle(edge, massPalette).stroke;
   const color = systemClassColor(far?.security);
   // connectionBadges already carries an EOL badge; drop it so the live countdown
   // is the single EOL indicator, keeping STATIC / size.

@@ -84,6 +84,7 @@ import {
 } from '@/lib/structures/client';
 import { mapUpdateLoadSchema, type Envelope } from '@/lib/realtime/protocol';
 import {
+  useBlackoutStatus,
   useMapSubscription,
   useRealtimeEvents,
   useReconnectResync,
@@ -92,6 +93,7 @@ import { RoutePlannerModule } from '@/components/sidebar/RoutePlannerModule';
 import { KillStatsModule } from '@/components/sidebar/KillStatsModule';
 import { SystemGraphModule } from '@/components/sidebar/SystemGraphModule';
 import { SystemKillboardModule } from '@/components/sidebar/SystemKillboardModule';
+import { BookmarkModule } from '@/components/sidebar/BookmarkModule';
 import { TagsModule } from '@/components/sidebar/TagsModule';
 import { TheraModule } from '@/components/sidebar/TheraModule';
 import { IntelModule } from '@/components/sidebar/IntelModule';
@@ -134,6 +136,7 @@ import { MapInfoDialog } from '@/components/dialogs/MapInfoDialog';
 import { dropWatchedConnection } from '@/lib/connectionWatchPrefs';
 import { getSoundEngine, useSoundCueOn } from '@/lib/sounds/engine';
 import { PilotRosterButton } from './PilotRosterButton';
+import { BlackoutBanner } from './BlackoutBanner';
 import { SoundToolbarButton } from './SoundToolbarButton';
 import { SystemOverlayButton } from './SystemOverlayButton';
 import { MapShareIndicator } from './MapShareIndicator';
@@ -147,6 +150,7 @@ import { MapActiveCharProvider, useMapActiveChar } from './MapActiveCharContext'
 import { MapSignatureIndicatorProvider } from './MapSignatureIndicatorContext';
 import { SignaturePasteHotkey } from './SignaturePasteHotkey';
 import { TransitSignaturePrompt } from './TransitSignaturePrompt';
+import { BookmarkTransitBridge, useBookmarkTransit } from './BookmarkTransitBridge';
 import { MapTravelProvider, TravelBridge } from './MapTravelContext';
 import { MapUnderglowProvider } from './MapUnderglowContext';
 import { MapUnderglowBridge } from './MapUnderglowBridge';
@@ -302,6 +306,7 @@ export function MapCanvas({
   viewerCharacterIds,
   viewerCharacters,
   mainCharacterId,
+  viewerUserId,
   routePrefs,
   routeDestinations,
   mapLayout,
@@ -341,6 +346,8 @@ export function MapCanvas({
   viewerCharacters: { id: number; name: string }[];
   /** The account's main character id (route planner's default source), or null. */
   mainCharacterId: number | null;
+  /** The viewer's account id: the account Blackout restricts presence to. */
+  viewerUserId: number;
   /** Per-account route-planner settings (routes-module). */
   routePrefs: RoutePrefs;
   /** The account's saved route destinations (routes-module). */
@@ -401,6 +408,7 @@ export function MapCanvas({
   const [lazyDeleteSigs, setLazyDeleteSigs] = useState(false);
   const [viewData, setViewData] = useState<MapViewData>(data);
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
+  const blackout = useBlackoutStatus(viewData.blackout);
   // Captured via ReactFlow's onInit so the manual-add flow can place new nodes
   // at the current viewport centre rather than (0,0).
   const flowInstance = useRef<ReactFlowInstance<CanvasNode, Edge<ConnectionEdgeData>> | null>(null);
@@ -896,6 +904,18 @@ export function MapCanvas({
     setFlashSigId(sigId);
     flashTimer.current = setTimeout(() => setFlashSigId(null), 3000);
   }, []);
+
+  // The wormhole the viewer's own pilots most recently crossed, for the
+  // Bookmarks panel. Owned here (never unmounted) so a transit that happens
+  // while that panel is tabbed away or hidden is still captured; the traversal
+  // subscription itself is wired by `BookmarkTransitBridge` below, which sits
+  // inside `MapPresenceProvider`.
+  const { transit: bookmarkTransit, onTraversal: onBookmarkTraversal } = useBookmarkTransit({
+    systems: viewData.systems,
+    connections: viewData.connections,
+    homeMapSystemId: viewData.map.homeMapSystemId,
+    viewerCharacters,
+  });
 
   useMapSubscription(Number(data.map.id));
 
@@ -1476,6 +1496,13 @@ export function MapCanvas({
     const locked = new Set(viewData.systems.filter((s) => s.locked).map((s) => s.id));
     return [...selectedSystemIds].filter((id) => id !== homeId && !locked.has(id));
   }, [selectedSystemIds, viewData.map.homeMapSystemId, viewData.systems]);
+
+  // EVE id of the Home, for the sound bridges' per-system mute gate.
+  const homeSystemId = useMemo(
+    () =>
+      viewData.systems.find((s) => s.id === viewData.map.homeMapSystemId)?.systemId ?? null,
+    [viewData.map.homeMapSystemId, viewData.systems],
+  );
 
   // How many of the current selection are locked (and so excluded from the group
   // delete) — feeds the "Remove N" button's hint so the count discrepancy is
@@ -2208,6 +2235,10 @@ export function MapCanvas({
         return <TagsModule viewData={viewData} selectedSystemId={selectedSystem?.id ?? null} />;
       case 'thera':
         return <TheraModule mapId={mapId} viewData={viewData} onBulkPaste={onBulkPaste} />;
+      case 'bookmarks':
+        return (
+          <BookmarkModule transit={bookmarkTransit} signatures={viewData.signatures} />
+        );
     }
   };
 
@@ -2228,7 +2259,12 @@ export function MapCanvas({
   };
 
   return (
-    <MapPresenceProvider initial={data.presence} mapId={data.map.id}>
+    <MapPresenceProvider
+      initial={data.presence}
+      mapId={data.map.id}
+      blackout={blackout}
+      viewerUserId={viewerUserId}
+    >
       <MapActiveCharProvider viewerCharacters={viewerCharacters} mainCharacterId={mainCharacterId}>
         <MapTravelProvider>
           <MapUnderglowProvider>
@@ -2240,6 +2276,7 @@ export function MapCanvas({
                 <TravelBridge systems={viewData.systems} connections={viewData.connections} />
               )}
               <MapUnderglowBridge systems={viewData.systems} mapId={data.map.id} />
+              <BookmarkTransitBridge onTraversal={onBookmarkTraversal} />
               {(pilotArrivedOn || pilotLeftOn) && (
                 <PresenceSoundBridge
                   mapId={mapId}
@@ -2247,6 +2284,7 @@ export function MapCanvas({
                   connections={viewData.connections}
                   viewerCharacterIds={viewerCharacterIds}
                   watchedJumpOn={watchedJumpOn}
+                  homeSystemId={homeSystemId}
                 />
               )}
               {watchedJumpOn && (
@@ -2258,9 +2296,19 @@ export function MapCanvas({
                 />
               )}
               {(killInSystemOn || systemPingedOn) && (
-                <SystemNotificationSoundBridge mapId={mapId} systems={viewData.systems} />
+                <SystemNotificationSoundBridge
+                  mapId={mapId}
+                  systems={viewData.systems}
+                  homeSystemId={homeSystemId}
+                />
               )}
-              {rallySetOn && <RallySoundBridge mapId={mapId} />}
+              {rallySetOn && (
+                <RallySoundBridge
+                  mapId={mapId}
+                  systems={viewData.systems}
+                  homeMapSystemId={viewData.map.homeMapSystemId}
+                />
+              )}
               <SignaturePasteHotkey
                 mapId={mapId}
                 selectedSystem={selectedSystem}
@@ -2272,6 +2320,7 @@ export function MapCanvas({
                 onLazyDeletePasteResult={onLazyDeletePasteResult}
               />
               <div className="flex flex-col gap-2">
+                <BlackoutBanner blackout={blackout} />
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <div className="min-w-0">
@@ -2287,7 +2336,10 @@ export function MapCanvas({
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <ActiveCharSelector />
-                    <PilotRosterButton viewData={viewData} />
+                    <PilotRosterButton
+                      viewData={viewData}
+                      pilotsHidden={blackout.active && !blackout.cleared}
+                    />
                     {soundsOn && <SoundToolbarButton />}
                     <SystemOverlayButton viewData={viewData} />
                     <Menu>
@@ -2393,6 +2445,8 @@ export function MapCanvas({
                 canManage={canManage}
                 capabilities={capabilities}
                 systems={manageSystems}
+                apiEnabled={viewData.map.apiEnabled}
+                apiScopes={viewData.map.apiScopes}
                 onImported={onBulkPaste}
               />
               {capabilities.includes('audit_view') && (
