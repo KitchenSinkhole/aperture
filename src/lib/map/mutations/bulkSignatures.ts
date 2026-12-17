@@ -92,6 +92,42 @@ export async function pasteSignatures(
       // reflects only live sigs. The delete events still ride `payloads` so every
       // tab drops the ghost.
       const now = Date.now();
+
+      // Scan heartbeat: a bound sig re-listed by this scan means its hole is
+      // still open now, which is what the death snapshot's `lastAliveAt` reads.
+      // Dormant rows are skipped — a non-null stamp would resurface them without
+      // their removed endpoint; only `restoreConnection` re-confirms those.
+      // `confirmed_at` is not on the wire, so the sig's own `signature.update`
+      // is the event of record and no connection event is emitted.
+      // Runs before any signature write so the paste locks connections before
+      // signatures, the same order as the reapers (connection FOR UPDATE, then
+      // the delete's cascade onto its sigs); the reverse order deadlocks.
+      if (input.options.updateExisting) {
+        const incomingSigIds = new Set(input.rows.map((r) => r.sigId));
+        const reobservedConnectionIds = new Set<bigint>();
+        for (const row of existing) {
+          if (
+            row.mapConnectionId !== null &&
+            row.expiresAt.getTime() > now &&
+            incomingSigIds.has(row.sigId)
+          ) {
+            reobservedConnectionIds.add(row.mapConnectionId);
+          }
+        }
+        if (reobservedConnectionIds.size > 0) {
+          await tx
+            .update(apMapConnection)
+            .set({ confirmedAt: sql`now()` })
+            .where(
+              and(
+                eq(apMapConnection.mapId, input.mapId),
+                inArray(apMapConnection.id, [...reobservedConnectionIds]),
+                isNotNull(apMapConnection.confirmedAt),
+              ),
+            );
+        }
+      }
+
       const liveExisting: typeof existing = [];
       for (const row of existing) {
         if (row.expiresAt.getTime() <= now) {
@@ -113,8 +149,6 @@ export async function pasteSignatures(
       // Dedupe incoming by sigId (keep last — matches "most recent typo wins").
       const incomingBySigId = new Map<string, ResolvedSigRow>();
       for (const r of input.rows) incomingBySigId.set(r.sigId, r);
-
-      const reobservedConnectionIds = new Set<bigint>();
 
       // Creates + updates.
       for (const [sigId, incoming] of incomingBySigId) {
@@ -190,28 +224,6 @@ export async function pasteSignatures(
         if (!res.ok) throw new Error(res.error);
         payloads.push(res.data);
         updated += 1;
-        if (existingRow.mapConnectionId !== null) {
-          reobservedConnectionIds.add(existingRow.mapConnectionId);
-        }
-      }
-
-      // Scan heartbeat: a bound sig re-listed by this scan means its hole is
-      // still open now, which is what the death snapshot's `lastAliveAt` reads.
-      // Dormant rows are skipped — a non-null stamp would resurface them without
-      // their removed endpoint; only `restoreConnection` re-confirms those.
-      // `confirmed_at` is not on the wire, so the sig's own `signature.update`
-      // is the event of record and no connection event is emitted.
-      if (reobservedConnectionIds.size > 0) {
-        await tx
-          .update(apMapConnection)
-          .set({ confirmedAt: sql`now()` })
-          .where(
-            and(
-              eq(apMapConnection.mapId, input.mapId),
-              inArray(apMapConnection.id, [...reobservedConnectionIds]),
-              isNotNull(apMapConnection.confirmedAt),
-            ),
-          );
       }
 
       // Removes (existing not in incoming).
