@@ -11,6 +11,7 @@ import {
   characterLogoutLoadSchema,
   characterUpdateLoadSchema,
   connectionMassLogLoadSchema,
+  structureIntelLoadSchema,
   systemNotificationLoadSchema,
   type CharacterLogoutLoad,
   type CharacterUpdateLoad,
@@ -267,6 +268,14 @@ class RealtimeBus {
       message = {
         task: 'connectionMassLog',
         load: parsed.data as ConnectionMassLogLoad,
+        mapId: Number(mapId),
+      };
+    } else if (taskTag === 'structureIntel') {
+      const parsed = structureIntelLoadSchema.safeParse((data as { load?: unknown }).load);
+      if (!parsed.success) return;
+      message = {
+        task: 'structureIntel',
+        load: parsed.data,
         mapId: Number(mapId),
       };
     } else {

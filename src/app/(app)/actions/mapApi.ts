@@ -29,6 +29,13 @@ import type {
   UserApiTokenListItem,
   UserApiTokenStatus,
 } from '@/types';
+import {
+  resolveUserApiSyncConfig,
+  sanitiseUserApiSyncOverrides,
+  userApiSyncChanged,
+  userApiSyncChangedSets,
+  type UserApiSyncOverrides,
+} from '@/lib/userApi/syncConfig';
 import { apertureConfig } from '../../../../aperture.config';
 
 /**
@@ -245,7 +252,7 @@ export async function getMapApiState(mapId: string): Promise<ActionResult<MapApi
     isUserApiInstanceEnabled(),
     getBlackoutStatus(session.userId),
     db
-      .select({ apiEnabled: apMap.apiEnabled, apiScopes: apMap.apiScopes })
+      .select({ apiEnabled: apMap.apiEnabled, apiScopes: apMap.apiScopes, apiSync: apMap.apiSync })
       .from(apMap)
       .where(eq(apMap.id, id)),
     db
@@ -273,6 +280,9 @@ export async function getMapApiState(mapId: string): Promise<ActionResult<MapApi
       instanceEnabled,
       apiEnabled: map.apiEnabled,
       apiScopes: normaliseScopes(map.apiScopes),
+      apiSync: resolveUserApiSyncConfig(
+        sanitiseUserApiSyncOverrides(map.apiSync) as UserApiSyncOverrides | null,
+      ),
       canManage,
       block: account ? blockOf(account, now) : null,
       ownTokens: items.filter((t) => t.own),
@@ -322,6 +332,8 @@ const settingsSchema = z.object({
   mapId: mapIdSchema,
   enabled: z.boolean(),
   scopes: scopesSchema,
+  /** Partial sync overrides; omitted keys keep server defaults at read time. */
+  apiSync: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 /**
@@ -339,6 +351,7 @@ export async function updateMapApiSettings(
   const mapId = BigInt(parsed.data.mapId);
   const enabled = parsed.data.enabled;
   const scopes = normaliseScopes(parsed.data.scopes);
+  const apiSync = sanitiseUserApiSyncOverrides(parsed.data.apiSync ?? null);
 
   const session = await requireSession();
   const guard = await requireMapCapability(session, mapId, 'api_manage');
@@ -349,31 +362,56 @@ export async function updateMapApiSettings(
   try {
     eventId = await db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ apiEnabled: apMap.apiEnabled, apiScopes: apMap.apiScopes })
+        .select({
+          apiEnabled: apMap.apiEnabled,
+          apiScopes: apMap.apiScopes,
+          apiSync: apMap.apiSync,
+        })
         .from(apMap)
         .where(eq(apMap.id, mapId))
         .for('update');
       if (!current) throw new Error('Map not found.');
 
-      const before = new Set(current.apiScopes);
-      const added = scopes.filter((s) => !before.has(s));
+      const beforeScopes = new Set(current.apiScopes);
+      const added = scopes.filter((s) => !beforeScopes.has(s));
       const removed = normaliseScopes(current.apiScopes).filter((s) => !scopes.includes(s));
       const scopesChanged = added.length > 0 || removed.length > 0;
+      const beforeSync = sanitiseUserApiSyncOverrides(current.apiSync);
+      const syncChanged = userApiSyncChanged(beforeSync, apiSync);
 
       if (current.apiEnabled === enabled) {
-        if (!scopesChanged) return null;
-        const committed = await commitMapEvent({
-          tx,
-          mapId,
-          characterId: actorId,
-          kind: 'api.scopes_changed',
-          mutate: async (tx) => {
-            await tx.update(apMap).set({ apiScopes: scopes }).where(eq(apMap.id, mapId));
-            return { added, removed };
-          },
-        });
-        if (!committed.ok) throw new Error(committed.error);
-        return committed.eventId;
+        if (!scopesChanged && !syncChanged) return null;
+        let lastId: number | null = null;
+        if (scopesChanged) {
+          const committed = await commitMapEvent({
+            tx,
+            mapId,
+            characterId: actorId,
+            kind: 'api.scopes_changed',
+            mutate: async (tx) => {
+              await tx.update(apMap).set({ apiScopes: scopes }).where(eq(apMap.id, mapId));
+              return { added, removed };
+            },
+          });
+          if (!committed.ok) throw new Error(committed.error);
+          lastId = committed.eventId;
+        }
+        if (syncChanged) {
+          const changed = userApiSyncChangedSets(beforeSync, apiSync);
+          const committed = await commitMapEvent({
+            tx,
+            mapId,
+            characterId: actorId,
+            kind: 'api.sync_changed',
+            mutate: async (tx) => {
+              await tx.update(apMap).set({ apiSync }).where(eq(apMap.id, mapId));
+              return { changed };
+            },
+          });
+          if (!committed.ok) throw new Error(committed.error);
+          lastId = committed.eventId;
+        }
+        return lastId;
       }
 
       if (enabled) {
@@ -385,7 +423,7 @@ export async function updateMapApiSettings(
           mutate: async (tx) => {
             await tx
               .update(apMap)
-              .set({ apiEnabled: true, apiScopes: scopes })
+              .set({ apiEnabled: true, apiScopes: scopes, apiSync })
               .where(eq(apMap.id, mapId));
             return { scopes };
           },

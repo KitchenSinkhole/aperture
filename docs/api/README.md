@@ -404,6 +404,22 @@ Every 429 and every `token_suspended` carries `Retry-After` in seconds. Honour i
 
 **Failed authentication.** More than 20 failed authentications from one IP address within a window block that address for 1 minute. A failed authentication is a 401 for a missing, malformed or unknown token, or for a token revoked for abuse. A token revoked by a person, an expired token or a token on a deleted map still answers 401 but does not count, so one forgotten script cannot block the other tools on its machine. Repeated failing windows escalate the block to 5 minutes and then 30 minutes. While blocked, every request from the address answers 429 `rate_limited` with `Retry-After`, whatever token it carries.
 
+## Sync and live updates
+
+### `GET /api/v1/sync`
+
+No scope needed. Returns the map manager's chosen poll intervals for linked apps (defaults apply where nothing custom is stored): `map`, `signatures`, `notes`, `structures`, `kills`, `pilots`, and `massLog` (`on_demand` or `intervalSec`). Supports weak `ETag` and `304` like other reads. Recheck occasionally (for example every 10 minutes); honour rate limits.
+
+Apps should poll each resource at most as often as the map allows, never faster. Use `If-None-Match` on REST reads, dedupe socket events by `eventId`, and refetch affected data immediately after your own writes.
+
+### WebSocket `WSS /ws/app`
+
+Live map changes are pushed as JSON frames `{ type: 'event', mapId, resource, eventId, kind, data }`. Connect with `Authorization: Bearer apu_…` on the upgrade, or obtain a single-use ticket from `POST /api/v1/socket/ticket` and connect with `?ticket=…` (30 seconds, one use).
+
+Open the socket after an initial REST fetch with `If-None-Match`. After a disconnect, resync each resource with conditional GETs and clear your dedupe set. At most **3** sockets per token.
+
+`POST /api/v1/token/rotate` renews a token in place (same map, scopes, label, client; new 90-day expiry). At most once per hour per token.
+
 ## Caching, ETag and 304
 
 Every data response carries a weak `ETag`. Send it back in `If-None-Match`; if the data has not changed the response is `304 Not Modified` with no body. The ETag describes the data, not `generatedAt`, so it stays the same across refreshes of unchanged data. `mass-log?connection=` and `kills` compute an ETag for the filtered result, so it changes with the query parameters.

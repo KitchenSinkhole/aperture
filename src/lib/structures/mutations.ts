@@ -136,6 +136,15 @@ export async function createStructure(input: CreateStructureInput): Promise<ApSt
       payload: snapshot(row!, input.viaClient),
       ...scopeOf(row!),
     });
+    void import('./structureIntelNotify').then((m) =>
+      m.notifyStructureIntelChange({
+        kind: 'create',
+        structure: row!,
+        structureId: row!.id,
+        systemId: row!.systemId,
+        scope: input.scope,
+      }),
+    );
     return row!;
   });
 }
@@ -176,6 +185,15 @@ export async function updateStructure(input: UpdateStructureInput): Promise<ApSt
       payload: auditPayload(patch, input.viaClient),
       ...scopeOf(row),
     });
+    void import('./structureIntelNotify').then((m) =>
+      m.notifyStructureIntelChange({
+        kind: 'update',
+        structure: row,
+        structureId: row.id,
+        systemId: row.systemId,
+        scope: scopeOf(row),
+      }),
+    );
     return row;
   });
 }
@@ -200,6 +218,16 @@ export function deleteStructure(input: DeleteStructureInput): Promise<ApStructur
       payload: snapshot(row, input.viaClient),
       ...scopeOf(row),
     });
+    const scope = scopeOf(row);
+    void import('./structureIntelNotify').then((m) =>
+      m.notifyStructureIntelChange({
+        kind: 'delete',
+        structure: null,
+        structureId: row.id,
+        systemId: row.systemId,
+        scope,
+      }),
+    );
     return row;
   });
 }

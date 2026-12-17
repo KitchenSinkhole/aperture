@@ -218,6 +218,10 @@ export function describeMapEvent(event: MapEventPayload, ctx: WebhookEventContex
       if (clauses.length === 0) return null;
       return `changed the user API scopes (${clauses.join('; ')})`;
     }
+    case 'api.sync_changed':
+      return event.changed.length > 0
+        ? `changed API sync settings (${event.changed.join(', ')})`
+        : null;
     case 'api.token_created': {
       const expiry = event.expiresAt ? `expires ${event.expiresAt.slice(0, 10)}` : 'no expiry';
       return `created API token **${event.label}** (${describeScopes(event.scopes)}, ${expiry})`;

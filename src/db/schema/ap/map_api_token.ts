@@ -51,6 +51,7 @@ export const apMapApiToken = pgTable(
       () => apCharacter.id,
       { onDelete: 'set null' },
     ),
+    rotatedFromTokenId: bigint('rotated_from_token_id', { mode: 'bigint' }),
   },
   (t) => [
     index('ap_map_api_token_map_id_idx').on(t.mapId),

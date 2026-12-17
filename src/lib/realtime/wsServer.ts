@@ -32,6 +32,7 @@ import {
   type BlackoutStatus,
   type ServerToClientMessage,
 } from './protocol';
+import { attachAppWsServer } from './appWsServer';
 
 const wsLog = getLogger('server');
 
@@ -185,6 +186,8 @@ export function filterSessionMessage(
       return { ...message, load: { characterIds } };
     }
     case 'connectionMassLog':
+      return null;
+    case 'structureIntel':
       return null;
     default:
       return message;
@@ -606,6 +609,7 @@ export function attachWsServer(httpServer: HttpServer): WebSocketServer {
     clearInterval(heartbeat);
     offInstanceNotify();
   });
+  attachAppWsServer(httpServer);
   attached = true;
   return wss;
 }

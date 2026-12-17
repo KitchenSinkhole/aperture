@@ -56,6 +56,8 @@ export const apMap = pgTable('ap_map', {
     .array()
     .notNull()
     .default(sql`'{}'::api_scope[]`),
+  /** Per-map sync intervals for linked apps; null means every default applies. */
+  apiSync: jsonb('api_sync'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   // NULL = active; non-null = soft-deleted, awaiting hard purge.

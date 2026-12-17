@@ -94,10 +94,13 @@ export async function logConnectionJump(args: LogConnectionJumpArgs): Promise<vo
   );
   const cumulativeMass = Number(cumulativeRows.rows[0]?.total ?? '0');
 
+  const { nextTransientEventId } = await import('@/lib/realtime/transientEventSeq');
+  const eventId = await nextTransientEventId();
   const channel = `${apertureConfig.MAP_EVENT_NOTIFY_CHANNEL_PREFIX}${args.mapId.toString()}`;
   const envelope = JSON.stringify({
     task: 'connectionMassLog',
     load: {
+      eventId,
       mapId: Number(args.mapId),
       connectionId: args.connectionId.toString(),
       logId: row!.id.toString(),

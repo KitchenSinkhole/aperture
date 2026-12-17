@@ -629,6 +629,46 @@ export const apertureConfig = {
   USER_API_DEVICE_MAX_MAPS_PER_APPROVAL: 10,
 
   /**
+   * Default poll intervals linked apps should use per data set when a map has no
+   * `api_sync` override (`GET /api/v1/sync`). `massLog` is on-demand only.
+   */
+  USER_API_SYNC_DEFAULTS: {
+    map: { intervalSec: 30 },
+    signatures: { intervalSec: 30 },
+    notes: { intervalSec: 300 },
+    structures: { intervalSec: 300 },
+    kills: { intervalSec: 60 },
+    pilots: { intervalSec: 10 },
+    massLog: { mode: 'on_demand' as const },
+  },
+
+  /** Allowed min/max seconds per interval-based data set on the sync settings UI. */
+  USER_API_SYNC_BOUNDS: {
+    map: { minSec: 15, maxSec: 3_600 },
+    signatures: { minSec: 15, maxSec: 3_600 },
+    notes: { minSec: 60, maxSec: 3_600 },
+    structures: { minSec: 60, maxSec: 3_600 },
+    kills: { minSec: 30, maxSec: 3_600 },
+    pilots: { minSec: 10, maxSec: 300 },
+    massLog: { mode: 'on_demand' as const },
+  },
+
+  /** WebSocket upgrade path for user API (app) sockets. */
+  WS_APP_PATH: '/ws/app',
+
+  /** Live app sockets one bearer token may hold at once. */
+  APP_WS_MAX_PER_TOKEN: 3,
+
+  /** App socket ticket lifetime after `POST /api/v1/socket/ticket`. */
+  USER_API_SOCKET_TICKET_TTL_MS: 30_000,
+
+  /** Socket tickets one token may mint per rate window (in addition to REST limits). */
+  USER_API_SOCKET_TICKETS_MAX_PER_TOKEN: 10,
+
+  /** Minimum interval between two rotations of the same token. */
+  USER_API_TOKEN_ROTATE_MIN_INTERVAL_MS: 3_600_000,
+
+  /**
    * Outbound links the spectator view's promo bar offers a logged-out visitor.
    * The instance itself is always the deployment root, so it is not named here.
    */

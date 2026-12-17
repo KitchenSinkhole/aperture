@@ -135,8 +135,12 @@ function killAgeMs(kill: ZkbKill): number | null {
 }
 
 async function notify(load: SystemNotificationLoad): Promise<void> {
+  const { nextTransientEventId } = await import('@/lib/realtime/transientEventSeq');
+  const eventId = await nextTransientEventId();
+  const payload =
+    load.kind === 'killmail' ? { ...load, eventId } : load;
   const channel = `${apertureConfig.MAP_EVENT_NOTIFY_CHANNEL_PREFIX}${load.mapId}`;
-  const envelope = JSON.stringify({ task: 'systemNotification', load });
+  const envelope = JSON.stringify({ task: 'systemNotification', load: payload });
   // The flash bypasses `ap_map_event`, so this line is the only durable record
   // of what triggered an underglow: compare `systemId` (the system we flashed)
   // against the real system on `href` to catch a mis-correlated kill.
