@@ -134,13 +134,15 @@ export function useBookmarkTransit(args: {
     if (pending.length === 0) return;
     const soonest = Math.min(...pending.map((p) => p.at)) + BUFFER_TTL_MS;
     const check = () => {
-      const remaining = soonest - performance.now();
-      if (remaining > 0) {
-        timer = setTimeout(check, remaining);
+      const now = performance.now();
+      if (soonest > now) {
+        timer = setTimeout(check, soonest - now);
         return;
       }
+      // Same expression and same `now` as the test above, so float rounding
+      // can't call an entry expired there and live here.
       setPending((prev) => {
-        const next = prev.filter((p) => performance.now() - p.at < BUFFER_TTL_MS);
+        const next = prev.filter((p) => p.at + BUFFER_TTL_MS > now);
         return next.length === prev.length ? prev : next;
       });
     };

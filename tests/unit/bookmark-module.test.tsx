@@ -244,6 +244,23 @@ describe('BookmarkModule', () => {
     expect(namesMock).not.toHaveBeenCalled();
   });
 
+  it('forgets a buffered jump whose fractional timestamp rounds at the TTL boundary', () => {
+    vi.useFakeTimers();
+    render({ connections: [] });
+    // 521365.7 + 3000 - 521365.7 is 2999.99999999994 in floating point.
+    const at = 521365.7;
+    const perfNow = vi.spyOn(performance, 'now').mockReturnValue(at);
+    fireJump();
+    perfNow.mockReturnValue(at + 3000);
+    act(() => vi.advanceTimersByTime(3000));
+    perfNow.mockRestore();
+    act(() => vi.advanceTimersByTime(10));
+
+    render({ connections: [whConnection] });
+    expect(container.textContent).toContain('Jump through a wormhole');
+    expect(namesMock).not.toHaveBeenCalled();
+  });
+
   // Verified by mutation: with the transit hold bypassed (re-deriving
   // `here`/`cameFrom`/`connections`/`hopsFromHome` from live props every render
   // instead of freezing them), this test fails — the pair picks up "RENAMED",
