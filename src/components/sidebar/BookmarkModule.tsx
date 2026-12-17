@@ -24,6 +24,12 @@ async function copyBookmarkName(value: string) {
   }
 }
 
+function isBookmarkNames(v: unknown): v is { here: string; cameFrom: string } {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o.here === 'string' && typeof o.cameFrom === 'string';
+}
+
 /** One row: a system-labelled bookmark name, clipped for display with the full string in the title and copied verbatim. */
 function BookmarkRow({ label, value }: { label: string; value: string }) {
   return (
@@ -63,13 +69,16 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
     ? signatures.filter((s) => s.mapConnectionId === transit.connection.id)
     : [];
   // A deployment's own scheme (`local.ts`) is outside this repo's tests, so a
-  // throw from it is caught here and confined to this panel rather than
-  // reaching the page-level error boundary and taking down the whole map.
-  let names: ReturnType<typeof effectiveBookmarkScheme.names> = null;
+  // throw or a malformed result from it is caught here and confined to this
+  // panel rather than reaching the page-level error boundary and taking down
+  // the whole map.
+  let names: { here: string; cameFrom: string } | null = null;
   let schemeError: Error | null = null;
   if (transit) {
     try {
-      names = effectiveBookmarkScheme.names({
+      // `unknown`: a deployment's `local.ts` isn't the file `tsc` checks, so
+      // its return shape is only trusted after the check below.
+      const result: unknown = effectiveBookmarkScheme.names({
         here: transit.here,
         cameFrom: transit.cameFrom,
         connection: transit.connection,
@@ -78,6 +87,10 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
         hopsFromHome: transit.hopsFromHome,
         homeMapSystemId: transit.homeMapSystemId,
       } satisfies BookmarkInput);
+      if (isBookmarkNames(result)) names = result;
+      else if (result !== null) {
+        throw new Error('returned neither null nor { here: string, cameFrom: string }');
+      }
     } catch (err) {
       schemeError = err instanceof Error ? err : new Error(String(err));
     }
@@ -90,7 +103,7 @@ export function BookmarkModule({ transit, signatures }: BookmarkModuleProps) {
   useEffect(() => {
     if (schemeErrorMessage === null) return;
     reportClientError({
-      message: `Bookmark naming scheme threw: ${schemeErrorMessage}`,
+      message: `Bookmark naming scheme failed: ${schemeErrorMessage}`,
       stack: schemeErrorStack,
       route: typeof location !== 'undefined' ? location.pathname : undefined,
     });

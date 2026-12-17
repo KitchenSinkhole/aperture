@@ -21,7 +21,7 @@ type PendingJump = {
   characterId: number;
   fromSystemId: number;
   toSystemId: number;
-  /** ms epoch the jump was observed; the entry is forgotten after `BUFFER_TTL_MS`. */
+  /** `performance.now()` when the jump was observed; the entry is forgotten after `BUFFER_TTL_MS`. */
   at: number;
 };
 
@@ -72,7 +72,8 @@ export function useBookmarkTransit(args: {
       systems,
       connections,
     );
-    const at = Date.now();
+    // Monotonic, so a wall-clock step can't stretch or shrink the buffer TTL.
+    const at = performance.now();
     // A pilot's fresh jump supersedes only that pilot's earlier buffered one;
     // other pilots' entries are left alone. Functional update, since several
     // pilots' jumps can land in the same tick.
@@ -126,20 +127,26 @@ export function useBookmarkTransit(args: {
   // transit. A jump that resolves (or drops) before the timer fires has already
   // left `pending` via the render-time check above, so this timer only ever
   // fires for one that's still genuinely stuck. It fires at the soonest expiry
-  // and re-arms as the buffer changes.
+  // and re-arms as the buffer changes. A timer that fires before that expiry
+  // re-arms for the remainder instead of expiring nothing: with `pending`
+  // unchanged the effect would never run again, stranding the entry.
   useEffect(() => {
     if (pending.length === 0) return;
     const soonest = Math.min(...pending.map((p) => p.at)) + BUFFER_TTL_MS;
-    const timer = setTimeout(
-      () => {
-        setPending((prev) => {
-          const next = prev.filter((p) => Date.now() - p.at < BUFFER_TTL_MS);
-          // Same reference when nothing expired, so React bails out.
-          return next.length === prev.length ? prev : next;
-        });
-      },
-      Math.max(0, soonest - Date.now()),
-    );
+    const check = () => {
+      const now = performance.now();
+      if (soonest > now) {
+        timer = setTimeout(check, soonest - now);
+        return;
+      }
+      // Same expression and same `now` as the test above, so float rounding
+      // can't call an entry expired there and live here.
+      setPending((prev) => {
+        const next = prev.filter((p) => p.at + BUFFER_TTL_MS > now);
+        return next.length === prev.length ? prev : next;
+      });
+    };
+    let timer = setTimeout(check, Math.max(0, soonest - performance.now()));
     return () => clearTimeout(timer);
   }, [pending]);
 
