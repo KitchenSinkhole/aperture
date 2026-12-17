@@ -62,11 +62,11 @@ describe.skipIf(!run)('GET /api/v1/sync (Postgres)', () => {
 
     const [u] = await db.insert(apUser).values({}).returning();
     userId = u!.id;
+    await db.insert(apCharacter).values(mkChar(MAIN, CORP));
     await db
       .update(apUser)
       .set({ mainCharacterId: MAIN })
       .where(eq(apUser.id, userId));
-    await db.insert(apCharacter).values(mkChar(MAIN, CORP));
     const [m] = await db
       .insert(apMap)
       .values({

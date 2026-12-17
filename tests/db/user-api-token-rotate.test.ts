@@ -59,8 +59,8 @@ describe.skipIf(!run)('POST /api/v1/token/rotate (Postgres)', () => {
 
     const [u] = await db.insert(apUser).values({}).returning();
     userId = u!.id;
-    await db.update(apUser).set({ mainCharacterId: MAIN }).where(eq(apUser.id, userId));
     await db.insert(apCharacter).values(mkChar(MAIN, CORP));
+    await db.update(apUser).set({ mainCharacterId: MAIN }).where(eq(apUser.id, userId));
     const [m] = await db
       .insert(apMap)
       .values({
