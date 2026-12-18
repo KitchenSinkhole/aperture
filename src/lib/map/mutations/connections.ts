@@ -1,9 +1,10 @@
 import 'server-only';
-import { and, eq, type InferInsertModel } from 'drizzle-orm';
+import { and, eq, sql, type InferInsertModel } from 'drizzle-orm';
 import { apMapConnection, connectionScope, eolStage, whJumpMass, whMass } from '@/db/schema';
 import { commitMapEvent, type ActionResult, type Tx } from './core';
 import { assertSystemOnMap } from './tenancy';
 import { readConnectionDeathSnapshot } from '@/lib/map/connectionDeathSnapshot';
+import { autoEolDueSql, readLifetimeAttributeId } from '@/lib/map/autoEolDue';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
 import type { EolSource } from '@/types';
 
@@ -17,6 +18,17 @@ type ConnectionScope = (typeof connectionScope.enumValues)[number];
 type WhMass = (typeof whMass.enumValues)[number];
 type WhJumpMass = (typeof whJumpMass.enumValues)[number];
 type EolStage = (typeof eolStage.enumValues)[number];
+
+async function isAutoEolDue(tx: Tx, connectionId: bigint): Promise<boolean> {
+  const attrId = await readLifetimeAttributeId(tx);
+  if (attrId === null) return false;
+  const res = await tx.execute<{ due: boolean }>(sql`
+    select ${autoEolDueSql(attrId)} as due
+    from ap_map_connection c
+    where c.id = ${connectionId}
+  `);
+  return res.rows[0]?.due === true;
+}
 
 export type CreateConnectionInput = {
   mapId: bigint;
@@ -236,15 +248,17 @@ export function updateConnection(
         set.eolStage = nextStage;
         if (nextStage === 'none') {
           nextEolAt = null;
-          // Only clearing an estimate keeps the cron off the hole. Undoing a
-          // human EOL returns it to never-staged, so an age estimate can still
-          // land; a repeat `none` keeps whatever the row already says.
-          nextEolSource =
-            cur?.eolSource === 'auto'
-              ? 'observed'
-              : cur?.eolStage === 'none'
-                ? cur.eolSource
-                : null;
+          // Clearing keeps the cron off the hole when it is an estimate, or when
+          // it is already due one: a confirmed estimate looks exactly like a
+          // human EOL, and a cleared due hole would be re-marked on the next
+          // tick. Undoing a human EOL on a younger hole returns it to
+          // never-staged, so an age estimate can still land; a repeat `none`
+          // keeps whatever the row already says.
+          if (cur?.eolSource === 'auto') nextEolSource = 'observed';
+          else if (cur?.eolStage === 'none') nextEolSource = cur.eolSource;
+          else if (cur) {
+            nextEolSource = (await isAutoEolDue(tx, input.connectionId)) ? 'observed' : null;
+          } else nextEolSource = null;
         } else {
           nextEolSource = 'observed';
           // Re-stamp when the stage changes (e.g. eol → critical restarts the 1h

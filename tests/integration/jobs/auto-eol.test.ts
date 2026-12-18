@@ -24,6 +24,7 @@ import {
   universeWormhole,
 } from '@/db/schema';
 import { autoEol } from '@/lib/jobs/tasks/autoEol';
+import { updateConnection } from '@/lib/map/mutations/connections';
 import { mapEventPayloadSchema } from '@/lib/realtime/protocol';
 import { runWebhookDispatch } from '@/lib/webhooks/dispatcher';
 import { describeMapEvent } from '@/lib/webhooks/formatters';
@@ -237,6 +238,37 @@ describe.skipIf(!run)('auto-eol cron (real Postgres)', () => {
     const notes = await runWebhookDispatch(optedMapId, event.id, event.occurredAt);
     expect(notes).toMatchObject({ attempted: 0, succeeded: 0, failed: 0 });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('a confirmed estimate a pilot then clears is not marked again', async () => {
+    const due = await hole(optedMapId, ms.A!, ms.B!, 13);
+    await bindSig(ms.A!, 'AEA-101', due, WH_O477);
+    const early = await hole(optedMapId, ms.A!, ms.B!, 11);
+    await bindSig(ms.A!, 'AEA-102', early, WH_O477);
+
+    await autoEol.run(null, FAKE_HELPERS);
+    expect((await rows([due])).get(due)).toMatchObject({ eolStage: 'eol', eolSource: 'auto' });
+
+    for (const [id, stage] of [
+      [due, 'eol'],
+      [due, 'none'],
+      [early, 'eol'],
+      [early, 'none'],
+    ] as const) {
+      const res = await updateConnection({
+        mapId: optedMapId,
+        connectionId: id,
+        characterId: null,
+        patch: { eolStage: stage },
+      });
+      expect(res.ok).toBe(true);
+    }
+
+    await autoEol.run(null, FAKE_HELPERS);
+    const after = await rows([due, early]);
+    expect(after.get(due)).toMatchObject({ eolStage: 'none', eolSource: 'observed' });
+    // A mistaken EOL undone before the hole is due leaves it eligible for a later estimate.
+    expect(after.get(early)).toMatchObject({ eolStage: 'none', eolSource: null });
   });
 });
 

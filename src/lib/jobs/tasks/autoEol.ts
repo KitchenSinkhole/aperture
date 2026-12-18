@@ -1,8 +1,8 @@
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { apertureConfig } from '../../../../aperture.config';
 import { db } from '@/db/client';
-import { apMapConnection, universeDogmaAttribute } from '@/db/schema';
-import { boundWormholeCodeSql } from '@/lib/map/connectionDeathSnapshot';
+import { apMapConnection } from '@/db/schema';
+import { autoEolDueSql, LIFETIME_ATTRIBUTE, readLifetimeAttributeId } from '@/lib/map/autoEolDue';
 import { commitMapEvent } from '@/lib/map/mutations/core';
 import type { MapEventPatch } from '@/lib/realtime/protocol';
 import { withInstrumentation } from '../withInstrumentation';
@@ -18,20 +18,16 @@ import type { JobModule } from '../registry';
  * never reaps an estimate; a pilot's confirm restamps it `observed` and starts
  * the reap clock.
  *
- * The type comes from the bound signatures (`boundWormholeCodeSql`, the death
- * snapshot's rule). An untyped static falls back to the source system's single
- * static leading into the target's class. K162-only, untyped non-static and
- * ambiguous-static holes are never marked. Disagreeing bound codes (only a
- * mistyped sig, since one end of a hole is always K162) resolve no type and
- * are treated as untyped.
+ * When a hole is due is `autoEolDueSql`, shared with the clear path in
+ * `updateConnection`. Disagreeing bound codes (only a mistyped sig, since one
+ * end of a hole is always K162) resolve no type and are treated as untyped.
  *
  * Runs under the bare-tsx worker: nothing reachable from here may import
- * `server-only`, so the attribute lookup and the static join live in this SQL
+ * `server-only`, so the attribute lookup and the static join live in SQL
  * rather than in the `server-only` wormhole catalog readers.
  */
 
 const NAME = 'auto-eol';
-const LIFETIME_ATTRIBUTE = 'wormholeMaxStableTime';
 
 type AutoEolNotes = {
   scanned: number;
@@ -41,12 +37,8 @@ type AutoEolNotes = {
 };
 
 async function markAutoEol(): Promise<AutoEolNotes> {
-  const [attr] = await db
-    .select({ id: universeDogmaAttribute.id })
-    .from(universeDogmaAttribute)
-    .where(eq(universeDogmaAttribute.name, LIFETIME_ATTRIBUTE))
-    .limit(1);
-  if (!attr) {
+  const attrId = await readLifetimeAttributeId(db);
+  if (attrId === null) {
     return { scanned: 0, marked: 0, failed: 0, unresolvedAttribute: LIFETIME_ATTRIBUTE };
   }
 
@@ -54,38 +46,13 @@ async function markAutoEol(): Promise<AutoEolNotes> {
     select c.id as connection_id, c.map_id
     from ap_map_connection c
     join ap_map m on m.id = c.map_id
-    cross join lateral (
-      select ${boundWormholeCodeSql(sql`w.name`)} as code,
-             min(e.value) filter (where w.name <> 'K162') as minutes
-      from ap_map_signature s
-      join universe_wormhole w on w.type_id = s.type_id
-      left join universe_type_attribute_effective e
-        on e.type_id = w.type_id and e.attr_id = ${attr.id}
-      where s.map_connection_id = c.id
-    ) bound
-    left join lateral (
-      select min(e.value) as minutes
-      from ap_map_system src
-      join universe_system_static st on st.system_id = src.system_id
-      join universe_wormhole w on w.type_id = st.type_id
-      join ap_map_system tgt on tgt.id = c.target_map_system_id
-      join universe_system tsys on tsys.id = tgt.system_id
-      left join universe_type_attribute_effective e
-        on e.type_id = w.type_id and e.attr_id = ${attr.id}
-      where src.id = c.source_map_system_id and w.target_class = tsys.security
-      having count(*) = 1
-    ) fallback on bound.code is null and c.is_static
     where m.auto_eol_connections
       and m.deleted_at is null
       and c.scope = 'wh'
       and c.eol_stage = 'none'
       and c.eol_source is null
       and c.confirmed_at is not null
-      and c.created_at
-          + coalesce(case when bound.code <> 'K162' then bound.minutes end, fallback.minutes)
-            * interval '1 minute'
-          - make_interval(secs => ${apertureConfig.WORMHOLE_EOL_NOMINAL_MS / 1000}::double precision)
-        <= now()
+      and ${autoEolDueSql(attrId)}
     order by c.created_at
     limit ${apertureConfig.JOB_DELETE_BATCH_SIZE}
   `);
