@@ -154,6 +154,7 @@ import { MapSignatureIndicatorProvider } from './MapSignatureIndicatorContext';
 import { SignaturePasteHotkey } from './SignaturePasteHotkey';
 import { TransitSignaturePrompt } from './TransitSignaturePrompt';
 import { BookmarkTransitBridge, useBookmarkTransit } from './BookmarkTransitBridge';
+import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import { MapTravelProvider, TravelBridge } from './MapTravelContext';
 import { MapUnderglowProvider } from './MapUnderglowContext';
 import { MapUnderglowBridge } from './MapUnderglowBridge';
@@ -175,6 +176,7 @@ import {
   PANEL_COLS,
   PANEL_MIN,
   dedupeGroups,
+  dropUnavailablePanels,
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
@@ -579,7 +581,9 @@ export function MapCanvas({
   // normalisers, no data migration. No-ops for `DEFAULT_MAP_LAYOUT` (already
   // current and complete).
   const [layout, setLayout] = useState<MapLayoutConfig>(() =>
-    ensurePanelsPlaced(dedupeGroups(migrateLayout(mapLayout ?? DEFAULT_MAP_LAYOUT))),
+    ensurePanelsPlaced(
+      dropUnavailablePanels(dedupeGroups(migrateLayout(mapLayout ?? DEFAULT_MAP_LAYOUT))),
+    ),
   );
   // The grid's active responsive breakpoint (reported by `MapLayoutGrid`). Grouping
   // is per-breakpoint, so the rendered cells read from `layout.groups[breakpoint]`.
@@ -883,7 +887,7 @@ export function MapCanvas({
         toast.error('This file is not a valid Aperture layout.');
         return;
       }
-      const next = ensurePanelsPlaced(dedupeGroups(migrateLayout(parsed.data)));
+      const next = ensurePanelsPlaced(dropUnavailablePanels(dedupeGroups(migrateLayout(parsed.data))));
       setLayout(next);
       saveLayout(next);
       toast.success('Layout imported.');
@@ -2299,7 +2303,9 @@ export function MapCanvas({
                 <TravelBridge systems={viewData.systems} connections={viewData.connections} />
               )}
               <MapUnderglowBridge systems={viewData.systems} mapId={data.map.id} />
-              <BookmarkTransitBridge onTraversal={onBookmarkTraversal} />
+              {bookmarkSchemeInstalled && (
+                <BookmarkTransitBridge onTraversal={onBookmarkTraversal} />
+              )}
               {(pilotArrivedOn || pilotLeftOn) && (
                 <PresenceSoundBridge
                   mapId={mapId}

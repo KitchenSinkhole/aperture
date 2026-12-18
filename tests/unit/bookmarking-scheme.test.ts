@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectiveBookmarkScheme } from '@/lib/bookmarking/scheme';
+import { bookmarkSchemeInstalled, effectiveBookmarkScheme } from '@/lib/bookmarking/scheme';
 import { referenceScheme } from '@/lib/bookmarking/reference';
 import localOverride from '#bookmark-local';
 
@@ -15,5 +15,11 @@ describe('effectiveBookmarkScheme', () => {
 
   it.runIf(localOverride !== null)('resolves to the local override when present', () => {
     expect(effectiveBookmarkScheme).toBe(localOverride);
+  });
+});
+
+describe('bookmarkSchemeInstalled', () => {
+  it('is true exactly when a local override is present', () => {
+    expect(bookmarkSchemeInstalled).toBe(localOverride !== null);
   });
 });

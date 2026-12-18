@@ -3,11 +3,13 @@ import {
   DEFAULT_MAP_LAYOUT,
   PANELS,
   dedupeGroups,
+  dropUnavailablePanels,
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
 } from '@/lib/map/layout/panels';
 import { mapLayoutConfigSchema } from '@/lib/map/layout/schema';
+import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import type { MapLayoutConfig, PanelGroup, StoredMapLayout } from '@/types';
 
 // A minimal pre-v2 blob: geometry only, no `groups`.
@@ -135,6 +137,64 @@ describe('ensurePanelsPlaced', () => {
     const routeGroups = placed.groups.lg.filter((g) => g.members.includes('route'));
     expect(routeGroups).toHaveLength(1);
     expect(routeGroups[0]!.id).toBe('systemKillboard');
+  });
+});
+
+describe('Bookmarks panel availability', () => {
+  it('is offered exactly when a local bookmark scheme is installed', () => {
+    expect(PANELS.some((p) => p.id === 'bookmarks')).toBe(bookmarkSchemeInstalled);
+    for (const bp of ['lg', 'md', 'sm'] as const) {
+      const placed = DEFAULT_MAP_LAYOUT.groups[bp].flatMap((g) => g.members);
+      expect(placed.includes('bookmarks')).toBe(bookmarkSchemeInstalled);
+    }
+  });
+
+  it('still accepts a stored layout that names it', () => {
+    const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+    const parsed = mapLayoutConfigSchema.safeParse({ ...base, hidden: ['bookmarks'] });
+    expect(parsed.success).toBe(true);
+  });
+});
+
+describe('dropUnavailablePanels', () => {
+  it.skipIf(bookmarkSchemeInstalled)(
+    'strips a panel this deployment does not offer from groups, grid items and hidden',
+    () => {
+      const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+      const thera = base.groups.lg.find((g) => g.id === 'thera')!;
+      const config: MapLayoutConfig = {
+        ...base,
+        groups: {
+          ...base.groups,
+          // Tabbed in lg, its own cell in md.
+          lg: base.groups.lg.map((g) =>
+            g === thera ? { ...g, members: ['thera', 'bookmarks'], active: 'bookmarks' } : g,
+          ),
+          md: [...base.groups.md, { id: 'bookmarks', members: ['bookmarks'], active: 'bookmarks' }],
+        },
+        layouts: {
+          ...base.layouts,
+          md: [...base.layouts.md, { i: 'bookmarks', x: 0, y: 99, w: 4, h: 4 }],
+        },
+        hidden: ['bookmarks'],
+      };
+      const dropped = dropUnavailablePanels(config);
+      for (const bp of ['lg', 'md', 'sm'] as const) {
+        expect(dropped.groups[bp].some((g) => g.members.includes('bookmarks'))).toBe(false);
+        expect(dropped.layouts[bp].some((i) => i.i === 'bookmarks')).toBe(false);
+      }
+      expect(dropped.groups.lg.find((g) => g.id === 'thera')).toEqual({
+        id: 'thera',
+        members: ['thera'],
+        active: 'thera',
+      });
+      expect(dropped.hidden).toEqual([]);
+    },
+  );
+
+  it('is referentially stable when the layout names only offered panels', () => {
+    const complete = migrateLayout(DEFAULT_MAP_LAYOUT);
+    expect(dropUnavailablePanels(complete)).toBe(complete);
   });
 });
 
