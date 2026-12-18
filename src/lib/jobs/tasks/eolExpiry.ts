@@ -14,7 +14,10 @@ import type { JobModule } from '../registry';
  * `WORMHOLE_EOL_CRITICAL_LIFETIME_MS` (1h 15m) for the `critical` stage,
  * `WORMHOLE_EXPIRED_LIFETIME_MS` (4h) for the manual `expired` stage (measured
  * from `eol_at`, the moment a scout flagged it) — but only on maps where
- * `ap_map.delete_eol_connections = true`. Each delete fires through
+ * `ap_map.delete_eol_connections = true`. An age-based estimate
+ * (`eol_source = 'auto'`) is never reaped: a wrong guess would delete a hole
+ * that is still up in game, so only an EOL a human set or confirmed starts the
+ * clock. Each delete fires through
  * `commitMapEvent` so it becomes a `connection.delete` event on the realtime bus.
  *
  * Shares the ms constants with the canvas EOL countdown so the
@@ -35,6 +38,7 @@ function reapDue() {
     // eol_at is null until the stage leaves 'none'; skip races where the
     // stage is set but no stamp landed yet.
     not(isNull(apMapConnection.eolAt)),
+    sql`${apMapConnection.eolSource} is distinct from 'auto'`,
     // The CASE branches are bound params (unknown → text), so the CASE result
     // is text; cast it to double precision for make_interval's `secs` arg.
     sql`${apMapConnection.eolAt} < now() - make_interval(secs => (case when ${apMapConnection.eolStage} = 'critical' then ${

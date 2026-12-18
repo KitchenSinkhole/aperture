@@ -28,7 +28,7 @@ const TOGGLES: { key: ToggleKey; label: string; description: string }[] = [
     key: 'autoEolConnections',
     label: 'Estimate EOL from wormhole age',
     description:
-      "Marks a typed wormhole EOL on everyone's map once it nears its type's lifetime. It is a guess, shown as estimated until a pilot confirms or clears it. With Delete EOL connections on, estimated holes are removed when their EOL time runs out.",
+      "Marks a typed wormhole EOL on everyone's map once it nears its type's lifetime. It is a guess, shown as estimated until a pilot confirms or clears it. Estimated holes are never removed automatically; only a confirmed EOL counts toward Delete EOL connections.",
   },
   {
     key: 'trackAbyssalJumps',

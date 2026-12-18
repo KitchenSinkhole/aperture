@@ -207,7 +207,7 @@ describe.skipIf(!run)('ap_connection_lifecycle view (real Postgres)', () => {
     expectTimings(row, conn!.createdAt, 20, 2);
   });
 
-  it('an auto-estimated EOL reaped by eolExpiry yields eol_source auto', async () => {
+  it('a hole deleted while carrying an unconfirmed estimate yields eol_source auto', async () => {
     const [conn] = await db
       .insert(apMapConnection)
       .values({
@@ -222,10 +222,11 @@ describe.skipIf(!run)('ap_connection_lifecycle view (real Postgres)', () => {
       })
       .returning({ id: apMapConnection.id });
 
-    await eolExpiry.run(null, FAKE_HELPERS);
+    const res = await deleteConnection({ mapId, connectionId: conn!.id, characterId: null, cause: 'manual_removed' });
+    expect(res.ok).toBe(true);
 
     const row = await onlyRow(conn!.id);
-    expect(row).toMatchObject({ cause: 'eol_reaped', eol_stage_at_death: 'eol', eol_source: 'auto' });
+    expect(row).toMatchObject({ cause: 'manual_removed', eol_stage_at_death: 'eol', eol_source: 'auto' });
   });
 
   it('a hole EOL-marked by a human yields eol_source observed', async () => {

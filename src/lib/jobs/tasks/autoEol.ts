@@ -14,8 +14,9 @@ import type { JobModule } from '../registry';
  * `WORMHOLE_EOL_NOMINAL_MS` of its type's catalogued lifetime (dogma
  * `wormholeMaxStableTime`, minutes). The mark is an estimate, not a sighting:
  * the row's `eol_source` says so, and `eol_at` is stamped to the mark time so
- * the estimate is on screen for the full `eol` reap clock before `eolExpiry`
- * can take it.
+ * its countdown runs the full `eol` stage from when it appears. `eolExpiry`
+ * never reaps an estimate; a pilot's confirm restamps it `observed` and starts
+ * the reap clock.
  *
  * The type comes from the bound signatures (`boundWormholeCodeSql`, the death
  * snapshot's rule). An untyped static falls back to the source system's single

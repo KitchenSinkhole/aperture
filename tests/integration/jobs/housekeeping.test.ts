@@ -293,6 +293,20 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         eolAt: sql`now() - interval '1 hour'`,
       })
       .returning({ id: apMapConnection.id });
+    // Active map, age-based estimate past the `eol` clock: never reaped, since
+    // only an EOL a human set or confirmed counts.
+    const [staleAuto] = await db
+      .insert(apMapConnection)
+      .values({
+        mapId: activeMapId,
+        sourceMapSystemId: mapSystemA,
+        targetMapSystemId: mapSystemB,
+        scope: 'wh',
+        eolStage: 'eol',
+        eolSource: 'auto',
+        eolAt: sql`now() - interval '5 hours'`,
+      })
+      .returning({ id: apMapConnection.id });
     // Opt-out map: stale EOL that should survive because the map opted out.
     const [optOutStale] = await db
       .insert(apMapConnection)
@@ -316,6 +330,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
       freshCritical!.id,
       staleExpired!.id,
       freshExpired!.id,
+      staleAuto!.id,
       optOutStale!.id,
     ];
     const survivors = await db
@@ -323,7 +338,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
       .from(apMapConnection)
       .where(inArray(apMapConnection.id, ids));
     expect(new Set(survivors.map((r) => r.id))).toEqual(
-      new Set([freshEol!.id, freshCritical!.id, freshExpired!.id, optOutStale!.id]),
+      new Set([freshEol!.id, freshCritical!.id, freshExpired!.id, staleAuto!.id, optOutStale!.id]),
     );
 
     const events = await db
@@ -373,6 +388,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
           freshEol!.id,
           freshCritical!.id,
           freshExpired!.id,
+          staleAuto!.id,
           optOutStale!.id,
         ]),
       );

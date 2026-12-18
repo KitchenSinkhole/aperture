@@ -39,7 +39,7 @@ Enum-valued fields are `text`, so an unrecognised payload value never makes the 
 ### Reading the numbers
 - **`born_at` is "first mapped on this map", not spawn**, so it is an upper bound on the spawn time and `lifetime_h` a lower bound. Map import and Thera sync stamp `created_at` at import/sync time, so their lifetimes read short.
 - **Dormant at death:** dormanting clears `confirmed_at` (and any scan heartbeat with it) without touching `updated_at`, so a `was_dormant` row's `last_alive_at` comes from the mass log and the last edit only. Its `clear_lag_h` is an upper bound inflated by the off-map gap.
-- **`cause = 'eol_reaped' AND eol_source = 'auto'`** rows died on the cron's clock after an age-based estimate, not on an observed EOL: their `lifetime_h` is set by the estimate plus the reap delay, not measured. Exclude them from lifetime distributions.
+- **`eol_source = 'auto'`** rows died while still carrying an unconfirmed age-based estimate. `eolExpiry` never reaps an estimate, so they never pair with `cause = 'eol_reaped'`.
 - **Dormant-then-restored** holes are one row, with lifetime continuous across the off-map gap. A restore re-stamps `confirmed_at`, so `last_alive_at` reflects it. `was_dormant` reports dormancy at death only; mid-life dormancy is not modelled.
 
 ### Applied by

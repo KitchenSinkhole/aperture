@@ -30,7 +30,8 @@ Each candidate gets its own `commitMapEvent({ kind: 'connection.update', charact
 Counts land in `ap_job_run.notes`.
 
 ### Notes
-- `eol_at` is the mark time, not the estimated EOL entry time, so an estimate shows for the full `eol` reap clock before `eolExpiry` can take it, however late the map opted in or the sig was typed.
+- `eol_at` is the mark time, not the estimated EOL entry time, so an estimate's countdown runs the full `eol` stage from when it appears, however late the map opted in or the sig was typed.
+- `eolExpiry` never reaps an estimate. A pilot's confirm restamps it `observed` with a fresh `eol_at`, which starts the reap clock.
 - `updated_at` is not touched: it feeds the death snapshot's `lastAliveAt`, and an estimate is not a sighting.
 - The audit log files the event under automation and describes it as an estimate; the webhook dispatcher never posts it (`isEolEstimateEvent`).
 
