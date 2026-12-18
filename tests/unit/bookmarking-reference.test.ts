@@ -46,6 +46,7 @@ function makeConnection(overrides: Partial<MapConnectionEdge> = {}): MapConnecti
     sourceBubbled: false,
     targetBubbled: false,
     eolAt: null,
+    eolSource: null,
     createdAt: '2026-08-01T00:00:00.000Z',
     ...overrides,
   };
@@ -131,6 +132,7 @@ describe('referenceScheme — full field coverage', () => {
     jumpMassClass: 'xl',
     eolStage: 'critical',
     eolAt: '2026-08-01T03:00:00.000Z',
+    eolSource: 'auto',
     createdAt: '2026-08-01T04:00:00.000Z',
     isStatic: true,
     isRolling: true,
@@ -235,6 +237,7 @@ describe('referenceScheme — full field coverage', () => {
     'JUMPCLASS=xl',
     'EOL=critical',
     'EOLAT=2026-08-01T03:00:00.000Z',
+    'EOLSRC=auto',
     'CREATED=2026-08-01T04:00:00.000Z',
     'STATIC=true',
     'ROLLING=true',

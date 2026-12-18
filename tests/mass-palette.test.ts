@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { connectionStyle } from '@/components/map/styling';
 
 const wh = (massStatus: 'fresh' | 'reduced' | 'critical') =>
-  ({ scope: 'wh', massStatus, jumpMassClass: null, eolStage: 'none' }) as const;
+  ({ scope: 'wh', massStatus, jumpMassClass: null, eolStage: 'none', eolSource: null }) as const;
 
 describe('connectionStyle mass palette', () => {
   it('defaults to the standard palette', () => {
@@ -22,7 +22,13 @@ describe('connectionStyle mass palette', () => {
     expect(connectionStyle(wh('fresh'), 'colourblind').stroke).not.toBe(
       connectionStyle(wh('fresh'), 'standard').stroke,
     );
-    const gate = { scope: 'stargate', massStatus: 'fresh', jumpMassClass: null, eolStage: 'none' } as const;
+    const gate = {
+      scope: 'stargate',
+      massStatus: 'fresh',
+      jumpMassClass: null,
+      eolStage: 'none',
+      eolSource: null,
+    } as const;
     expect(connectionStyle(gate, 'colourblind').stroke).toBe(connectionStyle(gate, 'standard').stroke);
   });
 });
