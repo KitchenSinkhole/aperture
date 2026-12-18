@@ -14,7 +14,8 @@
 - `MenuSubmenuTrigger` — styled `MenuPrimitive.SubmenuTrigger` (looks like `MenuItem`) with a trailing `ChevronRightIcon` pushed right via `ml-auto`; also highlights on `data-[popup-open]`. Extra props: `inset?: boolean` reserves the `pl-7` left gutter so the label aligns with toggle text; `icon?: ReactNode` renders a leading icon absolutely positioned in that gutter (implies the gutter).
 - `MenuSubmenuContent` — Portal + Positioner (`side="right"`, `align="start"`, `sideOffset={4}`) + styled Popup (same className as `MenuContent`).
 - `MenuRadioGroup` — `MenuPrimitive.RadioGroup`; holds the controlled `value` / `onValueChange` for single-select enum submenus.
-- `MenuRadioItem` — styled `MenuPrimitive.RadioItem` with a left-anchored `RadioItemIndicator` (`CheckIcon`) so the active value shows a checkmark (`pl-7` to clear the indicator).
+- `MenuGroup` — `MenuPrimitive.Group`; wraps a `MenuGroupLabel` and its items.
+- `MenuRadioItem` — styled `MenuPrimitive.RadioItem` with a `RadioItemIndicator` (`CheckIcon`) so the active value shows a checkmark. Extra prop: `indicatorSide?: 'start' | 'end'` places the checkmark (default `start`).
 - `MenuCheckboxItem` — styled `MenuPrimitive.CheckboxItem` with a left-anchored `CheckboxItemIndicator` (`CheckIcon`) for boolean toggles; takes `checked` / `onCheckedChange`.
 - `MenuSeparator` — styled `MenuPrimitive.Separator` (`-mx-1 my-1 h-px bg-border`).
 - `MenuGroupLabel` — styled `MenuPrimitive.GroupLabel` (`px-2 py-1 text-[10px] text-muted-foreground`) for optional submenu headers.
