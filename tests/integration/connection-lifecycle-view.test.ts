@@ -28,7 +28,7 @@ import { eolExpiry } from '@/lib/jobs/tasks/eolExpiry';
  * DB-gated like the rest:
  *   docker compose up -d && pnpm db:migrate && RUN_DB_TESTS=1 pnpm test
  *
- * `ap_connection_lifecycle` (migration 0075) over real `connection.delete`
+ * `ap_connection_lifecycle` (migration 0076) over real `connection.delete`
  * events written by every delete path, read back through the view.
  */
 const run = process.env.RUN_DB_TESTS === '1';

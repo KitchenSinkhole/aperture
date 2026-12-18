@@ -1,11 +1,10 @@
--- `ap_connection_lifecycle` gains `eol_source`, the provenance of the EOL stage
--- at death. CREATE OR REPLACE keeps the view's existing columns and appends the
--- new one last.
+-- `ap_connection_lifecycle`: a plain view projecting every snapshotted
+-- `connection.delete` event into one lifecycle row per dead connection.
 -- Source of truth: `src/db/views/connection_lifecycle.sql`.
 --
--- Rollback: src/db/migrations/0077_connection_lifecycle_eol_source.rollback.sql.
+-- Rollback: src/db/migrations/0076_connection_lifecycle_view.rollback.sql.
 
-CREATE OR REPLACE VIEW "ap_connection_lifecycle" AS
+CREATE VIEW "ap_connection_lifecycle" AS
 SELECT
   e.id                                                    AS event_id,
   e.map_id                                                AS map_id,
@@ -34,12 +33,7 @@ SELECT
   )                                                       AS was_rolled,
   (e.payload ->> 'wasDormant')::boolean                   AS was_dormant,
   e.payload ->> 'eolStage'                                AS eol_stage_at_death,
-  (e.payload ->> 'eolAt')::timestamptz                    AS eol_at,
-  -- Snapshots without `eolSource` predate auto-marking, when every EOL was human.
-  CASE
-    WHEN e.payload ? 'eolSource' THEN e.payload ->> 'eolSource'
-    WHEN e.payload ->> 'eolStage' <> 'none' THEN 'observed'
-  END                                                     AS eol_source
+  (e.payload ->> 'eolAt')::timestamptz                    AS eol_at
 FROM "ap_map_event" e
 LEFT JOIN "ap_map_system" src ON src.id = (e.payload ->> 'source')::bigint
 LEFT JOIN "ap_map_system" tgt ON tgt.id = (e.payload ->> 'target')::bigint

@@ -14,7 +14,7 @@
 - `mass_status` — `wh_mass` enum, default `fresh`.
 - `jump_mass_class` — `wh_jump_mass` enum, nullable (only WH links set it).
 - `eol_stage` — `eol_stage` enum (`none`/`eol`/`critical`/`expired`), default `none`. Replaces the earlier `is_eol` boolean (migration 0031); `eol` ≈ 4h warning, `critical` ≈ 1h final stage, `expired` (migration 0053) the terminal manual "Expired" marker (elapsed-since readout, reaped `WORMHOLE_EXPIRED_LIFETIME_MS` after `eol_at` on opt-in maps).
-- `eol_source` — `eol_source` enum, nullable (migration 0076). Provenance of the current `eol_stage`: NULL = never set, `observed` = a human set it last (including to `none`), `auto` = the age-based auto-EOL cron's estimate.
+- `eol_source` — `eol_source` enum, nullable (migration 0077). Provenance of the current `eol_stage`: NULL = never set, `observed` = a human set it last (including to `none`), `auto` = the age-based auto-EOL cron's estimate.
 - `preserve_mass`, `is_rolling` — `boolean`, default `false`.
 - `is_static` — `boolean`, default `false` (migration 0032). User-designated "this wormhole is the source system's static". A free manual flag, not the read-time catalog match (`staticMatchForConnection`). Drives the ABC home-static exemption (`ap_map.exempt_home_static_from_tag`).
 - `source_bubbled` / `target_bubbled` — `boolean`, default `false` (migration 0065). Independent per-end "this end is bubbled" markers; both can be set at once.
@@ -24,6 +24,6 @@
 
 **Checks:**
 - `source_map_system_id <> target_map_system_id` (`ap_map_connection_no_self_loop`).
-- `ap_map_connection_eol_source_chk` (migration 0076): a `none` stage requires `eol_source IS DISTINCT FROM 'auto'`, and a non-`none` stage requires a non-NULL `eol_source`. `auto` therefore only ever pairs with a decaying stage, and every write that sets a non-`none` stage must stamp a provenance.
+- `ap_map_connection_eol_source_chk` (migration 0077): a `none` stage requires `eol_source IS DISTINCT FROM 'auto'`, and a non-`none` stage requires a non-NULL `eol_source`. `auto` therefore only ever pairs with a decaying stage, and every write that sets a non-`none` stage must stamp a provenance.
 
 Hard-deleted on collapse (no soft-delete); attached `ap_map_signature` rows cascade.

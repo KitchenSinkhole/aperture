@@ -1,4 +1,4 @@
--- Rollback of 0076_eol_source.sql. Drops the EOL provenance (every connection
+-- Rollback of 0077_eol_source.sql. Drops the EOL provenance (every connection
 -- loses its auto/observed tag; `eol_stage` itself is untouched) and the per-map
 -- auto-EOL opt-in.
 

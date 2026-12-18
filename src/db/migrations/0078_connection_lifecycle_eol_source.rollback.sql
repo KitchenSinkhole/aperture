@@ -1,5 +1,5 @@
--- Rollback of 0077_connection_lifecycle_eol_source.sql. A view cannot drop a
--- column in place, so this drops it and recreates the 0075 definition. The
+-- Rollback of 0078_connection_lifecycle_eol_source.sql. A view cannot drop a
+-- column in place, so this drops it and recreates the 0076 definition. The
 -- `ap_map_event` rows it reads are untouched.
 
 DROP VIEW IF EXISTS "ap_connection_lifecycle";

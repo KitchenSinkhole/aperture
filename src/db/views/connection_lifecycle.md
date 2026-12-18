@@ -43,4 +43,4 @@ Enum-valued fields are `text`, so an unrecognised payload value never makes the 
 - **Dormant-then-restored** holes are one row, with lifetime continuous across the off-map gap. A restore re-stamps `confirmed_at`, so `last_alive_at` reflects it. `was_dormant` reports dormancy at death only; mid-life dormancy is not modelled.
 
 ### Applied by
-`src/db/migrations/0075_connection_lifecycle_view.sql` creates it; `0077_connection_lifecycle_eol_source.sql` replaces it with `eol_source` appended. Each has a hand-run `.rollback.sql`: 0077's drops the view and recreates the 0075 definition, 0075's drops it.
+`src/db/migrations/0076_connection_lifecycle_view.sql` creates it; `0078_connection_lifecycle_eol_source.sql` replaces it with `eol_source` appended. Each has a hand-run `.rollback.sql`: 0078's drops the view and recreates the 0076 definition, 0076's drops it.

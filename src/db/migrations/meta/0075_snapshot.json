@@ -1,5 +1,5 @@
 {
-  "id": "1f45aa72-d9a5-42fb-bd63-6df63dbeaa2a",
+  "id": "469d16a9-5627-4cc6-93b0-89bfbf95f724",
   "prevId": "3b42451d-0fd0-4a12-8ae5-b77165cfa2d0",
   "version": "7",
   "dialect": "postgresql",
@@ -50,15 +50,15 @@
         "universe_constellation_region_id_universe_region_id_fk": {
           "name": "universe_constellation_region_id_universe_region_id_fk",
           "tableFrom": "universe_constellation",
+          "tableTo": "universe_region",
           "columnsFrom": [
             "region_id"
           ],
-          "tableTo": "universe_region",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -127,37 +127,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "universe_stargate_edge_from_system_id_universe_system_id_fk": {
           "name": "universe_stargate_edge_from_system_id_universe_system_id_fk",
           "tableFrom": "universe_stargate_edge",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "from_system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "universe_stargate_edge_to_system_id_universe_system_id_fk": {
           "name": "universe_stargate_edge_to_system_id_universe_system_id_fk",
           "tableFrom": "universe_stargate_edge",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "to_system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -262,28 +262,28 @@
         "universe_system_constellation_id_universe_constellation_id_fk": {
           "name": "universe_system_constellation_id_universe_constellation_id_fk",
           "tableFrom": "universe_system",
+          "tableTo": "universe_constellation",
           "columnsFrom": [
             "constellation_id"
           ],
-          "tableTo": "universe_constellation",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "universe_system_nearest_trade_hub_id_universe_system_id_fk": {
           "name": "universe_system_nearest_trade_hub_id_universe_system_id_fk",
           "tableFrom": "universe_system",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "nearest_trade_hub_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -357,15 +357,15 @@
         "universe_group_category_id_universe_category_id_fk": {
           "name": "universe_group_category_id_universe_category_id_fk",
           "tableFrom": "universe_group",
+          "tableTo": "universe_category",
           "columnsFrom": [
             "category_id"
           ],
-          "tableTo": "universe_category",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -462,15 +462,15 @@
         "universe_type_group_id_universe_group_id_fk": {
           "name": "universe_type_group_id_universe_group_id_fk",
           "tableFrom": "universe_type",
+          "tableTo": "universe_group",
           "columnsFrom": [
             "group_id"
           ],
-          "tableTo": "universe_group",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -580,28 +580,28 @@
         "universe_type_attribute_type_id_universe_type_id_fk": {
           "name": "universe_type_attribute_type_id_universe_type_id_fk",
           "tableFrom": "universe_type_attribute",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "universe_type_attribute_attribute_id_universe_dogma_attribute_id_fk": {
           "name": "universe_type_attribute_attribute_id_universe_dogma_attribute_id_fk",
           "tableFrom": "universe_type_attribute",
+          "tableTo": "universe_dogma_attribute",
           "columnsFrom": [
             "attribute_id"
           ],
-          "tableTo": "universe_dogma_attribute",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -659,15 +659,15 @@
         "universe_type_override_type_id_universe_type_id_fk": {
           "name": "universe_type_override_type_id_universe_type_id_fk",
           "tableFrom": "universe_type_override",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -706,28 +706,28 @@
         "universe_system_static_system_id_universe_system_id_fk": {
           "name": "universe_system_static_system_id_universe_system_id_fk",
           "tableFrom": "universe_system_static",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "universe_system_static_type_id_universe_type_id_fk": {
           "name": "universe_system_static_type_id_universe_type_id_fk",
           "tableFrom": "universe_system_static",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -784,28 +784,28 @@
         "universe_wormhole_type_id_universe_type_id_fk": {
           "name": "universe_wormhole_type_id_universe_type_id_fk",
           "tableFrom": "universe_wormhole",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "universe_wormhole_target_system_id_universe_system_id_fk": {
           "name": "universe_wormhole_target_system_id_universe_system_id_fk",
           "tableFrom": "universe_wormhole",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "target_system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -873,9 +873,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -931,15 +931,15 @@
         "universe_faction_war_system_system_id_universe_system_id_fk": {
           "name": "universe_faction_war_system_system_id_universe_system_id_fk",
           "tableFrom": "universe_faction_war_system",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -989,15 +989,15 @@
         "universe_sovereignty_map_system_id_universe_system_id_fk": {
           "name": "universe_sovereignty_map_system_id_universe_system_id_fk",
           "tableFrom": "universe_sovereignty_map",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1096,15 +1096,15 @@
         "universe_incursion_constellation_id_universe_constellation_id_fk": {
           "name": "universe_incursion_constellation_id_universe_constellation_id_fk",
           "tableFrom": "universe_incursion",
+          "tableTo": "universe_constellation",
           "columnsFrom": [
             "constellation_id"
           ],
-          "tableTo": "universe_constellation",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1185,8 +1185,8 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "type": "stored",
-            "as": "((body ->> 'solar_system_id'))::integer"
+            "as": "((body ->> 'solar_system_id'))::integer",
+            "type": "stored"
           }
         },
         "total_value": {
@@ -1215,9 +1215,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "universe_killmail_system_time_idx": {
           "name": "universe_killmail_system_time_idx",
@@ -1236,9 +1236,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1305,15 +1305,15 @@
         "ap_instance_blackout_by_character_id_ap_character_id_fk": {
           "name": "ap_instance_blackout_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_instance",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "blackout_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1460,9 +1460,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ap_access_grant_map_id_idx": {
           "name": "ap_access_grant_map_id_idx",
@@ -1475,51 +1475,51 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_access_grant_map_id_ap_map_id_fk": {
           "name": "ap_access_grant_map_id_ap_map_id_fk",
           "tableFrom": "ap_access_grant",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_access_grant_granted_by_character_id_ap_character_id_fk": {
           "name": "ap_access_grant_granted_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_access_grant",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "granted_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ap_access_grant_principal_capability_uq": {
           "name": "ap_access_grant_principal_capability_uq",
+          "nullsNotDistinct": true,
           "columns": [
             "principal_kind",
             "principal_id",
             "scope",
             "map_id",
             "capability"
-          ],
-          "nullsNotDistinct": true
+          ]
         }
       },
       "policies": {},
@@ -1549,15 +1549,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
+            "type": "always",
             "name": "ap_user_id_seq",
+            "schema": "public",
             "increment": "1",
+            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
-            "startWith": "1",
             "cache": "1",
-            "cycle": false,
-            "schema": "public",
-            "type": "always"
+            "cycle": false
           }
         },
         "main_character_id": {
@@ -1730,39 +1730,39 @@
         "ap_route_destination_user_id_ap_user_id_fk": {
           "name": "ap_route_destination_user_id_ap_user_id_fk",
           "tableFrom": "ap_route_destination",
+          "tableTo": "ap_user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "ap_user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_route_destination_system_id_universe_system_id_fk": {
           "name": "ap_route_destination_system_id_universe_system_id_fk",
           "tableFrom": "ap_route_destination",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ap_route_destination_user_id_system_id_key": {
           "name": "ap_route_destination_user_id_system_id_key",
+          "nullsNotDistinct": false,
           "columns": [
             "user_id",
             "system_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1910,6 +1910,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "auto_track_new_maps": {
+          "name": "auto_track_new_maps",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1930,15 +1937,15 @@
         "ap_character_user_id_ap_user_id_fk": {
           "name": "ap_character_user_id_ap_user_id_fk",
           "tableFrom": "ap_character",
+          "tableTo": "ap_user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "ap_user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2085,15 +2092,15 @@
         "ap_map_owner_character_id_ap_character_id_fk": {
           "name": "ap_map_owner_character_id_ap_character_id_fk",
           "tableFrom": "ap_map",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "owner_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2229,50 +2236,50 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_system_map_id_ap_map_id_fk": {
           "name": "ap_map_system_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_system",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_system_system_id_universe_system_id_fk": {
           "name": "ap_map_system_system_id_universe_system_id_fk",
           "tableFrom": "ap_map_system",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "ap_map_system_locked_by_character_id_ap_character_id_fk": {
           "name": "ap_map_system_locked_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_system",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "locked_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2377,50 +2384,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_note_map_id_ap_map_id_fk": {
           "name": "ap_map_note_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_note",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_note_created_by_character_id_ap_character_id_fk": {
           "name": "ap_map_note_created_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_note",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "created_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "ap_map_note_last_edited_by_character_id_ap_character_id_fk": {
           "name": "ap_map_note_last_edited_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_note",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "last_edited_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2555,41 +2562,41 @@
         "ap_map_connection_map_id_ap_map_id_fk": {
           "name": "ap_map_connection_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_connection",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_connection_source_map_system_id_ap_map_system_id_fk": {
           "name": "ap_map_connection_source_map_system_id_ap_map_system_id_fk",
           "tableFrom": "ap_map_connection",
+          "tableTo": "ap_map_system",
           "columnsFrom": [
             "source_map_system_id"
           ],
-          "tableTo": "ap_map_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_connection_target_map_system_id_ap_map_system_id_fk": {
           "name": "ap_map_connection_target_map_system_id_ap_map_system_id_fk",
           "tableFrom": "ap_map_connection",
+          "tableTo": "ap_map_system",
           "columnsFrom": [
             "target_map_system_id"
           ],
-          "tableTo": "ap_map_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2657,50 +2664,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_connection_log_connection_id_ap_map_connection_id_fk": {
           "name": "ap_map_connection_log_connection_id_ap_map_connection_id_fk",
           "tableFrom": "ap_map_connection_log",
+          "tableTo": "ap_map_connection",
           "columnsFrom": [
             "connection_id"
           ],
-          "tableTo": "ap_map_connection",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_connection_log_character_id_ap_character_id_fk": {
           "name": "ap_map_connection_log_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_connection_log",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "ap_map_connection_log_ship_type_id_universe_type_id_fk": {
           "name": "ap_map_connection_log_ship_type_id_universe_type_id_fk",
           "tableFrom": "ap_map_connection_log",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "ship_type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2823,50 +2830,50 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_signature_map_system_id_ap_map_system_id_fk": {
           "name": "ap_map_signature_map_system_id_ap_map_system_id_fk",
           "tableFrom": "ap_map_signature",
+          "tableTo": "ap_map_system",
           "columnsFrom": [
             "map_system_id"
           ],
-          "tableTo": "ap_map_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_signature_map_connection_id_ap_map_connection_id_fk": {
           "name": "ap_map_signature_map_connection_id_ap_map_connection_id_fk",
           "tableFrom": "ap_map_signature",
+          "tableTo": "ap_map_connection",
           "columnsFrom": [
             "map_connection_id"
           ],
-          "tableTo": "ap_map_connection",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_signature_type_id_universe_type_id_fk": {
           "name": "ap_map_signature_type_id_universe_type_id_fk",
           "tableFrom": "ap_map_signature",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2921,28 +2928,28 @@
         "ap_map_event_map_id_ap_map_id_fk": {
           "name": "ap_map_event_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_event",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_event_character_id_ap_character_id_fk": {
           "name": "ap_map_event_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_event",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3034,15 +3041,15 @@
         "ap_system_stats_system_id_universe_system_id_fk": {
           "name": "ap_system_stats_system_id_universe_system_id_fk",
           "tableFrom": "ap_system_stats",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3113,15 +3120,15 @@
         "ap_error_log_character_id_ap_character_id_fk": {
           "name": "ap_error_log_character_id_ap_character_id_fk",
           "tableFrom": "ap_error_log",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3334,9 +3341,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -3390,37 +3397,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_character_tracking_map_id_ap_map_id_fk": {
           "name": "ap_map_character_tracking_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_character_tracking",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_character_tracking_character_id_ap_character_id_fk": {
           "name": "ap_map_character_tracking_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_character_tracking",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3466,28 +3473,28 @@
         "ap_map_tracking_seed_map_id_ap_map_id_fk": {
           "name": "ap_map_tracking_seed_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_tracking_seed",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_tracking_seed_user_id_ap_user_id_fk": {
           "name": "ap_map_tracking_seed_user_id_ap_user_id_fk",
           "tableFrom": "ap_map_tracking_seed",
+          "tableTo": "ap_user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "ap_user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3598,36 +3605,36 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_webhook_map_id_ap_map_id_fk": {
           "name": "ap_map_webhook_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_webhook",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ap_map_webhook_map_channel_event_uq": {
           "name": "ap_map_webhook_map_channel_event_uq",
+          "nullsNotDistinct": false,
           "columns": [
             "map_id",
             "channel",
             "event"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3752,37 +3759,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_character_role_character_id_ap_character_id_fk": {
           "name": "ap_character_role_character_id_ap_character_id_fk",
           "tableFrom": "ap_character_role",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_character_role_role_id_ap_role_id_fk": {
           "name": "ap_character_role_role_id_ap_role_id_fk",
           "tableFrom": "ap_character_role",
+          "tableTo": "ap_role",
           "columnsFrom": [
             "role_id"
           ],
-          "tableTo": "ap_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3842,37 +3849,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_role_access_map_id_ap_map_id_fk": {
           "name": "ap_map_role_access_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_role_access",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_role_access_role_id_ap_role_id_fk": {
           "name": "ap_map_role_access_role_id_ap_role_id_fk",
           "tableFrom": "ap_map_role_access",
+          "tableTo": "ap_role",
           "columnsFrom": [
             "role_id"
           ],
-          "tableTo": "ap_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3951,35 +3958,35 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_role_corporation_id_ap_corporation_id_fk": {
           "name": "ap_role_corporation_id_ap_corporation_id_fk",
           "tableFrom": "ap_role",
+          "tableTo": "ap_corporation",
           "columnsFrom": [
             "corporation_id"
           ],
-          "tableTo": "ap_corporation",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ap_role_source_external_ref_uq": {
           "name": "ap_role_source_external_ref_uq",
+          "nullsNotDistinct": false,
           "columns": [
             "source",
             "external_ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4084,9 +4091,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ap_structure_scope_idx": {
           "name": "ap_structure_scope_idx",
@@ -4117,76 +4124,76 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_structure_system_id_universe_system_id_fk": {
           "name": "ap_structure_system_id_universe_system_id_fk",
           "tableFrom": "ap_structure",
+          "tableTo": "universe_system",
           "columnsFrom": [
             "system_id"
           ],
-          "tableTo": "universe_system",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "ap_structure_structure_type_id_universe_type_id_fk": {
           "name": "ap_structure_structure_type_id_universe_type_id_fk",
           "tableFrom": "ap_structure",
+          "tableTo": "universe_type",
           "columnsFrom": [
             "structure_type_id"
           ],
-          "tableTo": "universe_type",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "ap_structure_owner_corporation_id_universe_corporation_id_fk": {
           "name": "ap_structure_owner_corporation_id_universe_corporation_id_fk",
           "tableFrom": "ap_structure",
+          "tableTo": "universe_corporation",
           "columnsFrom": [
             "owner_corporation_id"
           ],
-          "tableTo": "universe_corporation",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "ap_structure_scope_character_id_ap_character_id_fk": {
           "name": "ap_structure_scope_character_id_ap_character_id_fk",
           "tableFrom": "ap_structure",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "scope_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "ap_structure_created_by_character_id_ap_character_id_fk": {
           "name": "ap_structure_created_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_structure",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "created_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4286,9 +4293,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ap_structure_event_character_id_idx": {
           "name": "ap_structure_event_character_id_idx",
@@ -4301,9 +4308,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ap_structure_event_scope_idx": {
           "name": "ap_structure_event_scope_idx",
@@ -4334,37 +4341,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_structure_event_character_id_ap_character_id_fk": {
           "name": "ap_structure_event_character_id_ap_character_id_fk",
           "tableFrom": "ap_structure_event",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "ap_structure_event_scope_character_id_ap_character_id_fk": {
           "name": "ap_structure_event_scope_character_id_ap_character_id_fk",
           "tableFrom": "ap_structure_event",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "scope_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4432,10 +4439,10 @@
       "uniqueConstraints": {
         "ap_integration_token_token_hash_unique": {
           "name": "ap_integration_token_token_hash_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4497,9 +4504,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ap_character_presence_corp_idx": {
           "name": "ap_character_presence_corp_idx",
@@ -4518,24 +4525,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_character_presence_character_id_ap_character_id_fk": {
           "name": "ap_character_presence_character_id_ap_character_id_fk",
           "tableFrom": "ap_character_presence",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4644,47 +4651,47 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_share_map_id_ap_map_id_fk": {
           "name": "ap_map_share_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_share",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_share_created_by_character_id_ap_character_id_fk": {
           "name": "ap_map_share_created_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_share",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "created_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ap_map_share_token_unique": {
           "name": "ap_map_share_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4815,9 +4822,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ap_map_api_token_user_id_idx": {
           "name": "ap_map_api_token_user_id_idx",
@@ -4830,60 +4837,60 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ap_map_api_token_map_id_ap_map_id_fk": {
           "name": "ap_map_api_token_map_id_ap_map_id_fk",
           "tableFrom": "ap_map_api_token",
+          "tableTo": "ap_map",
           "columnsFrom": [
             "map_id"
           ],
-          "tableTo": "ap_map",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_api_token_user_id_ap_user_id_fk": {
           "name": "ap_map_api_token_user_id_ap_user_id_fk",
           "tableFrom": "ap_map_api_token",
+          "tableTo": "ap_user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "ap_user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "ap_map_api_token_revoked_by_character_id_ap_character_id_fk": {
           "name": "ap_map_api_token_revoked_by_character_id_ap_character_id_fk",
           "tableFrom": "ap_map_api_token",
+          "tableTo": "ap_character",
           "columnsFrom": [
             "revoked_by_character_id"
           ],
-          "tableTo": "ap_character",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ap_map_api_token_token_hash_unique": {
           "name": "ap_map_api_token_token_hash_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5291,10 +5298,11 @@
     }
   },
   "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
   "views": {
     "public.universe_type_attribute_effective": {
-      "name": "universe_type_attribute_effective",
-      "schema": "public",
       "columns": {
         "type_id": {
           "name": "type_id",
@@ -5315,13 +5323,12 @@
           "notNull": false
         }
       },
-      "materialized": false,
-      "isExisting": true
+      "name": "universe_type_attribute_effective",
+      "schema": "public",
+      "isExisting": true,
+      "materialized": false
     }
   },
-  "sequences": {},
-  "roles": {},
-  "policies": {},
   "_meta": {
     "columns": {},
     "schemas": {},
