@@ -14,10 +14,10 @@
 `POST /api/v1/structures`. Body: `systemId`, `name`, `structureTypeId`, optional owner corp fields and `notes`. Row scope is derived from map tenancy. Returns the created row as a `StructureIntel`-shaped DTO (`withTypeName`).
 
 ### serveUserApiStructureUpdate(request, record, ctx?): Promise<UserApiMutationOutcome>
-`PATCH /api/v1/structures/[structureId]`. Partial update; 404 when the row is invisible to the main.
+`PATCH /api/v1/structures/[structureId]`. Requires map intel tenancy (`404` when refused, matching GET). Loads the row's `systemId` and refuses when that system is not visible on the map. Partial update; `404` when the row is invisible to the main.
 
 ### serveUserApiStructureDelete(request, record, ctx?): Promise<UserApiMutationOutcome>
-`DELETE /api/v1/structures/[structureId]`. Hard-deletes when visible; returns `{ id }`.
+`DELETE /api/v1/structures/[structureId]`. Same tenancy and on-map system checks as PATCH. Hard-deletes when visible; returns `{ id }`.
 
 ### Depends On
 - `src/lib/structures/mutations.ts`, `src/lib/structures/guard.ts`, `src/lib/structures/read.ts`, `./mutationHelpers`.
