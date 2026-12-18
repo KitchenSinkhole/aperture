@@ -36,6 +36,10 @@ const SQUARENESS = 3.5;
 /** Field sampling step, coarsened on large maps to bound the number of samples. */
 const MIN_CELL = 10;
 const MAX_CELLS = 120_000;
+/** How much coarser, each way, a coarse field is sampled than a full one. */
+const COARSE_CELL_SCALE = 2;
+/** How far below its hottest source a point's heat is held. */
+const BELOW_PEAK = 1e-9;
 
 type Field = {
   values: number[];
@@ -55,16 +59,19 @@ const FALLOFF = Float64Array.from(
   (_, i) => (1 - (i / FALLOFF_STEPS) ** (4 / SQUARENESS)) ** 2,
 );
 
-// Overlapping sources add up, which is what bridges them, but a point never
-// exceeds the hottest source reaching it: mild neighbours spread, not intensify.
-function sampleField(spots: HeatSpot[]): Field {
+// Overlapping sources add up, which is what bridges them, but a point stays just
+// below the hottest source reaching it: mild neighbours spread, not intensify,
+// and a source whose heat sits exactly on a level never reaches that level.
+function sampleField(spots: HeatSpot[], coarse: boolean): Field {
   const xs = spots.map((s) => s.x);
   const ys = spots.map((s) => s.y);
   const originX = Math.min(...xs) - REACH_X;
   const originY = Math.min(...ys) - REACH_Y;
   const width = Math.max(...xs) + REACH_X - originX;
   const height = Math.max(...ys) + REACH_Y - originY;
-  const cell = Math.max(MIN_CELL, Math.sqrt((width * height) / MAX_CELLS));
+  const cell =
+    Math.max(MIN_CELL, Math.sqrt((width * height) / MAX_CELLS)) *
+    (coarse ? COARSE_CELL_SCALE : 1);
   const columns = Math.ceil(width / cell) + 1;
   const rows = Math.ceil(height / cell) + 1;
   const sum = new Float64Array(columns * rows);
@@ -92,14 +99,20 @@ function sampleField(spots: HeatSpot[]): Field {
   }
 
   const values = new Array<number>(sum.length);
-  for (let i = 0; i < sum.length; i++) values[i] = Math.min(sum[i]!, peak[i]!);
+  for (let i = 0; i < sum.length; i++) values[i] = Math.min(sum[i]!, peak[i]! - BELOW_PEAK);
   return { values, columns, rows, cell, originX, originY };
 }
 
-/** The zones for a set of heat sources, coolest first; levels nothing reaches are absent. */
-export function buildHeatZones(spots: HeatSpot[]): HeatZone[] {
+/**
+ * The zones for a set of heat sources, coolest first; levels nothing reaches are
+ * absent. `coarse` samples a cheaper, blockier field.
+ */
+export function buildHeatZones(
+  spots: HeatSpot[],
+  { coarse = false }: { coarse?: boolean } = {},
+): HeatZone[] {
   if (spots.length === 0) return [];
-  const { values, columns, rows, cell, originX, originY } = sampleField(spots);
+  const { values, columns, rows, cell, originX, originY } = sampleField(spots, coarse);
   // d3 places sample (i, j) at (i + 0.5, j + 0.5).
   const tenth = (v: number) => Math.round(v * 10) / 10;
   const point = ([x, y]: number[]) =>

@@ -74,6 +74,19 @@ describe('buildHeatZones', () => {
     expect(levels(crowd)).toEqual(HEAT_LEVELS.filter((l) => l < 0.3));
   });
 
+  it('never lets neighbours add up to the level their heat sits on', () => {
+    for (const heat of [0.2, 0.5]) {
+      expect(levels([spot(0, heat), spot(120, heat)])).toEqual(
+        HEAT_LEVELS.filter((l) => l < heat),
+      );
+    }
+  });
+
+  it('outlines the same levels when sampled coarsely', () => {
+    const spots = [spot(0, 1), spot(260, 0.5)];
+    expect(buildHeatZones(spots, { coarse: true }).map((z) => z.level)).toEqual(levels(spots));
+  });
+
   it('still outlines sources spread over a very large map', () => {
     expect(
       rings(buildHeatZones([spot(0, 1), { id: 'far', x: 20000, y: 12000, heat: 1 }])[0]!),

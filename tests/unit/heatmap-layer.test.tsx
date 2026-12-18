@@ -97,6 +97,20 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     build.mockRestore();
   });
 
+  it('samples coarsely only while a system with heat is dragged', async () => {
+    const build = vi.spyOn(heatField, 'buildHeatZones');
+    const cold: Node = { id: '2', type: 'system', position: { x: 400, y: 0 }, data: {} };
+    await render([...nodeAt(0), cold]);
+    build.mockClear();
+    await render([...nodeAt(0), { ...cold, position: { x: 600, y: 0 }, dragging: true }]);
+    expect(build).not.toHaveBeenCalled();
+    await render([{ ...nodeAt(40)[0]!, dragging: true }, cold]);
+    expect(build).toHaveBeenLastCalledWith(expect.anything(), { coarse: true });
+    await render([...nodeAt(40), cold]);
+    expect(build).toHaveBeenLastCalledWith(expect.anything(), { coarse: false });
+    build.mockRestore();
+  });
+
   it('cools when the system gets scanned', async () => {
     await render(nodeAt(0));
     expect(zone()).not.toBeNull();

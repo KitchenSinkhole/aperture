@@ -20,15 +20,21 @@ export function HeatZones({
   kind,
   spots,
   strength = DEFAULT_HEAT_STRENGTH,
+  coarse = false,
 }: {
   kind: HeatmapKind;
   spots: HeatSpot[];
   strength?: number;
+  coarse?: boolean;
 }) {
   // Keyed by value, so only a change to a source reshapes the field; deferred, so
   // a drag paints the moving node without waiting for it.
   const sources = useDeferredValue(JSON.stringify(spots));
-  const zones = useMemo(() => buildHeatZones(JSON.parse(sources) as HeatSpot[]), [sources]);
+  const deferredCoarse = useDeferredValue(coarse);
+  const zones = useMemo(
+    () => buildHeatZones(JSON.parse(sources) as HeatSpot[], { coarse: deferredCoarse }),
+    [sources, deferredCoarse],
+  );
   return (
     <svg
       data-slot="heatmap"
@@ -69,10 +75,13 @@ function PlacedZones({ kind, heat }: { kind: HeatmapKind; heat: Map<string, numb
   // The live canvas nodes, so a zone follows its system while it is dragged.
   const nodes = useNodes();
   const spots = useMemo(() => heatSpots(nodes, heat), [nodes, heat]);
+  // The field is rebuilt every frame a hot system is dragged, so it is sampled
+  // coarsely until the drop.
+  const draggingHeat = nodes.some((node) => node.dragging && heat.has(node.id));
   const [strength] = useHeatmapStrength();
   return (
     <ViewportPortal>
-      <HeatZones kind={kind} spots={spots} strength={strength} />
+      <HeatZones kind={kind} spots={spots} strength={strength} coarse={draggingHeat} />
     </ViewportPortal>
   );
 }

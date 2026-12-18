@@ -6,6 +6,7 @@
 ### Covers
 - Zones render in the viewport portal and follow a moving node.
 - Moving a system without heat does not recompute the zones.
+- The field is sampled coarsely only while a system with heat is dragged.
 - Site heatmaps draw only for their own signature group.
 - The kill heatmap draws from the fetched kills, and a burst of live kill notifications for the map causes one refetch.
 - The latest-kill heatmap asks for each system's newest kill and burns hottest for a fresh one.

@@ -20,15 +20,16 @@ The fill opacity of the band between a level of `HEAT_LEVELS` and the next one u
 
 ---
 
-### buildHeatZones(spots: HeatSpot[]): HeatZone[]
+### buildHeatZones(spots: HeatSpot[], options?: { coarse?: boolean }): HeatZone[]
 One zone per level of `HEAT_LEVELS` that the field reaches, coolest first. Each zone's path covers every area at or above its level, so hotter zones nest inside cooler ones. Returns `[]` for no spots.
 
 - All spots feed one field: each reaches a rounded rectangle around its centre, fading with distance, so nearby zones bulge towards each other and fuse.
-- Overlapping contributions add, but no point exceeds the heat of the hottest spot reaching it.
-- The field is sampled on a grid that coarsens on very large areas.
+- Overlapping contributions add, but every point stays below the heat of the hottest spot reaching it, so a spot whose heat sits exactly on a level never reaches that level, alone or with neighbours.
+- The field is sampled on a grid that coarsens on very large areas. `coarse` samples it more coarsely still, which is cheaper and blockier.
 
 **Parameters:**
 - `spots` — heat sources in flow coordinates.
+- `options.coarse` — sample a coarser field; defaults to `false`.
 
 ---
 
