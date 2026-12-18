@@ -51,12 +51,12 @@ export async function serveUserApiSelfRevoke(
     });
     if (eventId !== null) invalidateUserApiToken(tokenId);
     return { ok: true, data: {}, status: 204 };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       status: 500,
       code: 'server_error',
-      error: err instanceof Error ? err.message : 'Could not revoke token.',
+      error: 'The server failed to build this response. Retry later.',
     };
   }
 }

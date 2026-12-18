@@ -1,10 +1,12 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { apertureConfig } from '../../../aperture.config';
 import type { UserApiServe, UserApiTokenRecord } from '@/types';
 import { resolveUserApiSyncConfig } from './syncConfig';
 
-function weakEtag(body: unknown): string {
-  return `W/"${Buffer.from(JSON.stringify(body)).toString('base64url')}"`;
+function weakEtag(value: unknown): string {
+  const digest = createHash('sha256').update(JSON.stringify(value)).digest('base64url');
+  return `W/"${digest.slice(0, 27)}"`;
 }
 
 function syncPayload(apiSync: UserApiTokenRecord['map']['apiSync']) {

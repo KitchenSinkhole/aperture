@@ -15,4 +15,4 @@ CREATE INDEX "ap_user_api_socket_ticket_token_id_idx" ON "ap_user_api_socket_tic
 CREATE INDEX "ap_user_api_socket_ticket_expires_at_idx" ON "ap_user_api_socket_ticket" USING btree ("expires_at");--> statement-breakpoint
 CREATE SEQUENCE "ap_realtime_transient_event_seq" AS bigint;--> statement-breakpoint
 ALTER TABLE "ap_map_api_token" ADD CONSTRAINT "ap_map_api_token_rotated_from_token_id_ap_map_api_token_id_fk" FOREIGN KEY ("rotated_from_token_id") REFERENCES "public"."ap_map_api_token"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-INSERT INTO "ap_event_kind" ("kind", "category") VALUES ('api.sync_changed', 'access');
+INSERT INTO "ap_event_kind" ("kind", "category") VALUES ('api.sync_changed', 'access') ON CONFLICT ("kind") DO NOTHING;

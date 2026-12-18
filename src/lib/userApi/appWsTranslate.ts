@@ -18,6 +18,8 @@ export type AppWsOutbound =
 
 export type AppWsClientContext = {
   record: UserApiTokenRecord;
+  /** false until auth standing is refreshed — fail closed for filtered tasks. */
+  standingReady: boolean;
   /** null while standing is unresolved — fail closed for filtered tasks. */
   ownCharacterIds: ReadonlySet<number> | null;
   /** null while unknown (fail closed); false when `requireIntelTenant` refuses. */
@@ -71,8 +73,11 @@ export function translateBusMessageForApp(
 ): AppWsOutbound | null {
   const { record } = ctx;
   const effective = effectiveUserApiScopes(record);
-  const viewer =
-    record.access?.blackout ?? { active: false, cleared: true, userId: record.account.userId };
+  const viewer = record.access?.blackout ?? {
+    active: true,
+    cleared: false,
+    userId: record.account.userId,
+  };
 
   if (message.task === 'mapUpdate') {
     const payload = message.load.data as MapEventPayload | undefined;
@@ -98,6 +103,7 @@ export function translateBusMessageForApp(
   }
 
   if (message.task === 'characterUpdate') {
+    if (!ctx.standingReady) return null;
     if (!hasScope(effective, 'pilots')) return null;
     if (isBlackedOut(viewer) && isPilotHidden(viewer, message.load.userId)) return null;
     const eventId = message.load.eventId ?? message.load.characterId;
@@ -125,6 +131,7 @@ export function translateBusMessageForApp(
   }
 
   if (message.task === 'characterLogout') {
+    if (!ctx.standingReady) return null;
     if (!hasScope(effective, 'pilots')) return null;
     if (isBlackedOut(viewer)) {
       if (ctx.ownCharacterIds === null) return null;

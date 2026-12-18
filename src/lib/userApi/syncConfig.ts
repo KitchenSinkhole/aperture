@@ -105,3 +105,20 @@ export function userApiSyncChangedSets(
   const b = resolveUserApiSyncConfig(after);
   return USER_API_SYNC_DATA_SETS.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 }
+
+/** Whether two resolved sync configs match. */
+export function userApiSyncConfigEqual(a: UserApiSyncConfig, b: UserApiSyncConfig): boolean {
+  return USER_API_SYNC_DATA_SETS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+}
+
+/** Override blob to persist for a resolved config (omit keys that match defaults). */
+export function userApiSyncOverridesFromConfig(config: UserApiSyncConfig): UserApiSyncOverrides | null {
+  const defaults = resolveUserApiSyncConfig(null);
+  const out: UserApiSyncOverrides = {};
+  for (const key of USER_API_SYNC_DATA_SETS) {
+    if (JSON.stringify(config[key]) !== JSON.stringify(defaults[key])) {
+      out[key] = config[key];
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}

@@ -22,3 +22,13 @@ Whether effective sync config differs.
 
 ### userApiSyncChangedSets(before, after): UserApiSyncDataSet[]
 Data sets whose effective config changed — payload of `api.sync_changed`.
+
+---
+
+### userApiSyncConfigEqual(a, b): boolean
+Compares two resolved configs.
+
+---
+
+### userApiSyncOverridesFromConfig(config): UserApiSyncOverrides | null
+Builds the override blob to persist (keys that differ from defaults only).

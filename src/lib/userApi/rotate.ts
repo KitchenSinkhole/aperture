@@ -1,23 +1,17 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, isNotNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apMapApiToken } from '@/db/schema';
 import { commitMapEvent } from '@/lib/map/mutations/core';
-import { invalidateUserApiToken } from '@/lib/userApi/authorize';
+import { effectiveUserApiScopes, invalidateUserApiToken } from '@/lib/userApi/authorize';
 import { mintMapApiTokenInTx, USER_API_DEFAULT_MINT_EXPIRY_DAYS } from '@/lib/userApi/mint';
+import { userApiMintErrorOutcome } from '@/lib/userApi/mintErrors';
 import { userApiVia } from '@/lib/userApi/mutationHelpers';
 import { generateUserApiToken } from '@/lib/userApi/token';
 import { apertureConfig } from '../../../aperture.config';
 import type { UserApiMutationOutcome, UserApiTokenRecord } from '@/types';
 
 const DAY_MS = 86_400_000;
-
-declare global {
-  var __apertureUserApiLastRotate: Map<string, number> | undefined;
-}
-
-const lastRotate: Map<string, number> = globalThis.__apertureUserApiLastRotate ?? new Map();
-globalThis.__apertureUserApiLastRotate = lastRotate;
 
 /**
  * `POST /api/v1/token/rotate` — issues a new bearer token with the same map,
@@ -38,21 +32,42 @@ export async function serveUserApiTokenRotate(
   if (actorId === null) {
     return { ok: false, status: 403, code: 'access_lost', error: "This token's owner can no longer view the map." };
   }
-  const key = record.token.id.toString();
+  const client = record.token.client;
   const now = Date.now();
-  const prev = lastRotate.get(key);
-  if (prev !== undefined && now - prev < apertureConfig.USER_API_TOKEN_ROTATE_MIN_INTERVAL_MS) {
+  const windowStart = new Date(now - apertureConfig.USER_API_TOKEN_ROTATE_MIN_INTERVAL_MS);
+  const [recentRotate] = await db
+    .select({ id: apMapApiToken.id })
+    .from(apMapApiToken)
+    .where(
+      and(
+        eq(apMapApiToken.userId, record.account.userId),
+        eq(apMapApiToken.mapId, record.map.id),
+        eq(apMapApiToken.client, client),
+        isNotNull(apMapApiToken.rotatedFromTokenId),
+        gt(apMapApiToken.createdAt, windowStart),
+      ),
+    )
+    .limit(1);
+  if (recentRotate) {
+    const [anchor] = await db
+      .select({ createdAt: apMapApiToken.createdAt })
+      .from(apMapApiToken)
+      .where(eq(apMapApiToken.id, recentRotate.id))
+      .limit(1);
+    const elapsed = anchor ? now - anchor.createdAt.getTime() : 0;
     return {
       ok: false,
       status: 429,
       code: 'rate_limited',
       error: 'This token was rotated recently. Wait before rotating again.',
-      retryAfterSec: Math.ceil(
-        (apertureConfig.USER_API_TOKEN_ROTATE_MIN_INTERVAL_MS - (now - prev)) / 1000,
+      retryAfterSec: Math.max(
+        1,
+        Math.ceil((apertureConfig.USER_API_TOKEN_ROTATE_MIN_INTERVAL_MS - elapsed) / 1000),
       ),
     };
   }
 
+  const mintScopes = effectiveUserApiScopes(record);
   const { token, hash, prefix } = generateUserApiToken();
   const expiresAt = new Date(now + USER_API_DEFAULT_MINT_EXPIRY_DAYS * DAY_MS);
   const via = userApiVia(record);
@@ -63,7 +78,6 @@ export async function serveUserApiTokenRotate(
         .select({
           id: apMapApiToken.id,
           label: apMapApiToken.label,
-          scopes: apMapApiToken.scopes,
           client: apMapApiToken.client,
           userId: apMapApiToken.userId,
           mapId: apMapApiToken.mapId,
@@ -72,7 +86,7 @@ export async function serveUserApiTokenRotate(
         .from(apMapApiToken)
         .where(eq(apMapApiToken.id, record.token.id))
         .for('update');
-      if (!old || old.revokedAt !== null) throw new Error('invalid');
+      if (!old || old.revokedAt !== null) throw new Error('invalid_token');
 
       const revoked = await commitMapEvent({
         tx,
@@ -107,7 +121,7 @@ export async function serveUserApiTokenRotate(
               mapId: old.mapId,
               userId: old.userId,
               label: old.label,
-              scopes: old.scopes,
+              scopes: mintScopes,
               expiresAt,
               hash,
               prefix,
@@ -122,18 +136,36 @@ export async function serveUserApiTokenRotate(
           return {
             tokenId: minted.tokenId,
             label: old.label,
-            scopes: old.scopes,
+            scopes: mintScopes,
             expiresAt: expiresAt.toISOString(),
           };
         },
       });
       if (!created.ok) throw new Error(created.error);
     });
-  } catch {
-    return { ok: false, status: 401, code: 'invalid_token', error: 'The bearer token is missing, malformed, unknown, revoked or expired.' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'invalid_token') {
+      return {
+        ok: false,
+        status: 401,
+        code: 'invalid_token',
+        error: 'The bearer token is missing, malformed, unknown, revoked or expired.',
+      };
+    }
+    const mapped = userApiMintErrorOutcome(msg);
+    if (mapped) return mapped;
+    if (msg) {
+      return { ok: false, status: 400, code: 'invalid_request', error: msg };
+    }
+    return {
+      ok: false,
+      status: 500,
+      code: 'server_error',
+      error: 'The server failed to build this response. Retry later.',
+    };
   }
 
-  lastRotate.set(key, now);
   invalidateUserApiToken(record.token.id);
 
   return {
@@ -141,7 +173,7 @@ export async function serveUserApiTokenRotate(
     data: {
       token,
       mapId: record.map.id.toString(),
-      scopes: record.token.scopes,
+      scopes: mintScopes,
       expiresAt: expiresAt.toISOString(),
     },
   };

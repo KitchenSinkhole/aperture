@@ -9,6 +9,7 @@ import { db } from '@/db/client';
 import { apCharacter, apMapConnection, apMapConnectionLog, universeType } from '@/db/schema';
 import { getLogger } from '@/lib/log/logger';
 import { recordCharacterJump } from '@/lib/metrics/registry';
+import { nextTransientEventId } from '@/lib/realtime/transientEventSeq';
 import type { ConnectionMassLogEntry, MapConnectionMassLogEntry } from '@/types';
 
 const jobLog = getLogger('job');
@@ -94,7 +95,6 @@ export async function logConnectionJump(args: LogConnectionJumpArgs): Promise<vo
   );
   const cumulativeMass = Number(cumulativeRows.rows[0]?.total ?? '0');
 
-  const { nextTransientEventId } = await import('@/lib/realtime/transientEventSeq');
   const eventId = await nextTransientEventId();
   const channel = `${apertureConfig.MAP_EVENT_NOTIFY_CHANNEL_PREFIX}${args.mapId.toString()}`;
   const envelope = JSON.stringify({

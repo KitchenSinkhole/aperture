@@ -44,6 +44,7 @@ function record(scopes: UserApiTokenRecord['token']['scopes']): UserApiTokenReco
 function ctx(rec: UserApiTokenRecord): AppWsClientContext {
   return {
     record: rec,
+    standingReady: true,
     ownCharacterIds: new Set([Number(rec.account.mainCharacterId)]),
     intelTenantAdmitted: true,
   };

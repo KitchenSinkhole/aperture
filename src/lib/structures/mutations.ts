@@ -8,9 +8,9 @@ import type { IntelScopeOwner } from './guard';
 import type { ApStructure } from '@/types';
 
 /**
- * Structure-intel mutations. Structures are manual intel with no `map_id`, so
- * they do NOT go through `commitMapEvent` / `ap_map_event` and emit no realtime
- * event — they are a plain REST resource.
+ * Structure-intel mutations. Rows are not tied to a map in the schema; commits do
+ * not use `commitMapEvent`, but each write fans out `structureIntel` on the map
+ * WebSocket via `notifyStructureIntelChange`.
  *
  * Every mutation writes the `ap_structure` row AND one `ap_structure_event`
  * audit row in the same transaction, stamped with the acting character, so that

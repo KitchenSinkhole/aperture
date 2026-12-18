@@ -37,6 +37,7 @@ const CATEGORY_KINDS: Record<AuditEventCategory, MapEventKind[]> = {
     'api.enabled',
     'api.disabled',
     'api.scopes_changed',
+    'api.sync_changed',
     'api.token_created',
     'api.token_revoked',
     'api.token_suspended',

@@ -4,4 +4,4 @@
 **File:** `src/lib/jobs/tasks/userApiDeviceCleanup.ts`
 
 ### reap()
-Deletes pending sessions past `expires_at`, and consumed/denied/expired rows older than `USER_API_DEVICE_RETENTION_DAYS`, in `JOB_DELETE_BATCH_SIZE` chunks.
+Expires approved sessions past `expires_at` via `expireApprovedDeviceSession` (revoking minted tokens), then deletes pending expired rows and aged terminal rows older than `USER_API_DEVICE_RETENTION_DAYS`, plus expired socket tickets, in `JOB_DELETE_BATCH_SIZE` chunks.

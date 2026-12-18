@@ -1,0 +1,2 @@
+-- Manual rollback for 0079_device_linkage_write_scopes.sql.
+-- Postgres cannot remove enum values; no-op.

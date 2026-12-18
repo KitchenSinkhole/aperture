@@ -4,6 +4,7 @@ import {
   resolveUserApiSyncConfig,
   sanitiseUserApiSyncOverrides,
   userApiSyncChanged,
+  userApiSyncOverridesFromConfig,
 } from '@/lib/userApi/syncConfig';
 
 describe('user API sync config', () => {
@@ -18,6 +19,13 @@ describe('user API sync config', () => {
     expect(cfg.pilots).toEqual({
       intervalSec: apertureConfig.USER_API_SYNC_BOUNDS.pilots.minSec,
     });
+  });
+
+  it('builds override blobs from defaults', () => {
+    const cfg = resolveUserApiSyncConfig(null);
+    expect(userApiSyncOverridesFromConfig(cfg)).toBeNull();
+    const tweaked = { ...cfg, map: { intervalSec: 45 } };
+    expect(userApiSyncOverridesFromConfig(tweaked)).toEqual({ map: { intervalSec: 45 } });
   });
 
   it('detects effective changes', () => {

@@ -2,4 +2,4 @@
 --
 -- Rollback: src/db/migrations/0076_signatures_write.rollback.sql.
 
-ALTER TYPE "public"."api_scope" ADD VALUE IF NOT EXISTS 'signatures_write';--> statement-breakpoint
+ALTER TYPE "public"."api_scope" ADD VALUE IF NOT EXISTS 'signatures_write' BEFORE 'pilots';--> statement-breakpoint

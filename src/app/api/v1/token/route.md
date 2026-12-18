@@ -8,5 +8,11 @@ Exported through `userApiRoute('token', null, …)` (`src/lib/userApi/handler.ts
 
 **Response:** `{ ok: true, data: UserApiTokenInfo, generatedAt }`: the token's map, granted and effective scopes, expiry, and the rate limits it is subject to. Any live token may call it.
 
+### DELETE
+`serveUserApiSelfRevoke` — revokes the presented bearer (`204`, `api.token_revoked`). No extra scope.
+
+### POST …/rotate
+Separate route file; see `src/lib/userApi/rotate.md`.
+
 ### Depends On
 - `userApiRoute`, `serveUserApiToken` (`src/lib/userApi/handler.ts`).

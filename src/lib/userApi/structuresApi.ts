@@ -79,10 +79,7 @@ async function mapTenancyForMain(
   const characterId = userApiMainCharacter(record);
   if (typeof characterId !== 'bigint') return characterId;
   const tenant = await requireIntelTenant(record.map.id, characterId);
-  if (!tenant.ok) {
-    return { ok: false, status: 403, code: 'access_lost', error: tenant.error };
-  }
-  if (!tenant.scope) return userApiNotFound();
+  if (!tenant.ok || !tenant.scope) return userApiNotFound();
   return { tenant: { characterId, scope: tenant.scope } };
 }
 
@@ -197,6 +194,14 @@ export async function serveUserApiStructureUpdate(
 ): Promise<UserApiMutationOutcome> {
   const structureId = await userApiPathId(ctx, 'structureId');
   if (structureId === null) return userApiNotFound();
+  const tenancy = await mapTenancyForMain(record);
+  if (!('tenant' in tenancy)) return tenancy;
+  const [existing] = await db
+    .select({ systemId: apStructure.systemId })
+    .from(apStructure)
+    .where(eq(apStructure.id, structureId))
+    .limit(1);
+  if (!existing || !(await systemOnMap(record.map.id, existing.systemId))) return userApiNotFound();
   const allowed = await structureVisibleToMain(structureId, record);
   if (typeof allowed !== 'bigint') return allowed;
 
@@ -234,6 +239,14 @@ export async function serveUserApiStructureDelete(
 ): Promise<UserApiMutationOutcome> {
   const structureId = await userApiPathId(ctx, 'structureId');
   if (structureId === null) return userApiNotFound();
+  const tenancy = await mapTenancyForMain(record);
+  if (!('tenant' in tenancy)) return tenancy;
+  const [existing] = await db
+    .select({ systemId: apStructure.systemId })
+    .from(apStructure)
+    .where(eq(apStructure.id, structureId))
+    .limit(1);
+  if (!existing || !(await systemOnMap(record.map.id, existing.systemId))) return userApiNotFound();
   const allowed = await structureVisibleToMain(structureId, record);
   if (typeof allowed !== 'bigint') return allowed;
 

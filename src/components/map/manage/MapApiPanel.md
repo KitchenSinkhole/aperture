@@ -17,7 +17,8 @@ An explainer (tokens read map data and may include `signatures_write` when the m
 ### Behaviour & Interactions
 - Loads `getMapApiState(mapId)` on mount (the tab only mounts when selected), after every save, mint and revoke, and whenever the live `apiEnabled` / `apiScopes` props change.
 - While mounted it re-reads the state every 15 seconds and when the page becomes visible again, skipping ticks while the page is hidden, so tokens minted, revoked or suspended elsewhere appear; token events reach no socket. A failed background read keeps the state shown and shows no error.
-- The create form's scopes come from the live props; the settings form seeds from the fetched state and reseeds when it changes.
+- The create form's scopes come from the live props; the settings form seeds from the fetched state (including per-dataset sync intervals) and reseeds when it changes.
+- Saving settings omits `apiSync` when sync is unchanged; when sync changed, sends the full override object (every dataset that differs from defaults, or `null` when all match defaults).
 - Turning the switch off in the settings form resets and disables the scope checkboxes, since a save that turns the API off cannot also change scopes.
 - The create form is disabled, with the reason shown, while the instance or the map has the API off, the map exposes no scope, the account is blocked, or either live-token cap is reached.
 - A successful mint opens a one-time reveal dialog with the raw token, a copy button and a statement that it will not be shown again; closing the dialog drops the token from state. The reveal stays mounted through the loading and error states, so a failed reload after a mint does not lose the token.

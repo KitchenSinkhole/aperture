@@ -33,15 +33,6 @@ export async function serveUserApiSignaturePaste(
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const tooLarge = issue?.code === 'too_big';
-    if (tooLarge) {
-      return {
-        ok: false,
-        status: 413,
-        code: 'payload_too_large',
-        error: 'Paste text is too large.',
-      };
-    }
     return {
       ok: false,
       status: 400,

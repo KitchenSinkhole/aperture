@@ -9,7 +9,7 @@
 Wire union: `{ type: 'event', mapId, resource, eventId, kind, data }`, `{ type: 'connected', mapId, build }`, or `{ type: 'resync', resources }`.
 
 ### AppWsClientContext
-`record`, `ownCharacterIds` (account character ids for Blackout logout filtering; `null` fails closed), and `intelTenantAdmitted` (`requireIntelTenant` result; `null` fails closed).
+`record`, `standingReady` (`false` drops pilot frames until auth standing is refreshed), `ownCharacterIds` (account character ids for Blackout logout filtering; `null` fails closed), and `intelTenantAdmitted` (`requireIntelTenant` result; `null` fails closed). Unknown blackout standing defaults fail-closed (`active: true`).
 
 ---
 

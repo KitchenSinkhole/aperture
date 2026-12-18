@@ -8,5 +8,8 @@ Exported through `userApiRoute('signatures', 'signatures', …)` (`src/lib/userA
 
 **Response:** `{ ok: true, data: UserApiSignature[], generatedAt }` from the cached `signatures` projection.
 
+### POST
+`serveUserApiSignatureCreate` — scope `signatures_write`. Creates one signature (`src/lib/userApi/signaturesWrite.ts`). See also `POST …/paste` and `PATCH`/`DELETE` `…/[signatureId]`.
+
 ### Depends On
-- `userApiRoute`, `serveUserApiProjection('signatures')` (`src/lib/userApi/handler.ts`).
+- `userApiRoute`, `serveUserApiProjection('signatures')`, signature write helpers (`src/lib/userApi/signaturesWrite.ts`).

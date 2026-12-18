@@ -185,4 +185,38 @@ describe.skipIf(!run)('POST /api/v1/token/rotate (Postgres)', () => {
     const old = await authorizeUserApiBearer(capHeader);
     expect(old.ok).toBe(false);
   });
+
+  it('rate-limits a second rotate within an hour for the same client on the map', async () => {
+    await db.delete(apMapApiToken);
+    const [mapRow] = await db.select({ id: apMap.id }).from(apMap).limit(1);
+    const fresh = generateUserApiToken();
+    await db.insert(apMapApiToken).values({
+      mapId: mapRow!.id,
+      userId,
+      tokenHash: fresh.hash,
+      tokenPrefix: fresh.prefix,
+      label: 'throttle',
+      scopes: ['map'],
+      client: 'eve-little-copilot',
+    });
+    clearUserApiAuthCache();
+    const header = `Bearer ${fresh.token}`;
+    const first = await rotatePost!(
+      new NextRequest('http://localhost/api/v1/token/rotate', {
+        method: 'POST',
+        headers: { Authorization: header },
+      }),
+      {},
+    );
+    expect(first.status).toBe(200);
+    const second = await rotatePost!(
+      new NextRequest('http://localhost/api/v1/token/rotate', {
+        method: 'POST',
+        headers: { Authorization: header },
+      }),
+      {},
+    );
+    expect(second.status).toBe(429);
+    expect((await second.json()).code).toBe('rate_limited');
+  });
 });

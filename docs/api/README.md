@@ -22,7 +22,7 @@ This page is the consumer contract for `/api/v1/*`. Everything here describes ho
 
 Three switches must all be on before a token works:
 
-1. **The instance.** The operator of the Aperture deployment can turn the whole API off. While it is off every `GET`, `HEAD` and `OPTIONS` request to `/api/v1/*` answers 404.
+1. **The instance.** The operator of the Aperture deployment can turn the whole API off. While it is off, every request to `/api/v1/*` answers 404.
 2. **The map.** Each map's API is off until one of its managers turns it on in **Map Settings, API**. The managers also choose which [scopes](#scopes) the map exposes.
 3. **The token.** Any member who can view the map can then create a token in the same tab. A token is created with a label (1 to 60 characters), the scopes it may read (a subset of what the map exposes), and an expiry of 30 days, 90 days, 1 year or never.
 
@@ -336,11 +336,41 @@ Success:
 
 Paste text is capped at 65 536 characters and 500 rows (same as the web bulk paste).
 
+### Write endpoints
+
+Mutations use `POST`, `PATCH`, or `DELETE` as noted. Success bodies use `{ "ok": true, "data": { ... }, "generatedAt": "..." }` unless a route returns **204** with an empty body. Map-changing writes invalidate the cached read projections listed in the [scope table](#scopes); refetch or wait for a `WSS /ws/app` event.
+
+| Route | Scope | Method | Body (JSON) | `data` |
+|---|---|---|---|---|
+| `/api/v1/signatures` | `signatures_write` | `POST` | `mapSystemId` (string), `sigId`, optional WH/signature fields | Created signature row |
+| `/api/v1/signatures/[signatureId]` | `signatures_write` | `PATCH` | Partial signature fields | Updated row |
+| `/api/v1/signatures/[signatureId]` | `signatures_write` | `DELETE` | — | `{ "id": "..." }` |
+| `/api/v1/connections` | `connections_write` | `POST` | `source`, `target` (map system ids), `scope`, optional WH fields | Created connection |
+| `/api/v1/connections/[connectionId]` | `connections_write` | `PATCH` | Partial connection fields | Updated row |
+| `/api/v1/connections/[connectionId]` | `connections_write` | `DELETE` | — | `{ "id": "..." }` |
+| `/api/v1/systems` | `systems_write` | `POST` | `systemId` (EVE id), optional `positionX`, `positionY` | Added map system |
+| `/api/v1/systems/[systemId]` | `systems_write` | `PATCH` | Optional position / visibility fields | Updated map system |
+| `/api/v1/systems/[systemId]` | `systems_write` | `DELETE` | — | `{ "id": "..." }` |
+| `/api/v1/notes` | `notes_write` | `POST` | `title`, `positionX`, `positionY`, optional `content`, `severity` | Created note |
+| `/api/v1/notes/[noteId]` | `notes_write` | `PATCH` | Partial note fields | Updated note |
+| `/api/v1/notes/[noteId]` | `notes_write` | `DELETE` | — | `{ "id": "..." }` |
+| `/api/v1/structures` | `structures_write` | `POST` | `systemId`, `name`, `structureTypeId`, optional owner/notes fields | Created structure |
+| `/api/v1/structures/[structureId]` | `structures_write` | `PATCH` | Partial structure fields | Updated structure |
+| `/api/v1/structures/[structureId]` | `structures_write` | `DELETE` | — | `{ "id": "..." }` |
+
+`GET /api/v1/structures?systemId=<EVE id>` (scope `structures`) returns `{ "data": [ ... ] }` of structure intel rows the token's main may see in that on-map system. Missing or off-map `systemId` answers **404** `not_found`.
+
+`POST /api/v1/character/waypoint` (any live token) sets the owning account's **main** character's in-game destination to an EVE `systemId` on the token's map: `{ "systemId": 31000007 }` → `{ "ok": true, "data": {}, "generatedAt": "..." }`. Requires the main's ESI token to include the waypoint scope (`esi_ui.write_waypoint.v1`).
+
+`DELETE /api/v1/token` revokes the bearer token you sent (`204` on success). `POST /api/v1/token/rotate` exchanges a device-linked token for a new bearer (same map, effective scopes, label and client; 90-day expiry).
+
+Audit map events from API writes record a `via` object naming the linked client when the token was minted through device flow (`client` on the token row), so managers can tell app traffic from manual map-settings tokens.
+
 ### Device authorization (`eves-little-copilot`)
 
 Desktop apps can mint a token without handling a password:
 
-1. `POST /api/v1/device/start` with `{ "client": "eves-little-copilot", "scopes": ["signatures", "signatures_write", ...] }` → `deviceCode`, `userCode`, `verificationUriComplete`, `interval`, `expiresIn` (about 10 minutes).
+1. `POST /api/v1/device/start` with `{ "client": "eves-little-copilot", "scopes": ["signatures", "signatures_write", ...], "multipleMaps": false }` → `deviceCode`, `userCode`, `verificationUriComplete`, `interval`, `expiresIn` (about 10 minutes). Set `"multipleMaps": true` to request one approval that mints a token per eligible map; the poll response then includes `data.tokens[]` (`mapId`, `mapName`, `token`, `scopes`, `expiresAt` per map) and, when only one map was approved, the legacy single-map `token`, `map`, `scopes`, and `expiresAt` fields as well.
 2. Open `verificationUriComplete` in a browser while signed in with EVE SSO. Pick a map whose API is on and approve, or deny even when no map qualifies. On approve, the page also shows the minted `apu_…` token **once** for manual copy (same single-use consume as poll — whichever succeeds first wins).
 3. `POST /api/v1/device/token` with `{ "deviceCode": "..." }` only (RFC 8628 — never `userCode`) until the response includes `token`, `map`, `scopes`, `expiresAt`. Minted tokens default to a 90-day expiry like the web UI.
 
@@ -422,7 +452,7 @@ Open the socket after an initial REST fetch with `If-None-Match`. After a discon
 
 Blackout, API setting changes, account blocks and scope edits apply to open app sockets immediately (not only on the heartbeat). Structure intel events are sent only when the token's main is an intel tenant on the map (same rule as `GET /api/v1/structures`). Tokens with `map` but not `notes` do not receive `intelNotes` on system events.
 
-`POST /api/v1/token/rotate` renews a token in place (same map, scopes, label, client; new 90-day expiry). At most once per hour per token. Rotation writes `api.token_revoked` and `api.token_created` audit events and closes existing app sockets with **4001**.
+`POST /api/v1/token/rotate` renews a device-linked token in place (same map, effective scopes, label, client; new 90-day expiry). At most once per hour per account, map and client. Rotation writes `api.token_revoked` and `api.token_created` audit events and closes existing app sockets with **4001**.
 
 ## Caching, ETag and 304
 
@@ -468,7 +498,8 @@ This is safe because the API never reads a cookie: authority comes only from the
 
 ## Notes for operators
 
-- The switch for the whole API is in **Admin, Settings, User API**. Turning it off answers 404 to every `GET`, `HEAD` and `OPTIONS` request on `/api/v1/*` and refuses new tokens. Each map's managers still decide whether their own map exposes it.
+- The switch for the whole API is in **Admin, Settings, User API**. Turning it off answers 404 to every request on `/api/v1/*` and refuses new tokens. Each map's managers still decide whether their own map exposes it.
+- Per-IP, per-token, per-account, failed-auth, device-flow and app-socket caps are enforced in **process memory**. A deployment that runs more than one Node process (horizontal scaling without sticky routing) can overshoot those caps; treat the documented limits as exact only on a single process or behind a single entry point.
 - Block and lift account blocks from **Admin, Members**. Every character of a blocked account shows an "API blocked" badge. Account blocks are not map events; they are logged at `warn`.
 - The per-IP limits need each caller's real address. Set `TRUSTED_PROXY_HOPS` to the number of reverse proxies in front of Aperture (default `1`, `0` for none): the address is read that many entries from the right of `X-Forwarded-For`, so entries a client wrote itself are ignored. A wrong value lets a client choose its own address, or makes every caller share your proxy's. As a second safeguard, have the outermost proxy replace `X-Forwarded-For` with the address it sees instead of appending to the client's value. See the README's [Behind a reverse proxy](../../README.md#behind-a-reverse-proxy) section.
 - Aperture never stores a client's IP address. IP counters live in memory and are discarded when their window ends.

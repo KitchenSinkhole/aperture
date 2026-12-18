@@ -87,6 +87,7 @@ async function loadIntelTenantAdmitted(record: UserApiTokenRecord): Promise<bool
 }
 
 async function refreshAppSocket(ws: WebSocket, state: AppClientState): Promise<void> {
+  state.standingReady = false;
   const next = await authorizeHash(state.tokenHash);
   if (next === 'invalid') {
     ws.close(4001, 'token invalid');
@@ -103,6 +104,7 @@ async function refreshAppSocket(ws: WebSocket, state: AppClientState): Promise<v
   ]);
   state.ownCharacterIds = ownIds;
   state.intelTenantAdmitted = intel;
+  state.standingReady = true;
 }
 
 function reauthorizeSockets(match: (state: AppClientState) => boolean): void {
@@ -125,6 +127,7 @@ export function attachAppWsServer(httpServer: HttpServer): WebSocketServer {
       reauthorizeSockets((s) => s.record.account.userId === userId),
     onAuthCacheCleared: () => {
       for (const [, state] of clients) {
+        state.standingReady = false;
         state.ownCharacterIds = null;
         state.intelTenantAdmitted = null;
       }
@@ -134,6 +137,7 @@ export function attachAppWsServer(httpServer: HttpServer): WebSocketServer {
 
   const offInstanceNotify = bus.onInstanceNotify(() => {
     for (const [, state] of clients) {
+      state.standingReady = false;
       state.ownCharacterIds = null;
       state.intelTenantAdmitted = null;
     }
@@ -188,6 +192,7 @@ export function attachAppWsServer(httpServer: HttpServer): WebSocketServer {
     const state: AppClientState = {
       record,
       tokenHash,
+      standingReady: false,
       ownCharacterIds: null,
       intelTenantAdmitted: null,
       isAlive: true,
@@ -208,6 +213,7 @@ export function attachAppWsServer(httpServer: HttpServer): WebSocketServer {
       ]);
       state.ownCharacterIds = ownIds;
       state.intelTenantAdmitted = intel;
+      state.standingReady = true;
     })();
 
     ws.on('pong', () => {

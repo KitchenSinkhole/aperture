@@ -351,7 +351,10 @@ export async function updateMapApiSettings(
   const mapId = BigInt(parsed.data.mapId);
   const enabled = parsed.data.enabled;
   const scopes = normaliseScopes(parsed.data.scopes);
-  const apiSync = sanitiseUserApiSyncOverrides(parsed.data.apiSync ?? null);
+  const syncProvided = parsed.data.apiSync !== undefined;
+  const nextSyncOverrides = syncProvided
+    ? sanitiseUserApiSyncOverrides(parsed.data.apiSync ?? null)
+    : undefined;
 
   const session = await requireSession();
   const guard = await requireMapCapability(session, mapId, 'api_manage');
@@ -377,7 +380,8 @@ export async function updateMapApiSettings(
       const removed = normaliseScopes(current.apiScopes).filter((s) => !scopes.includes(s));
       const scopesChanged = added.length > 0 || removed.length > 0;
       const beforeSync = sanitiseUserApiSyncOverrides(current.apiSync);
-      const syncChanged = userApiSyncChanged(beforeSync, apiSync);
+      const syncChanged =
+        syncProvided && userApiSyncChanged(beforeSync, nextSyncOverrides ?? null);
 
       if (current.apiEnabled === enabled) {
         if (!scopesChanged && !syncChanged) return [];
@@ -397,14 +401,17 @@ export async function updateMapApiSettings(
           ids.push(committed.eventId);
         }
         if (syncChanged) {
-          const changed = userApiSyncChangedSets(beforeSync, apiSync);
+          const changed = userApiSyncChangedSets(beforeSync, nextSyncOverrides ?? null);
           const committed = await commitMapEvent({
             tx,
             mapId,
             characterId: actorId,
             kind: 'api.sync_changed',
             mutate: async (tx) => {
-              await tx.update(apMap).set({ apiSync }).where(eq(apMap.id, mapId));
+              await tx
+                .update(apMap)
+                .set({ apiSync: nextSyncOverrides ?? null })
+                .where(eq(apMap.id, mapId));
               return { changed };
             },
           });
@@ -423,7 +430,11 @@ export async function updateMapApiSettings(
           mutate: async (tx) => {
             await tx
               .update(apMap)
-              .set({ apiEnabled: true, apiScopes: scopes, apiSync })
+              .set({
+                apiEnabled: true,
+                apiScopes: scopes,
+                ...(nextSyncOverrides !== undefined ? { apiSync: nextSyncOverrides } : {}),
+              })
               .where(eq(apMap.id, mapId));
             return { scopes };
           },

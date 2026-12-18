@@ -373,6 +373,49 @@ describe.skipIf(!run)('map API actions (real Postgres)', () => {
       });
     });
 
+    it('leaves api_sync overrides intact when apiSync is omitted from a scope save', async () => {
+      actAs(DIRECTOR, users.director);
+      await db
+        .update(apMap)
+        .set({
+          apiSync: { map: { intervalSec: 45 }, pilots: { intervalSec: 120 } },
+        })
+        .where(eq(apMap.id, mapId));
+      const result = await updateMapApiSettings({
+        mapId: mapId.toString(),
+        enabled: true,
+        scopes: ['map', 'signatures', 'pilots', 'kills'],
+      });
+      expect(result).toEqual({ ok: true });
+      const [row] = await db
+        .select({ apiSync: apMap.apiSync })
+        .from(apMap)
+        .where(eq(apMap.id, mapId));
+      expect(row!.apiSync).toEqual({ map: { intervalSec: 45 }, pilots: { intervalSec: 120 } });
+    });
+
+    it('persists a full sync override set when one dataset changes', async () => {
+      actAs(DIRECTOR, users.director);
+      await db
+        .update(apMap)
+        .set({
+          apiSync: { map: { intervalSec: 45 }, pilots: { intervalSec: 120 } },
+        })
+        .where(eq(apMap.id, mapId));
+      const result = await updateMapApiSettings({
+        mapId: mapId.toString(),
+        enabled: true,
+        scopes: ['map', 'signatures', 'pilots'],
+        apiSync: { map: { intervalSec: 60 }, pilots: { intervalSec: 120 } },
+      });
+      expect(result).toEqual({ ok: true });
+      const [row] = await db
+        .select({ apiSync: apMap.apiSync })
+        .from(apMap)
+        .where(eq(apMap.id, mapId));
+      expect(row!.apiSync).toEqual({ map: { intervalSec: 60 }, pilots: { intervalSec: 120 } });
+    });
+
     it('invalidates the auth cache, so the next request sees a removed scope', async () => {
       const { token } = await insertToken(users.member, { scopes: ['map', 'signatures'] });
       const before = await authorizeUserApiBearer(`Bearer ${token}`);

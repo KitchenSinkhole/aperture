@@ -11,6 +11,15 @@ import {
 import type { AccountApiState, UserApiTokenListItem } from '@/types';
 import { getUserApiDeviceClient } from '../../../aperture.config';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { toast } from 'sonner';
 
 function groupTokens(tokens: UserApiTokenListItem[]) {
@@ -36,6 +45,7 @@ export function AccountApiTokens() {
   const [state, setState] = useState<AccountApiState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revokingClient, setRevokingClient] = useState<string | null>(null);
+  const [confirmClientId, setConfirmClientId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const load = useCallback(() => {
@@ -60,6 +70,7 @@ export function AccountApiTokens() {
   );
 
   const revokeAllForClient = (clientId: string) => {
+    setConfirmClientId(null);
     setRevokingClient(clientId);
     startTransition(async () => {
       const res = await revokeMapApiTokensForClient(clientId);
@@ -123,7 +134,7 @@ export function AccountApiTokens() {
                         variant="destructive"
                         size="sm"
                         disabled={revokingClient === clientId}
-                        onClick={() => revokeAllForClient(clientId)}
+                        onClick={() => setConfirmClientId(clientId)}
                       >
                         Revoke all
                       </Button>
@@ -195,6 +206,31 @@ export function AccountApiTokens() {
           )}
         </>
       )}
+
+      <Dialog open={confirmClientId !== null} onOpenChange={(open) => !open && setConfirmClientId(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Revoke all tokens for this app?</DialogTitle>
+            <DialogDescription>
+              Every live token for{' '}
+              {confirmClientId
+                ? (getUserApiDeviceClient(confirmClientId)?.displayName ?? confirmClientId)
+                : 'this app'}{' '}
+              stops working on its next request.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button
+              variant="destructive"
+              disabled={revokingClient !== null}
+              onClick={() => confirmClientId && revokeAllForClient(confirmClientId)}
+            >
+              Revoke all
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

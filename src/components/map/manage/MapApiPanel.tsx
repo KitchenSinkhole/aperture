@@ -40,7 +40,11 @@ import type {
   UserApiSyncDataSet,
   UserApiTokenListItem,
 } from '@/types';
-import { USER_API_SYNC_DATA_SETS } from '@/lib/userApi/syncConfig';
+import {
+  USER_API_SYNC_DATA_SETS,
+  userApiSyncConfigEqual,
+  userApiSyncOverridesFromConfig,
+} from '@/lib/userApi/syncConfig';
 import { apertureConfig } from '../../../../aperture.config';
 
 const API_REFERENCE_URL = `https://github.com/${apertureConfig.GITHUB_CHANGELOG_REPO}/blob/master/docs/api/README.md`;
@@ -309,18 +313,15 @@ function ManagerSettings({
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const apiSync: Record<string, unknown> = {};
-      for (const key of USER_API_SYNC_DATA_SETS) {
-        const entry = sync[key];
-        const def = savedSync[key];
-        if (JSON.stringify(entry) !== JSON.stringify(def)) apiSync[key] = entry;
-      }
-      const result = await updateMapApiSettings({
+      const payload: Parameters<typeof updateMapApiSettings>[0] = {
         mapId,
         enabled,
         scopes: [...scopes],
-        apiSync: Object.keys(apiSync).length > 0 ? apiSync : null,
-      });
+      };
+      if (!userApiSyncConfigEqual(sync, savedSync)) {
+        payload.apiSync = userApiSyncOverridesFromConfig(sync);
+      }
+      const result = await updateMapApiSettings(payload);
       if (result.ok) {
         toast.success('API settings saved.');
         onSaved();

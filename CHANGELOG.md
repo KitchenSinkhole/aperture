@@ -4,13 +4,21 @@
 
 ### New features
 
-- **Signature paste API** — maps whose managers expose the `signatures_write` scope accept `POST /api/v1/signatures/paste` with a bearer token. The body carries an EVE `systemId` and probe-scanner clipboard text; the server applies the same lazy-delete paste as the web UI (add, update, remove missing, keep orphaned connections). Changes are attributed to the token owner's main character and fan out through the usual signature map events.
-- **Device authorization for Eve's Little CoPilot** — `POST /api/v1/device/start` and `POST /api/v1/device/token` implement a short-lived device flow. A signed-in pilot approves at `/device?code=…`, picks a map, and the desktop app receives a normal `apu_` token once. Documented in [`docs/api/README.md`](docs/api/README.md).
+- **Signature paste API** — `POST /api/v1/signatures/paste` (`signatures_write`) applies the web UI lazy-delete paste from probe-scanner text for an on-map EVE system.
+- **Write scopes & mutations** — maps can expose `signatures_write`, `connections_write`, `systems_write`, `notes_write`, and `structures` / `structures_write`, with matching CRUD routes for signatures, connections, systems, notes, and structure intel (linked-app `via` in the audit log).
+- **Device authorization & multi-map linkage** — `POST /api/v1/device/start` and `POST /api/v1/device/token` plus `/device?code=…` approval; optional `multipleMaps` mints one token per map (`data.tokens[]`). Tokens record a `client` for rotation and account revoke-by-client.
+- **Structures read API** — `GET /api/v1/structures?systemId=` for on-map structure intel visible to the token's main.
+- **Character waypoint** — `POST /api/v1/character/waypoint` sets the account main's in-game destination (ESI waypoint scope).
+- **Sync config** — managers tune linked-app poll intervals (`GET /api/v1/sync`, `api_sync`, `api.sync_changed`).
+- **`WSS /ws/app` realtime** — map, signature, note, pilot, mass-log, kill, and structure intel frames; `POST /api/v1/socket/ticket` for single-use upgrades.
+- **Token lifecycle** — `POST /api/v1/token/rotate` (device-linked, hourly per account/map/client) and `DELETE /api/v1/token` self-revoke.
+- **Account & map UI** — linked apps grouped by client with revoke-all; Map Settings API tab for scopes, sync, and tokens.
 
 ### Upgrading
 
-- Run `pnpm db:migrate` (migrations 0076–0080): adds the `signatures_write` API scope, the `ap_user_api_device` table, and subsequent device-linkage changes (after upstream migration `0075_auto_track_new_maps`).
-- Turn on **Signatures (write)** under Map Settings → API on each map that should accept pastes or device tokens that request that scope.
+- Run `pnpm db:migrate` (migrations **0076–0080** after upstream `0075_auto_track_new_maps`): write API scopes, `ap_user_api_device`, token `client` / rotation, `ap_map.api_sync`, app socket tickets, and `api.sync_changed`.
+- Set **`AUTH_URL`** to your public origin in production so device verification links and Auth.js callbacks resolve correctly.
+- Expose new write scopes and sync settings per map under **Map Settings → API**; re-link device clients where you want multi-map or write access.
 
 ## v1.3.1
 

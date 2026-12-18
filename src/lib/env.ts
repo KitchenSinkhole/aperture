@@ -75,7 +75,14 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     if (v.NODE_ENV !== 'production') return;
-    for (const key of ['AUTH_SECRET', 'AUTH_EVE_CLIENT_ID', 'AUTH_EVE_CLIENT_SECRET', 'ESI_TOKEN_ENC_KEY', 'SETUP_PASSWORD'] as const) {
+    for (const key of [
+      'AUTH_SECRET',
+      'AUTH_URL',
+      'AUTH_EVE_CLIENT_ID',
+      'AUTH_EVE_CLIENT_SECRET',
+      'ESI_TOKEN_ENC_KEY',
+      'SETUP_PASSWORD',
+    ] as const) {
       if (!v[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required in production` });
     }
   });

@@ -4,6 +4,7 @@
 import { sql } from 'drizzle-orm';
 import { apertureConfig } from '../../../aperture.config';
 import { db } from '@/db/client';
+import { nextTransientEventId } from '@/lib/realtime/transientEventSeq';
 
 /**
  * Broadcast a `characterLogout` envelope on a map channel so every live viewer
@@ -22,7 +23,6 @@ export async function broadcastCharacterLogout(
   characterIds: bigint[],
 ): Promise<void> {
   if (characterIds.length === 0) return;
-  const { nextTransientEventId } = await import('./transientEventSeq');
   const eventId = await nextTransientEventId();
   const envelope = JSON.stringify({
     task: 'characterLogout',

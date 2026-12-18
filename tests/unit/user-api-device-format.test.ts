@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   deviceVerificationOrigin,
   formatUserCodeForDisplay,
   normalizeUserCode,
 } from '@/lib/userApi/device';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('deviceVerificationOrigin', () => {
   it('prefers AUTH_URL over a bind-all request origin', () => {
@@ -15,8 +19,14 @@ describe('deviceVerificationOrigin', () => {
     ).toBe('https://aperture.example.com');
   });
 
-  it('falls back to the request origin when AUTH_URL is empty', () => {
+  it('falls back to the request origin when AUTH_URL is empty in non-production', () => {
+    vi.stubEnv('NODE_ENV', 'test');
     expect(deviceVerificationOrigin('https://host.test/foo', '')).toBe('https://host.test');
+  });
+
+  it('refuses an empty AUTH_URL in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => deviceVerificationOrigin('https://host.test/foo', '')).toThrow(/AUTH_URL/);
   });
 });
 

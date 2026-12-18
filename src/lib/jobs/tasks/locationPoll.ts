@@ -27,6 +27,7 @@ import {
 import { classifyJump, type JumpClass } from '@/lib/map/locationToConnection';
 import { logConnectionJump } from '@/lib/map/connectionMassLog';
 import { getMapViewerUserIds } from '@/lib/realtime/mapViewers';
+import { nextTransientEventId } from '@/lib/realtime/transientEventSeq';
 import { shipMass } from '@/lib/eve/shipMass';
 import { resolveShipClass } from '@/lib/eve/shipClass';
 import { recordLocationPoll } from '@/lib/metrics/registry';
@@ -495,7 +496,6 @@ async function broadcastCharacterUpdate(args: BroadcastArgs): Promise<void> {
     systemTrueSec = row?.trueSec ?? null;
   }
   // The bus discriminates by the top-level `task` field — see `src/lib/realtime/bus.ts`.
-  const { nextTransientEventId } = await import('@/lib/realtime/transientEventSeq');
   const eventId = await nextTransientEventId();
   const envelope = JSON.stringify({
     task: 'characterUpdate',

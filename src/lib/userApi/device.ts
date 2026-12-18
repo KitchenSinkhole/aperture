@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, count, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db/client';
@@ -21,6 +21,7 @@ import {
   accountMainCanUseMap,
   mintMapApiTokenInTx,
 } from '@/lib/userApi/mint';
+import { invalidateUserApiToken } from '@/lib/userApi/authorize';
 import { generateUserApiToken } from '@/lib/userApi/token';
 import { isUserApiInstanceEnabled } from '@/lib/userApi/instance';
 import type { ApiScope, DeviceApprovalMap, UserApiPublicServe } from '@/types';
@@ -117,15 +118,20 @@ export function validateDeviceClient(
 
 const MAX_START_ATTEMPTS = 5;
 
-/** Origin for device verification links: `AUTH_URL` when set, else the request URL. */
+/** Origin for device verification links (`AUTH_URL` in production; dev may fall back to the request). */
 export function deviceVerificationOrigin(requestUrl: string, authUrl: string): string {
   const trimmed = authUrl.trim().replace(/\/+$/, '');
   if (trimmed) {
     try {
       return new URL(trimmed).origin;
     } catch {
-      // invalid AUTH_URL — fall back to the request
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('AUTH_URL is not a valid URL.');
+      }
     }
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('AUTH_URL is required in production.');
   }
   return new URL(requestUrl).origin;
 }
@@ -160,7 +166,13 @@ export const serveUserApiDeviceStart: UserApiPublicServe = async (request: NextR
   const device = deviceCode();
   const expiresAt = new Date(Date.now() + apertureConfig.USER_API_DEVICE_EXPIRES_MS);
   const interval = apertureConfig.USER_API_DEVICE_POLL_INTERVAL_SEC;
-  const origin = deviceVerificationOrigin(request.url, env.AUTH_URL);
+  let origin: string;
+  try {
+    origin = deviceVerificationOrigin(request.url, env.AUTH_URL);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'AUTH_URL is misconfigured.';
+    return { ok: false, status: 500, code: 'server_error', error: message };
+  }
   const scopes = normaliseScopes(parsed.data.scopes);
 
   for (let attempt = 0; attempt < MAX_START_ATTEMPTS; attempt++) {
@@ -246,49 +258,99 @@ type ConsumedDeviceMintRow = {
   requested_scopes: ApiScope[];
 };
 
+function mintedTokenIdsFromSession(
+  mintedTokenEnc: string | null,
+  mintedTokenId: bigint | null,
+): bigint[] {
+  const ids = new Set<bigint>();
+  if (mintedTokenEnc) {
+    try {
+      const parsed = parseDeviceMintPayload(decryptToken(mintedTokenEnc));
+      if (parsed.kind === 'bundle') {
+        for (const entry of parsed.bundle.tokens) ids.add(BigInt(entry.tokenId));
+      }
+    } catch {
+      // ignore decrypt/parse failure — still revoke fallback id when present
+    }
+  }
+  if (mintedTokenId !== null) ids.add(mintedTokenId);
+  return [...ids];
+}
+
+export async function expireApprovedDeviceSession(sessionId: bigint, now: Date): Promise<void> {
+  const revokedIds: bigint[] = [];
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        id: apUserApiDevice.id,
+        status: apUserApiDevice.status,
+        mintedTokenEnc: apUserApiDevice.mintedTokenEnc,
+        mintedTokenId: apUserApiDevice.mintedTokenId,
+      })
+      .from(apUserApiDevice)
+      .where(eq(apUserApiDevice.id, sessionId))
+      .for('update');
+    if (!row || row.status !== 'approved') return;
+    const ids = mintedTokenIdsFromSession(row.mintedTokenEnc, row.mintedTokenId);
+    if (ids.length > 0) {
+      await tx
+        .update(apMapApiToken)
+        .set({ revokedAt: now, revokedReason: 'creator' })
+        .where(and(inArray(apMapApiToken.id, ids), isNull(apMapApiToken.revokedAt)));
+      revokedIds.push(...ids);
+    }
+    await tx
+      .update(apUserApiDevice)
+      .set({ status: 'expired', mintedTokenEnc: null })
+      .where(eq(apUserApiDevice.id, sessionId));
+  });
+  for (const id of revokedIds) invalidateUserApiToken(id);
+}
+
 async function consumeApprovedToken(sessionId: bigint, now: Date): Promise<ConsumedDeviceMintRow | undefined> {
-  const result = await db.execute<{
-    minted_token_enc: string;
-    map_id: string;
-    minted_token_id: string | null;
-    requested_scopes: ApiScope[];
-  }>(sql`
-    WITH prev AS (
-      SELECT
-        id,
+  try {
+    return await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({
+          id: apUserApiDevice.id,
+          status: apUserApiDevice.status,
+          mintedTokenEnc: apUserApiDevice.mintedTokenEnc,
+          mapId: apUserApiDevice.mapId,
+          mintedTokenId: apUserApiDevice.mintedTokenId,
+          requestedScopes: apUserApiDevice.requestedScopes,
+          expiresAt: apUserApiDevice.expiresAt,
+        })
+        .from(apUserApiDevice)
+        .where(eq(apUserApiDevice.id, sessionId))
+        .for('update');
+      if (
+        !row ||
+        row.status !== 'approved' ||
+        !row.mintedTokenEnc ||
+        row.mapId === null ||
+        row.expiresAt <= now
+      ) {
+        return undefined;
+      }
+      const minted_token_enc = row.mintedTokenEnc;
+      const plaintext = decryptToken(minted_token_enc);
+      parseDeviceMintPayload(plaintext);
+
+      await tx
+        .update(apUserApiDevice)
+        .set({ status: 'consumed', consumedAt: now, mintedTokenEnc: null })
+        .where(eq(apUserApiDevice.id, row.id));
+
+      return {
         minted_token_enc,
-        map_id,
-        minted_token_id,
-        requested_scopes
-      FROM ap_user_api_device
-      WHERE id = ${sessionId}
-        AND status = 'approved'
-        AND minted_token_enc IS NOT NULL
-        AND expires_at > ${now}
-      FOR UPDATE
-    ),
-    upd AS (
-      UPDATE ap_user_api_device d
-      SET
-        status = 'consumed',
-        consumed_at = ${now},
-        minted_token_enc = NULL
-      FROM prev
-      WHERE d.id = prev.id
-      RETURNING
-        prev.minted_token_enc,
-        prev.map_id,
-        prev.minted_token_id,
-        prev.requested_scopes
-    )
-    SELECT
-      minted_token_enc,
-      map_id,
-      minted_token_id,
-      requested_scopes
-    FROM upd
-  `);
-  return result.rows[0] ?? undefined;
+        map_id: row.mapId.toString(),
+        minted_token_id: row.mintedTokenId?.toString() ?? null,
+        requested_scopes: row.requestedScopes,
+      };
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 async function buildDeviceTokenDelivery(consumed: ConsumedDeviceMintRow) {
@@ -371,10 +433,7 @@ export async function revealDeviceMintedTokens(
     };
   }
   if (row.expiresAt <= new Date()) {
-    await db
-      .update(apUserApiDevice)
-      .set({ status: 'expired', mintedTokenEnc: null })
-      .where(eq(apUserApiDevice.id, row.id));
+    await expireApprovedDeviceSession(row.id, new Date());
     return { ok: false, error: 'This device code has expired.' };
   }
   if (row.userId !== null && row.userId !== userId) {
@@ -487,10 +546,7 @@ export const serveUserApiDeviceToken: UserApiPublicServe = async (request: NextR
   }
 
   if (row.status === 'approved' && row.expiresAt <= now) {
-    await db
-      .update(apUserApiDevice)
-      .set({ status: 'expired', mintedTokenEnc: null })
-      .where(eq(apUserApiDevice.id, row.id));
+    await expireApprovedDeviceSession(row.id, now);
     return {
       ok: false,
       status: 400,
@@ -609,12 +665,11 @@ export async function listDeviceApprovalMaps(
 
   const rows: DeviceApprovalMap[] = [];
   for (const m of maps) {
-    const mainCanUse = await accountMainCanUseMap(userId, m.id);
     const { eligible, disabledReason } = eligibilityForMap({
       map: m,
       requestedScopes,
       liveOnMap: liveByMap.get(m.id.toString()) ?? 0,
-      mainCanUse,
+      mainCanUse: true,
     });
     if (!options.includeIneligible && !eligible) continue;
     rows.push({

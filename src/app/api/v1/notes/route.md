@@ -8,5 +8,8 @@ Exported through `userApiRoute('notes', 'notes', …)` (`src/lib/userApi/handler
 
 **Response:** `{ ok: true, data: UserApiNotes, generatedAt }` from the cached `notes` projection.
 
+### POST
+`serveUserApiNoteCreate` — scope `notes_write`. See `PATCH`/`DELETE` `…/[noteId]` (`src/lib/userApi/notesWrite.ts`).
+
 ### Depends On
-- `userApiRoute`, `serveUserApiProjection('notes')` (`src/lib/userApi/handler.ts`).
+- `userApiRoute`, `serveUserApiProjection('notes')`, `notesWrite` helpers.
