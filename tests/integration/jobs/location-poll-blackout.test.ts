@@ -159,6 +159,7 @@ function breadcrumb(sent: typeof notifications) {
   expect(updates).toHaveLength(1);
   const load = { ...updates[0]!.load! };
   delete load.locationAt;
+  delete load.eventId;
   return load;
 }
 

@@ -1,5 +1,5 @@
 {
-  "id": "c1b5d469-6359-4f3e-8e0c-a6949b05f393",
+  "id": "469d16a9-5627-4cc6-93b0-89bfbf95f724",
   "prevId": "3b42451d-0fd0-4a12-8ae5-b77165cfa2d0",
   "version": "7",
   "dialect": "postgresql",
@@ -1909,6 +1909,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "auto_track_new_maps": {
+          "name": "auto_track_new_maps",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -5048,7 +5055,6 @@
       "values": [
         "map",
         "signatures",
-        "signatures_write",
         "pilots",
         "notes",
         "mass_log",

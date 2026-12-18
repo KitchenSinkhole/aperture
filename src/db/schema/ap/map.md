@@ -22,7 +22,7 @@
 - `exempt_home_static_from_tag` — `boolean`, default `false` (migration 0032). When true (ABC scheme only), the system reached by the Home system's static connection (`ap_map_connection.is_static`) is left untagged; its letter is freed for reclaim. Reconciled by `reconcileHomeStaticExemption`.
 - `api_enabled` — `boolean`, default `false` (migration 0073). The map's user API switch; off means every token on the map answers `api_disabled`.
 - `api_scopes` — `api_scope[]`, default `'{}'` (migration 0073). The scopes the map exposes; a token is served only for a scope in both this list and its own `scopes`.
-- `api_sync` — `jsonb`, nullable (migration 0079). Partial linked-app poll-interval overrides; null means every default from `USER_API_SYNC_DEFAULTS` applies.
+- `api_sync` — `jsonb`, nullable (migration 0080). Partial linked-app poll-interval overrides; null means every default from `USER_API_SYNC_DEFAULTS` applies.
 - `created_at` / `updated_at` — `timestamptz`, default `now()`.
 - `deleted_at` — `timestamptz`, nullable. **Two-phase deletion**: `NULL` = active; non-null = soft-deleted (30-day grace before a cron hard-purge). No `active` boolean per CLAUDE.md lifecycle rule.
 

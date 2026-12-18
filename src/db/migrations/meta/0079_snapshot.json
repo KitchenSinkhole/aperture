@@ -1,6 +1,6 @@
 {
-  "id": "e7a81b92-3c8f-487c-a220-2e37fcf00b17",
-  "prevId": "4dcc83bb-cdd0-48b2-baee-4f2faaf2ec74",
+  "id": "4dcc83bb-cdd0-48b2-baee-4f2faaf2ec74",
+  "prevId": "ab905230-96ee-47f1-abf0-cb702cfb17f1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1910,6 +1910,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "auto_track_new_maps": {
+          "name": "auto_track_new_maps",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2058,12 +2065,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::api_scope[]"
-        },
-        "api_sync": {
-          "name": "api_sync",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -4813,12 +4814,6 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
-        },
-        "rotated_from_token_id": {
-          "name": "rotated_from_token_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -4886,19 +4881,6 @@
           "tableTo": "ap_character",
           "columnsFrom": [
             "revoked_by_character_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ap_map_api_token_rotated_from_token_id_ap_map_api_token_id_fk": {
-          "name": "ap_map_api_token_rotated_from_token_id_ap_map_api_token_id_fk",
-          "tableFrom": "ap_map_api_token",
-          "tableTo": "ap_map_api_token",
-          "columnsFrom": [
-            "rotated_from_token_id"
           ],
           "columnsTo": [
             "id"
@@ -5134,114 +5116,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ap_user_api_socket_ticket": {
-      "name": "ap_user_api_socket_ticket",
-      "schema": "",
-      "columns": {
-        "ticket_hash": {
-          "name": "ticket_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "token_id": {
-          "name": "token_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "map_id": {
-          "name": "map_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "consumed_at": {
-          "name": "consumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ap_user_api_socket_ticket_token_id_idx": {
-          "name": "ap_user_api_socket_ticket_token_id_idx",
-          "columns": [
-            {
-              "expression": "token_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ap_user_api_socket_ticket_expires_at_idx": {
-          "name": "ap_user_api_socket_ticket_expires_at_idx",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ap_user_api_socket_ticket_token_id_ap_map_api_token_id_fk": {
-          "name": "ap_user_api_socket_ticket_token_id_ap_map_api_token_id_fk",
-          "tableFrom": "ap_user_api_socket_ticket",
-          "tableTo": "ap_map_api_token",
-          "columnsFrom": [
-            "token_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ap_user_api_socket_ticket_map_id_ap_map_id_fk": {
-          "name": "ap_user_api_socket_ticket_map_id_ap_map_id_fk",
-          "tableFrom": "ap_user_api_socket_ticket",
-          "tableTo": "ap_map",
-          "columnsFrom": [
-            "map_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

@@ -1,6 +1,6 @@
 {
-  "id": "4dcc83bb-cdd0-48b2-baee-4f2faaf2ec74",
-  "prevId": "ab905230-96ee-47f1-abf0-cb702cfb17f1",
+  "id": "ab905230-96ee-47f1-abf0-cb702cfb17f1",
+  "prevId": "5ffe4faf-0ceb-4f9f-a62f-28172ce2814a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1909,6 +1909,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "auto_track_new_maps": {
+          "name": "auto_track_new_maps",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -5283,15 +5290,10 @@
         "map",
         "signatures",
         "signatures_write",
-        "connections_write",
-        "systems_write",
         "pilots",
         "notes",
-        "notes_write",
         "mass_log",
-        "kills",
-        "structures",
-        "structures_write"
+        "kills"
       ]
     },
     "public.api_token_revoke_reason": {

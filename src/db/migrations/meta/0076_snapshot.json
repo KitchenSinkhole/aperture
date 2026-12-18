@@ -1,6 +1,6 @@
 {
-  "id": "5ffe4faf-0ceb-4f9f-a62f-28172ce2814a",
-  "prevId": "c1b5d469-6359-4f3e-8e0c-a6949b05f393",
+  "id": "c1b5d469-6359-4f3e-8e0c-a6949b05f393",
+  "prevId": "469d16a9-5627-4cc6-93b0-89bfbf95f724",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1909,6 +1909,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "auto_track_new_maps": {
+          "name": "auto_track_new_maps",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -4987,216 +4994,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "public.ap_user_api_device": {
-      "name": "ap_user_api_device",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigserial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "device_code_hash": {
-          "name": "device_code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_code": {
-          "name": "user_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client": {
-          "name": "client",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_scopes": {
-          "name": "requested_scopes",
-          "type": "api_scope[]",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "api_device_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "poll_interval_sec": {
-          "name": "poll_interval_sec",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 5
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approved_at": {
-          "name": "approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "denied_at": {
-          "name": "denied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consumed_at": {
-          "name": "consumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_poll_at": {
-          "name": "last_poll_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "map_id": {
-          "name": "map_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by_character_id": {
-          "name": "approved_by_character_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "minted_token_id": {
-          "name": "minted_token_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "minted_token_enc": {
-          "name": "minted_token_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ap_user_api_device_expires_at_idx": {
-          "name": "ap_user_api_device_expires_at_idx",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ap_user_api_device_user_id_ap_user_id_fk": {
-          "name": "ap_user_api_device_user_id_ap_user_id_fk",
-          "tableFrom": "ap_user_api_device",
-          "tableTo": "ap_user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ap_user_api_device_map_id_ap_map_id_fk": {
-          "name": "ap_user_api_device_map_id_ap_map_id_fk",
-          "tableFrom": "ap_user_api_device",
-          "tableTo": "ap_map",
-          "columnsFrom": [
-            "map_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ap_user_api_device_approved_by_character_id_ap_character_id_fk": {
-          "name": "ap_user_api_device_approved_by_character_id_ap_character_id_fk",
-          "tableFrom": "ap_user_api_device",
-          "tableTo": "ap_character",
-          "columnsFrom": [
-            "approved_by_character_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ap_user_api_device_minted_token_id_ap_map_api_token_id_fk": {
-          "name": "ap_user_api_device_minted_token_id_ap_map_api_token_id_fk",
-          "tableFrom": "ap_user_api_device",
-          "tableTo": "ap_map_api_token",
-          "columnsFrom": [
-            "minted_token_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "ap_user_api_device_device_code_hash_unique": {
-          "name": "ap_user_api_device_device_code_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "device_code_hash"
-          ]
-        },
-        "ap_user_api_device_user_code_unique": {
-          "name": "ap_user_api_device_user_code_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_code"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -5498,17 +5295,6 @@
         "fresh",
         "reduced",
         "critical"
-      ]
-    },
-    "public.api_device_status": {
-      "name": "api_device_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "approved",
-        "denied",
-        "expired",
-        "consumed"
       ]
     }
   },

@@ -523,36 +523,43 @@
     {
       "idx": 75,
       "version": "7",
-      "when": 1795282000000,
-      "tag": "0075_signatures_write",
+      "when": 1795912629593,
+      "tag": "0075_auto_track_new_maps",
       "breakpoints": true
     },
     {
       "idx": 76,
       "version": "7",
-      "when": 1795283000000,
-      "tag": "0076_user_api_device",
+      "when": 1795282000000,
+      "tag": "0076_signatures_write",
       "breakpoints": true
     },
     {
       "idx": 77,
       "version": "7",
-      "when": 1797537457723,
-      "tag": "0077_device_linkage_wave1",
+      "when": 1795283000000,
+      "tag": "0077_user_api_device",
       "breakpoints": true
     },
     {
       "idx": 78,
       "version": "7",
-      "when": 1797538522136,
-      "tag": "0078_device_linkage_write_scopes",
+      "when": 1797537457723,
+      "tag": "0078_device_linkage_wave1",
       "breakpoints": true
     },
     {
       "idx": 79,
       "version": "7",
+      "when": 1797538522136,
+      "tag": "0079_device_linkage_write_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
       "when": 1797539635415,
-      "tag": "0079_device_linkage_realtime_sync",
+      "tag": "0080_device_linkage_realtime_sync",
       "breakpoints": true
     }
   ]

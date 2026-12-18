@@ -13,7 +13,7 @@
 - `token_hash` — `text`, required, unique. sha256 hex digest of the raw token; the raw value is shown once at mint and is unrecoverable.
 - `token_prefix` — `text`, required. The first characters of the random part, for telling tokens apart in lists.
 - `label` — `text`, required.
-- `client` — `text`, nullable. Device-flow client id when minted via `/device`; null for manual Map Settings tokens (migration 0077).
+- `client` — `text`, nullable. Device-flow client id when minted via `/device`; null for manual Map Settings tokens (migration 0078).
 - `scopes` — `api_scope[]`, required. Fixed at mint. A request is served only for a scope in both this list and the map's `api_scopes`.
 - `expires_at` — `timestamptz`, nullable. NULL = no expiry.
 - `created_at` — `timestamptz`, default `now()`.
@@ -23,7 +23,7 @@
 - `revoked_at` — `timestamptz`, nullable. Non-null = revoked; not a row delete.
 - `revoked_reason` — `api_token_revoke_reason` enum, nullable (`creator` / `manager` / `abuse` / `admin`).
 - `revoked_by_character_id` — `bigint`, → `ap_character` **SET NULL** (audit).
-- `rotated_from_token_id` — `bigint`, nullable, → `ap_map_api_token.id` **SET NULL** (migration 0079). Set on the replacement row when an app token is rotated.
+- `rotated_from_token_id` — `bigint`, nullable, → `ap_map_api_token.id` **SET NULL** (migration 0080). Set on the replacement row when an app token is rotated.
 
 Indexes `ap_map_api_token_map_id_idx` on `map_id` and `ap_map_api_token_user_id_idx` on `user_id`.
 

@@ -1,6 +1,6 @@
 -- OAuth-style device authorization for minting per-map user API tokens.
 --
--- Rollback: src/db/migrations/0076_user_api_device.rollback.sql.
+-- Rollback: src/db/migrations/0077_user_api_device.rollback.sql.
 
 CREATE TYPE "public"."api_device_status" AS ENUM('pending', 'approved', 'denied', 'expired', 'consumed');--> statement-breakpoint
 CREATE TABLE "ap_user_api_device" (
