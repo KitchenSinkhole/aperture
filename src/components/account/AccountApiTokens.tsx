@@ -1,23 +1,41 @@
 'use client';
 
-import { useCallback, useEffect, useState, useTransition } from 'react';
-import { getAccountApiTokens } from '@/app/(app)/actions/mapApi';
+import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import { getAccountApiTokens, revokeMapApiTokensForClient } from '@/app/(app)/actions/mapApi';
 import {
   UserApiBlockBanner,
   UserApiRevokeButton,
   describeUserApiTokenStatus,
   formatUserApiDate,
 } from '@/components/userApi/UserApiTokenParts';
-import type { AccountApiState } from '@/types';
+import type { AccountApiState, UserApiTokenListItem } from '@/types';
+import { getUserApiDeviceClient } from '../../../aperture.config';
+import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
+
+function groupTokens(tokens: UserApiTokenListItem[]) {
+  const linked = new Map<string, UserApiTokenListItem[]>();
+  const manual: UserApiTokenListItem[] = [];
+  for (const t of tokens) {
+    if (t.client) {
+      const list = linked.get(t.client) ?? [];
+      list.push(t);
+      linked.set(t.client, list);
+    } else {
+      manual.push(t);
+    }
+  }
+  return { linked, manual };
+}
 
 /**
- * Account Settings' "API tokens" section: every token the account owns, on
- * any map, with its status and a revoke button, plus the account's block. The
- * one place a token on a map the account can no longer open stays reachable.
+ * Account Settings' linked apps and API tokens: device-linked clients grouped,
+ * manual map-settings tokens listed separately.
  */
 export function AccountApiTokens() {
   const [state, setState] = useState<AccountApiState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [revokingClient, setRevokingClient] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const load = useCallback(() => {
@@ -36,13 +54,32 @@ export function AccountApiTokens() {
     load();
   }, [load]);
 
+  const groups = useMemo(
+    () => (state ? groupTokens(state.tokens) : { linked: new Map(), manual: [] }),
+    [state],
+  );
+
+  const revokeAllForClient = (clientId: string) => {
+    setRevokingClient(clientId);
+    startTransition(async () => {
+      const res = await revokeMapApiTokensForClient(clientId);
+      setRevokingClient(null);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(res.data.count > 0 ? `Revoked ${res.data.count} tokens.` : 'No tokens to revoke.');
+      load();
+    });
+  };
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5 px-1">
-        <span className="text-sm font-medium text-foreground">API tokens</span>
+        <span className="text-sm font-medium text-foreground">Linked apps and API tokens</span>
         <span className="text-xs text-muted-foreground">
-          Every token your account holds, on any map. Create tokens from a map&apos;s Settings, API
-          tab.
+          Tokens from linked apps renew automatically. Manual tokens come from a map&apos;s Settings
+          → API tab.
         </span>
       </div>
 
@@ -64,29 +101,97 @@ export function AccountApiTokens() {
               No tokens.
             </p>
           ) : (
-            <ul className="flex flex-col gap-1">
-              {state.tokens.map((token) => (
-                <li
-                  key={token.id}
-                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
-                >
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate font-medium text-foreground">
-                      {token.label}{' '}
-                      <span className="font-mono text-xs font-normal text-muted-foreground">
-                        apu_{token.prefix}…
-                      </span>
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">{token.mapName}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {describeUserApiTokenStatus(token)} · Last used{' '}
-                      {formatUserApiDate(token.lastUsedAt, 'never')}
-                    </span>
-                  </div>
-                  <UserApiRevokeButton token={token} onRevoked={load} />
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-col gap-3">
+              {([...groups.linked.entries()] as Array<[string, UserApiTokenListItem[]]>).map(
+                ([clientId, tokens]) => {
+                const client = getUserApiDeviceClient(clientId);
+                const name = client?.displayName ?? clientId;
+                return (
+                  <section
+                    key={clientId}
+                    className="rounded-lg border border-border bg-card/40"
+                  >
+                    <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium text-foreground">{name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          Client · {tokens.length} {tokens.length === 1 ? 'map' : 'maps'}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={revokingClient === clientId}
+                        onClick={() => revokeAllForClient(clientId)}
+                      >
+                        Revoke all
+                      </Button>
+                    </header>
+                    <ul>
+                      {tokens.map((token) => (
+                        <li
+                          key={token.id}
+                          className="flex items-center gap-2 border-t border-border px-3 py-2 text-sm first:border-t-0"
+                        >
+                          <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+                            <span className="truncate font-medium text-foreground">
+                              {token.mapName}{' '}
+                              <span className="font-mono text-xs font-normal text-muted-foreground">
+                                apu_{token.prefix}…
+                              </span>
+                            </span>
+                            <span className="text-xs text-muted-foreground">Device</span>
+                            <span className="col-span-2 text-xs text-muted-foreground">
+                              {token.scopes.join(', ')}
+                            </span>
+                            <span className="col-span-2 text-xs text-muted-foreground">
+                              {describeUserApiTokenStatus(token)} · Last used{' '}
+                              {formatUserApiDate(token.lastUsedAt, 'never')}
+                            </span>
+                          </div>
+                          <UserApiRevokeButton token={token} onRevoked={load} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              },
+              )}
+              {groups.manual.length > 0 ? (
+                <section className="rounded-lg border border-border bg-card/40">
+                  <header className="border-b border-border px-3 py-2">
+                    <span className="font-medium text-foreground">Manual tokens</span>
+                    <p className="text-xs text-muted-foreground">
+                      Created in Map Settings → API tab
+                    </p>
+                  </header>
+                  <ul>
+                    {groups.manual.map((token) => (
+                      <li
+                        key={token.id}
+                        className="flex items-center gap-2 border-t border-border px-3 py-2 text-sm"
+                      >
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate font-medium text-foreground">
+                            {token.label}{' '}
+                            <span className="font-mono text-xs font-normal text-muted-foreground">
+                              apu_{token.prefix}…
+                            </span>
+                          </span>
+                          <span className="truncate text-xs text-muted-foreground">{token.mapName}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {describeUserApiTokenStatus(token)} · Last used{' '}
+                            {formatUserApiDate(token.lastUsedAt, 'never')}
+                          </span>
+                        </div>
+                        <UserApiRevokeButton token={token} onRevoked={load} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </div>
           )}
         </>
       )}

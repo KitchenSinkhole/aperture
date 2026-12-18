@@ -46,6 +46,7 @@ function record(overrides: {
       revokedAt: null,
       revokedReason: null,
       suspendedUntil: null,
+      client: null,
       ...overrides.token,
     },
     map: {

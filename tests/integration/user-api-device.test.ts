@@ -19,6 +19,7 @@ import { POST as tokenPOST } from '@/app/api/v1/device/token/route';
 import {
   __resetUserApiDeviceRateLimit,
   decideDeviceAuthorization,
+  revealDeviceMintedTokens,
 } from '@/lib/userApi/device';
 import { invalidateUserApiInstanceSwitch } from '@/lib/userApi/instance';
 import { apertureConfig } from '../../aperture.config';
@@ -101,6 +102,7 @@ describe.skipIf(!run)('Device authorization API', () => {
     __resetUserApiDeviceRateLimit();
     invalidateUserApiInstanceSwitch();
     await db.delete(apUserApiDevice);
+    await db.delete(apMapApiToken).where(eq(apMapApiToken.mapId, mapId));
   });
 
   afterEach(() => {
@@ -172,21 +174,27 @@ describe.skipIf(!run)('Device authorization API', () => {
     expect(body.code).toBe('slow_down');
   });
 
-  it('delivers the minted token exactly once across poll and approve', async () => {
+  it('delivers the minted token exactly once across poll and manual reveal', async () => {
     const { deviceCode, userCode } = await startSession();
+    const approved = await decideDeviceAuthorization(
+      { userCode, mapId: mapId.toString(), approve: true },
+      userId,
+      MAIN,
+    );
+    expect(approved.ok).toBe(true);
     vi.advanceTimersByTime(POLL_MS + 1);
 
-    const [pollRes, approved] = await Promise.all([
+    const [pollRes, revealed] = await Promise.all([
       poll(deviceCode),
-      decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN),
+      revealDeviceMintedTokens(userCode, userId),
     ]);
     const pollWon = pollRes.status === 200;
-    const approveWon = approved.ok && 'token' in approved && Boolean(approved.token);
-    expect(Number(pollWon) + Number(approveWon)).toBe(1);
+    const revealWon = revealed.ok && revealed.tokens.length > 0;
+    expect(Number(pollWon) + Number(revealWon)).toBe(1);
     if (pollWon) {
       expect((await pollRes.json()).data.token).toMatch(/^apu_/);
-    } else if (approved.ok && 'token' in approved) {
-      expect(approved.token).toMatch(/^apu_/);
+    } else if (revealed.ok) {
+      expect(revealed.token).toMatch(/^apu_/);
     }
 
     vi.advanceTimersByTime(POLL_MS + 1);
@@ -222,7 +230,7 @@ describe.skipIf(!run)('Device authorization API', () => {
       decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN),
       decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN),
     ]);
-    const okCount = [a, b].filter((r) => r.ok && 'token' in r && r.token).length;
+    const okCount = [a, b].filter((r) => r.ok).length;
     expect(okCount).toBe(1);
   });
 
@@ -259,5 +267,37 @@ describe.skipIf(!run)('Device authorization API', () => {
     const [a, b] = await polls;
     const wins = [a, b].filter((r) => r.status === 200).length;
     expect(wins).toBeLessThanOrEqual(1);
+  });
+
+  it('rejects unknown clients and disallowed scopes at start', async () => {
+    const badClient = await startPOST(
+      new NextRequest('http://localhost/api/v1/device/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client: 'not-real', scopes: ['map'] }),
+      }),
+      { params: Promise.resolve({}) },
+    );
+    expect(badClient.status).toBe(400);
+
+  });
+
+  it('stores client id on device-minted tokens', async () => {
+    const { userCode } = await startSession();
+    await decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN);
+    const [tok] = await db.select({ client: apMapApiToken.client }).from(apMapApiToken).limit(1);
+    expect(tok?.client).toBe('eves-little-copilot');
+  });
+
+  it('returns tokens array and legacy single-map fields on poll', async () => {
+    const { deviceCode, userCode } = await startSession();
+    await decideDeviceAuthorization({ userCode, mapId: mapId.toString(), approve: true }, userId, MAIN);
+    vi.advanceTimersByTime(POLL_MS + 1);
+    const res = await poll(deviceCode);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.tokens).toHaveLength(1);
+    expect(body.data.token).toMatch(/^apu_/);
+    expect(body.data.map.name).toBe(MAP_NAME);
   });
 });

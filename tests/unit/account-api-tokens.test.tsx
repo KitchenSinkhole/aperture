@@ -96,6 +96,8 @@ function tokenItem(overrides: Partial<UserApiTokenListItem> = {}): UserApiTokenL
     requestCount: '0',
     status: 'active',
     suspendedUntil: null,
+    client: null,
+    issuedViaDevice: false,
     ...overrides,
   };
 }

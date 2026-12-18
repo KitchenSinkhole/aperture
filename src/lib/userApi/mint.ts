@@ -57,6 +57,8 @@ export type MintMapApiTokenFields = {
   expiresAt: Date | null;
   hash: string;
   prefix: string;
+  /** Device-flow client id; omitted for manual map-settings mints. */
+  client?: string | null;
 };
 
 /**
@@ -121,6 +123,7 @@ export async function mintMapApiTokenInTx(tx: Tx, fields: MintMapApiTokenFields,
       tokenHash: fields.hash,
       tokenPrefix: fields.prefix,
       label: fields.label,
+      client: fields.client ?? null,
       scopes: fields.scopes,
       expiresAt: fields.expiresAt,
     })

@@ -4990,7 +4990,7 @@
     },
     "public.ap_user_api_device": {
       "name": "ap_user_api_device",
-      "schema": "public",
+      "schema": "",
       "columns": {
         "id": {
           "name": "id",
@@ -5018,7 +5018,7 @@
         },
         "requested_scopes": {
           "name": "requested_scopes",
-          "type": "api_scope",
+          "type": "api_scope[]",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true

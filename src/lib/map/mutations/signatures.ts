@@ -37,6 +37,7 @@ export type CreateSignatureInput = {
   description?: string | null;
   expiresAt: Date;
   tx?: Tx;
+  via?: { client: string };
 };
 
 export type UpdateSignaturePatch = {
@@ -58,6 +59,7 @@ export type UpdateSignatureInput = {
   characterId: bigint | null;
   patch: UpdateSignaturePatch;
   tx?: Tx;
+  via?: { client: string };
 };
 
 export type DeleteSignatureInput = {
@@ -65,6 +67,7 @@ export type DeleteSignatureInput = {
   signatureId: bigint;
   characterId: bigint | null;
   tx?: Tx;
+  via?: { client: string };
 };
 
 /** Create a scan signature in a map system. Emits `signature.create` with the full body. */
@@ -76,6 +79,7 @@ export function createSignature(
     characterId: input.characterId,
     kind: 'signature.create',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       await assertSystemOnMap(tx, input.mapSystemId, input.mapId);
       if (input.mapConnectionId != null) {
@@ -184,6 +188,7 @@ export function updateSignature(
     characterId: input.characterId,
     kind: 'signature.update',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       const { patch } = input;
 
@@ -321,6 +326,7 @@ export function deleteSignature(
     characterId: input.characterId,
     kind: 'signature.delete',
     tx: input.tx,
+    via: input.via,
     mutate: async (tx) => {
       const [existing] = await tx
         .select({ mapSystemId: apMapSignature.mapSystemId, sigId: apMapSignature.sigId })

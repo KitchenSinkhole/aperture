@@ -96,6 +96,7 @@ function selectTokenRows(where: SQL) {
       mapApiEnabled: apMap.apiEnabled,
       userId: apMapApiToken.userId,
       label: apMapApiToken.label,
+      client: apMapApiToken.client,
       prefix: apMapApiToken.tokenPrefix,
       scopes: apMapApiToken.scopes,
       createdAt: apMapApiToken.createdAt,
@@ -196,9 +197,30 @@ async function toListItems(
         requestCount: row.requestCount.toString(),
         status,
         suspendedUntil: status === 'suspended' ? row.suspendedUntil!.toISOString() : null,
+        client: row.client,
+        issuedViaDevice: row.client !== null,
       };
     }),
   );
+}
+
+/** Revokes every live token the signed-in account holds for one device-flow client. */
+export async function revokeMapApiTokensForClient(clientId: string): Promise<ActionResult<{ count: number }>> {
+  const trimmed = clientId.trim();
+  if (!trimmed) return { ok: false, error: 'Client is required.' };
+
+  const session = await requireSession();
+  const rows = await selectTokenRows(
+    and(eq(apMapApiToken.userId, session.userId), eq(apMapApiToken.client, trimmed))!,
+  );
+  if (rows.length === 0) return { ok: true, data: { count: 0 } };
+
+  let revoked = 0;
+  for (const row of rows) {
+    const res = await revokeMapApiToken(row.id.toString());
+    if (res.ok) revoked += 1;
+  }
+  return { ok: true, data: { count: revoked } };
 }
 
 /**

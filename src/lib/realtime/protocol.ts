@@ -527,7 +527,11 @@ export const mapEventPayloadSchema = z.discriminatedUnion('kind', [
     until: z.string(),
     strike: z.number().int().positive(),
   }),
-]);
+]).and(
+  z.object({
+    via: z.object({ client: z.string() }).optional(),
+  }),
+);
 
 export type MapEventPayload = z.infer<typeof mapEventPayloadSchema>;
 

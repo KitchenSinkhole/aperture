@@ -12,6 +12,7 @@
 | `device_code_hash` | sha256 hex of the opaque `device_code` the client polls with |
 | `user_code` | Human-readable code shown on the approval page (`XXXX-XXXX`) |
 | `client` | Registered third-party client id (`eves-little-copilot`) |
+| `multiple_maps` | When true, the approval page offers multi-select (up to `USER_API_DEVICE_MAX_MAPS_PER_APPROVAL`) |
 | `requested_scopes` | Scopes the client asked for |
 | `status` | `pending` → `approved` / `denied` / `expired` / `consumed` |
 | `poll_interval_sec` | Minimum seconds between poll attempts |

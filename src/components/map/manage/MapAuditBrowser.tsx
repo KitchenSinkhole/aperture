@@ -478,7 +478,17 @@ export function MapAuditBrowser({ mapId }: { mapId: string }) {
                         height={20}
                         className="size-5 rounded-full bg-muted"
                       />
-                      <span className="truncate">{row.characterName}</span>
+                      <span className="flex min-w-0 items-center gap-1.5 truncate">
+                        <span className="truncate">{row.characterName}</span>
+                        {row.viaClientName ? (
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            via{' '}
+                            <span className="rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                              {row.viaClientName}
+                            </span>
+                          </span>
+                        ) : null}
+                      </span>
                     </button>
                   ) : (
                     <button

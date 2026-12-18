@@ -625,6 +625,9 @@ export const apertureConfig = {
   /** Cron for `user-api-device-cleanup`. */
   USER_API_DEVICE_CLEANUP_CRON: '17 * * * *',
 
+  /** Max maps a user may approve in one device-authorization session. */
+  USER_API_DEVICE_MAX_MAPS_PER_APPROVAL: 10,
+
   /**
    * Outbound links the spectator view's promo bar offers a logged-out visitor.
    * The instance itself is always the deployment root, so it is not named here.
@@ -724,3 +727,34 @@ export const apertureConfig = {
 } as const;
 
 export type ApertureConfig = typeof apertureConfig;
+
+/** One registered third-party client allowed to use the device-authorization flow. */
+export type UserApiDeviceClient = {
+  id: string;
+  displayName: string;
+  allowedScopes: readonly string[];
+};
+
+/**
+ * Device-flow client registry. `POST /api/v1/device/start` rejects clients and
+ * scopes not listed here.
+ */
+export const userApiDeviceClients = {
+  'eves-little-copilot': {
+    id: 'eves-little-copilot',
+    displayName: "Eve's Little CoPilot",
+    allowedScopes: [
+      'map',
+      'signatures',
+      'signatures_write',
+      'pilots',
+      'notes',
+      'mass_log',
+      'kills',
+    ],
+  },
+} as const satisfies Record<string, UserApiDeviceClient>;
+
+export function getUserApiDeviceClient(clientId: string): UserApiDeviceClient | undefined {
+  return userApiDeviceClients[clientId as keyof typeof userApiDeviceClients];
+}

@@ -52,6 +52,7 @@ export type PasteSignaturesInput = {
   options: BulkPasteOptions;
   /** Default `expiresAt` for newly-created sigs (caller-supplied so the constant lives in one place). */
   defaultExpiresAt: Date;
+  via?: { client: string };
 };
 
 export async function pasteSignatures(
@@ -100,6 +101,7 @@ export async function pasteSignatures(
             signatureId: row.id,
             characterId: input.characterId,
             tx,
+            via: input.via,
           });
           if (!res.ok) throw new Error(res.error);
           payloads.push(res.data);
@@ -135,6 +137,7 @@ export async function pasteSignatures(
             description: null,
             expiresAt: input.defaultExpiresAt,
             tx,
+            via: input.via,
           });
           if (!res.ok) throw new Error(res.error);
           payloads.push(res.data);
@@ -184,6 +187,7 @@ export async function pasteSignatures(
           characterId: input.characterId,
           patch,
           tx,
+          via: input.via,
         });
         if (!res.ok) throw new Error(res.error);
         payloads.push(res.data);
@@ -200,6 +204,7 @@ export async function pasteSignatures(
             signatureId: existingRow.id,
             characterId: input.characterId,
             tx,
+            via: input.via,
           });
           if (!sigRes.ok) throw new Error(sigRes.error);
           payloads.push(sigRes.data);

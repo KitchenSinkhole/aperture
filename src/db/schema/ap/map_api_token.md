@@ -13,6 +13,7 @@
 - `token_hash` — `text`, required, unique. sha256 hex digest of the raw token; the raw value is shown once at mint and is unrecoverable.
 - `token_prefix` — `text`, required. The first characters of the random part, for telling tokens apart in lists.
 - `label` — `text`, required.
+- `client` — `text`, nullable. Device-flow client id when minted via `/device`; null for manual Map Settings tokens (migration 0077).
 - `scopes` — `api_scope[]`, required. Fixed at mint. A request is served only for a scope in both this list and the map's `api_scopes`.
 - `expires_at` — `timestamptz`, nullable. NULL = no expiry.
 - `created_at` — `timestamptz`, default `now()`.
