@@ -1,11 +1,21 @@
-import { serveUserApiProjection, userApiRoute } from '@/lib/userApi/handler';
-
-/** GET /api/v1/notes. The token alone selects the map; see `src/lib/userApi/handler.ts`. */
+import {
+  serveUserApiProjection,
+  userApiMutationRoute,
+  userApiOptionsPreflight,
+  userApiRoute,
+} from '@/lib/userApi/handler';
+import { serveUserApiNoteCreate } from '@/lib/userApi/notesWrite';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const route = userApiRoute('notes', 'notes', serveUserApiProjection('notes'));
+const readRoute = userApiRoute('notes', 'notes', serveUserApiProjection('notes'));
+const writeRoute = userApiMutationRoute('notes-create', 'notes_write', serveUserApiNoteCreate);
 
-export const GET = route.GET;
-export const OPTIONS = route.OPTIONS;
+export const GET = readRoute.GET;
+export const POST = writeRoute.POST!;
+export const OPTIONS = userApiOptionsPreflight(
+  '/api/v1/notes',
+  'GET, POST, OPTIONS',
+  'Authorization, If-None-Match, Content-Type',
+);

@@ -38,11 +38,18 @@ You can see and revoke every token you own, on every map, in **Account Settings,
 |---|---|---|
 | `map` | `/api/v1/map` | The map's header, its visible systems and its connections. |
 | `signatures` | `/api/v1/signatures` | Signatures in visible systems. |
-| `signatures_write` | `/api/v1/signatures/paste` | Upload a probe-scanner paste into one system on the map (lazy delete). |
+| `signatures_write` | `/api/v1/signatures`, `/api/v1/signatures/paste`, `/api/v1/signatures/[signatureId]` | Create, edit, delete, and paste signatures on the map. |
+| `connections_write` | `/api/v1/connections`, `/api/v1/connections/[connectionId]` | Create, edit, and delete connections between systems. |
+| `systems_write` | `/api/v1/systems`, `/api/v1/systems/[systemId]` | Add systems (by EVE `systemId`), edit intel, and remove them. |
 | `pilots` | `/api/v1/pilots` | Online tracked pilots: character names, their mains, their systems and ships. |
 | `notes` | `/api/v1/notes` | Free-standing map notes and each system's intel notes. |
+| `notes_write` | `/api/v1/notes`, `/api/v1/notes/[noteId]` | Create, edit, and delete map notes. |
 | `mass_log` | `/api/v1/mass-log` | The per-jump mass log of the map's connections, including the name of each pilot who jumped. |
 | `kills` | `/api/v1/kills` | Kills in the map's systems from Aperture's local killmail cache. |
+| `structures` | `/api/v1/structures` | Structure intel for an on-map system (`?systemId=`). |
+| `structures_write` | `/api/v1/structures`, `/api/v1/structures/[structureId]` | Create, edit, and delete structure intel rows. |
+
+The base link (any live token) may call `POST /api/v1/character/waypoint` to set the owning account's **main** character's in-game destination to a solar system on the token's map.
 
 A request can read a scope only while it is in **both** the token's scopes (fixed when the token was created) and the map's exposed scopes (which managers can change at any time). `GET /api/v1/token` reports the token's scopes and that intersection, the scopes you can read right now. It does not list the map's exposed scopes.
 
@@ -72,7 +79,7 @@ The last condition means a token stops working when its owner leaves the corpora
 
 ## Responses
 
-Most endpoints are `GET`. `POST /api/v1/signatures/paste` and the device endpoints below are `POST`. All return JSON.
+Most endpoints are `GET`. Write endpoints use `POST`, `PATCH`, and `DELETE` as documented below; device authorization uses `POST`. All return JSON unless noted.
 
 **Success:**
 
@@ -360,7 +367,7 @@ Managers must expose each requested scope on the map in **Map Settings → API**
 
 401 responses carry `WWW-Authenticate: Bearer`.
 
-`GET`, `HEAD` and `OPTIONS` are served. `HEAD` is handled exactly as `GET`: it passes the same checks, carries the same headers and counts against the same rate limits. Any other method gets the framework's default 405, without the API's headers.
+`GET`, `HEAD`, `OPTIONS`, `POST`, `PATCH`, and `DELETE` are served on the routes that expose them. `HEAD` is handled exactly as `GET`: it passes the same checks, carries the same headers and counts against the same rate limits. Any other verb gets the framework's default 405, without the API's headers.
 
 ## Rate limits
 

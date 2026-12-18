@@ -540,6 +540,13 @@
       "when": 1797537457723,
       "tag": "0077_device_linkage_wave1",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797538522136,
+      "tag": "0078_device_linkage_write_scopes",
+      "breakpoints": true
     }
   ]
 }

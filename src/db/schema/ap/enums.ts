@@ -299,10 +299,15 @@ export const apiScope = pgEnum('api_scope', [
   'map',
   'signatures',
   'signatures_write',
+  'connections_write',
+  'systems_write',
   'pilots',
   'notes',
+  'notes_write',
   'mass_log',
   'kills',
+  'structures',
+  'structures_write',
 ]);
 
 /** Stage of a `/api/v1/device/*` authorization session. */

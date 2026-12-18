@@ -29,6 +29,7 @@ export type CreateStructureInput = {
   characterId: bigint | null;
   /** Who may see the row, derived by the caller from the map it was written on. */
   scope: IntelScopeOwner;
+  viaClient?: string | null;
 };
 
 export type UpdateStructurePatch = {
@@ -43,11 +44,13 @@ export type UpdateStructureInput = {
   structureId: bigint;
   patch: UpdateStructurePatch;
   characterId: bigint | null;
+  viaClient?: string | null;
 };
 
 export type DeleteStructureInput = {
   structureId: bigint;
   characterId: bigint | null;
+  viaClient?: string | null;
 };
 
 /**
@@ -84,7 +87,7 @@ function scopeOf(row: ApStructure): IntelScopeOwner {
 }
 
 /** Plain JSON snapshot of a structure row for the audit `payload` (no bigints/Dates). */
-function snapshot(row: ApStructure) {
+function snapshot(row: ApStructure, viaClient?: string | null) {
   return {
     id: row.id.toString(),
     systemId: row.systemId,
@@ -95,7 +98,15 @@ function snapshot(row: ApStructure) {
     createdByCharacterId: row.createdByCharacterId?.toString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    ...(viaClient ? { viaClient } : {}),
   };
+}
+
+function auditPayload(
+  body: Record<string, unknown>,
+  viaClient?: string | null,
+): Record<string, unknown> {
+  return viaClient ? { ...body, viaClient } : body;
 }
 
 /** Insert a structure + a `create` audit event. Returns the new row. */
@@ -122,7 +133,7 @@ export async function createStructure(input: CreateStructureInput): Promise<ApSt
       systemId: row!.systemId,
       characterId: input.characterId,
       kind: 'create',
-      payload: snapshot(row!),
+      payload: snapshot(row!, input.viaClient),
       ...scopeOf(row!),
     });
     return row!;
@@ -162,7 +173,7 @@ export async function updateStructure(input: UpdateStructureInput): Promise<ApSt
       systemId: row.systemId,
       characterId: input.characterId,
       kind: 'update',
-      payload: patch,
+      payload: auditPayload(patch, input.viaClient),
       ...scopeOf(row),
     });
     return row;
@@ -186,7 +197,7 @@ export function deleteStructure(input: DeleteStructureInput): Promise<ApStructur
       systemId: row.systemId,
       characterId: input.characterId,
       kind: 'delete',
-      payload: snapshot(row),
+      payload: snapshot(row, input.viaClient),
       ...scopeOf(row),
     });
     return row;

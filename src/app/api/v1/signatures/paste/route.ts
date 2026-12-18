@@ -12,5 +12,5 @@ const route = userApiMutationRoute(
   serveUserApiSignaturePaste,
 );
 
-export const POST = route.POST;
+export const POST = route.POST!;
 export const OPTIONS = route.OPTIONS;

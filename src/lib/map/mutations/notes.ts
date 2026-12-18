@@ -23,6 +23,7 @@ export type CreateNoteInput = {
   severity: NoteSeverity;
   positionX: number;
   positionY: number;
+  via?: { client: string };
 };
 
 /** Fields a client may change on a note. Omitted keys are left untouched. */
@@ -41,12 +42,14 @@ export type UpdateNoteInput = {
   noteId: bigint;
   characterId: bigint | null;
   patch: UpdateNotePatch;
+  via?: { client: string };
 };
 
 export type DeleteNoteInput = {
   mapId: bigint;
   noteId: bigint;
   characterId: bigint | null;
+  via?: { client: string };
 };
 
 /** Resolve an acting character's name for the denormalized attribution payload. */
@@ -69,6 +72,7 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.created',
+    via: input.via,
     mutate: async (tx) => {
       const now = new Date();
       const [note] = await tx
@@ -120,6 +124,7 @@ export function updateNote(input: UpdateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.updated',
+    via: input.via,
     mutate: async (tx) => {
       const { patch } = input;
       const set: Partial<InferInsertModel<typeof apMapNote>> = {
@@ -165,6 +170,7 @@ export function deleteNote(input: DeleteNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.deleted',
+    via: input.via,
     mutate: async (tx) => {
       const [note] = await tx
         .delete(apMapNote)
