@@ -209,10 +209,14 @@ describe.skipIf(!run)('POST /api/v1/token/rotate (Postgres)', () => {
       {},
     );
     expect(first.status).toBe(200);
+    const firstBody = await first.json();
+    expect(firstBody.ok).toBe(true);
+    clearUserApiAuthCache();
+    const successorHeader = `Bearer ${firstBody.data.token as string}`;
     const second = await rotatePost!(
       new NextRequest('http://localhost/api/v1/token/rotate', {
         method: 'POST',
-        headers: { Authorization: header },
+        headers: { Authorization: successorHeader },
       }),
       {},
     );
