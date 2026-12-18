@@ -26,6 +26,10 @@ vi.mock('@/lib/log/logger', () => ({
   getLogger: () => ({ debug: vi.fn(), info, warn, error: vi.fn(), fatal: vi.fn() }),
 }));
 
+vi.mock('@/lib/realtime/transientEventSeq', () => ({
+  nextTransientEventId: vi.fn(async () => 1),
+}));
+
 import { apertureConfig } from '../../aperture.config';
 import { db } from '@/db/client';
 import {

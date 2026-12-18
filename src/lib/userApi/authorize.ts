@@ -15,6 +15,13 @@ import type {
   UserApiTokenRecord,
 } from '@/types';
 import { apertureConfig } from '../../../aperture.config';
+import {
+  closeAppSocketsForToken,
+  notifyAppWsAccountInvalidated,
+  notifyAppWsAuthCacheCleared,
+  notifyAppWsMapInvalidated,
+} from '@/lib/realtime/appSockets';
+import { sanitiseUserApiSyncOverrides } from './syncConfig';
 import { hashUserApiToken, parseUserApiBearer } from './token';
 
 /**
@@ -96,6 +103,7 @@ export async function loadUserApiTokenRecord(
       mapDeletedAt: apMap.deletedAt,
       apiEnabled: apMap.apiEnabled,
       apiScopes: apMap.apiScopes,
+      apiSync: apMap.apiSync,
       apiBlockedAt: apUser.apiBlockedAt,
       apiBlockedUntil: apUser.apiBlockedUntil,
       apiBlockReason: apUser.apiBlockReason,
@@ -136,6 +144,7 @@ export async function loadUserApiTokenRecord(
       deletedAt: row.mapDeletedAt,
       apiEnabled: row.apiEnabled,
       apiScopes: row.apiScopes,
+      apiSync: sanitiseUserApiSyncOverrides(row.apiSync),
     },
     account: {
       userId: row.userId,
@@ -299,16 +308,19 @@ function invalidateWhere(match: (record: UserApiTokenRecord) => boolean): void {
 /** Drops the cached record of one token (revoke, suspend). */
 export function invalidateUserApiToken(tokenId: bigint): void {
   invalidateWhere((r) => r.token.id === tokenId);
+  closeAppSocketsForToken(tokenId, 4001, 'token invalid');
 }
 
 /** Drops every cached token record on one map (API switch, scope change). */
 export function invalidateUserApiMap(mapId: bigint): void {
   invalidateWhere((r) => r.map.id === mapId);
+  notifyAppWsMapInvalidated(mapId);
 }
 
 /** Drops every cached token record owned by one account (block, lift, main change). */
 export function invalidateUserApiAccount(userId: number): void {
   invalidateWhere((r) => r.account.userId === userId);
+  notifyAppWsAccountInvalidated(userId);
 }
 
 /** Drops every cached record, misses included (the Blackout switch). */
@@ -316,4 +328,5 @@ export function clearUserApiAuthCache(): void {
   state.generation += 1;
   state.inflight.clear();
   state.cache.clear();
+  notifyAppWsAuthCacheCleared();
 }

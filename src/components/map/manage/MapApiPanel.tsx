@@ -33,7 +33,14 @@ import {
   updateMapApiSettings,
 } from '@/app/(app)/actions/mapApi';
 import { API_SCOPE_DESCRIPTION, API_SCOPE_LABEL } from '@/lib/userApi/apiScopeLabels';
-import type { ApiScope, MapApiState, UserApiTokenListItem } from '@/types';
+import type {
+  ApiScope,
+  MapApiState,
+  UserApiSyncConfig,
+  UserApiSyncDataSet,
+  UserApiTokenListItem,
+} from '@/types';
+import { USER_API_SYNC_DATA_SETS } from '@/lib/userApi/syncConfig';
 import { apertureConfig } from '../../../../aperture.config';
 
 const API_REFERENCE_URL = `https://github.com/${apertureConfig.GITHUB_CHANGELOG_REPO}/blob/master/docs/api/README.md`;
@@ -222,10 +229,11 @@ export function MapApiPanel({
 
       {state.canManage && (
         <ManagerSettings
-          key={`${state.apiEnabled}:${state.apiScopes.join(',')}`}
+          key={`${state.apiEnabled}:${state.apiScopes.join(',')}:${JSON.stringify(state.apiSync)}`}
           mapId={mapId}
           enabled={state.apiEnabled}
           scopes={state.apiScopes}
+          apiSync={state.apiSync}
           onSaved={load}
         />
       )}
@@ -255,19 +263,32 @@ export function MapApiPanel({
   );
 }
 
+const SYNC_LABEL: Record<UserApiSyncDataSet, string> = {
+  map: 'Map (systems and connections)',
+  signatures: 'Signatures',
+  notes: 'Notes',
+  structures: 'Structure intel',
+  kills: 'Kills',
+  pilots: 'Pilots',
+  massLog: 'Mass log',
+};
+
 function ManagerSettings({
   mapId,
   enabled: savedEnabled,
   scopes: savedScopes,
+  apiSync: savedSync,
   onSaved,
 }: {
   mapId: string;
   enabled: boolean;
   scopes: ApiScope[];
+  apiSync: UserApiSyncConfig;
   onSaved: () => void;
 }) {
   const [enabled, setEnabled] = useState(savedEnabled);
   const [scopes, setScopes] = useState<Set<ApiScope>>(() => new Set(savedScopes));
+  const [sync, setSync] = useState<UserApiSyncConfig>(() => savedSync);
   const [pending, startTransition] = useTransition();
 
   function toggleScope(scope: ApiScope, on: boolean) {
@@ -288,7 +309,18 @@ function ManagerSettings({
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const result = await updateMapApiSettings({ mapId, enabled, scopes: [...scopes] });
+      const apiSync: Record<string, unknown> = {};
+      for (const key of USER_API_SYNC_DATA_SETS) {
+        const entry = sync[key];
+        const def = savedSync[key];
+        if (JSON.stringify(entry) !== JSON.stringify(def)) apiSync[key] = entry;
+      }
+      const result = await updateMapApiSettings({
+        mapId,
+        enabled,
+        scopes: [...scopes],
+        apiSync: Object.keys(apiSync).length > 0 ? apiSync : null,
+      });
       if (result.ok) {
         toast.success('API settings saved.');
         onSaved();
@@ -342,6 +374,45 @@ function ManagerSettings({
             />
           </label>
         ))}
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2" disabled={!enabled}>
+        <legend className="px-2 pb-1 text-xs text-muted-foreground">
+          Sync intervals for linked apps (poll at most this often; apps may poll slower)
+        </legend>
+        {USER_API_SYNC_DATA_SETS.map((key) => {
+          const entry = sync[key];
+          const onDemand = 'mode' in entry;
+          return (
+            <label key={key} className="flex flex-wrap items-center gap-2 px-2 text-sm">
+              <span className="min-w-48 flex-1 font-medium">{SYNC_LABEL[key]}</span>
+              <select
+                className="rounded border border-border bg-background px-2 py-1 text-sm"
+                value={onDemand ? 'on_demand' : String(entry.intervalSec)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setSync((prev) => ({
+                    ...prev,
+                    [key]:
+                      v === 'on_demand'
+                        ? { mode: 'on_demand' as const }
+                        : { intervalSec: Number(v) },
+                  }));
+                }}
+              >
+                <option value="on_demand">On demand only</option>
+                {!onDemand ? (
+                  <option value={entry.intervalSec}>{entry.intervalSec}s (current)</option>
+                ) : null}
+                {[15, 30, 60, 120, 300, 600].map((s) => (
+                  <option key={s} value={s}>
+                    {s}s
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
       </fieldset>
 
       <div className="flex justify-end">

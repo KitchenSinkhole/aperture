@@ -204,6 +204,8 @@ export function applyEvent(state: MapViewData, payload: MapEventPayload): MapVie
     case 'api.disabled':
       return { ...state, map: { ...state.map, apiEnabled: false } };
 
+    case 'api.sync_changed':
+      return state;
     case 'api.scopes_changed': {
       const removed = new Set(payload.removed);
       const kept = state.map.apiScopes.filter((s) => !removed.has(s));

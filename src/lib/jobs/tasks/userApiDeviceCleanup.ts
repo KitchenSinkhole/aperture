@@ -1,7 +1,7 @@
 import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { apertureConfig } from '../../../../aperture.config';
 import { db } from '@/db/client';
-import { apUserApiDevice } from '@/db/schema';
+import { apUserApiDevice, apUserApiSocketTicket } from '@/db/schema';
 import { withInstrumentation } from '../withInstrumentation';
 import type { JobModule } from '../registry';
 
@@ -30,6 +30,7 @@ async function reap(): Promise<{ deleted: number }> {
             .where(
               or(
                 and(eq(apUserApiDevice.status, 'pending'), lt(apUserApiDevice.expiresAt, sql`now()`)),
+                and(eq(apUserApiDevice.status, 'approved'), lt(apUserApiDevice.expiresAt, sql`now()`)),
                 and(
                   inArray(apUserApiDevice.status, ['expired', 'consumed', 'denied']),
                   lt(
@@ -46,7 +47,25 @@ async function reap(): Promise<{ deleted: number }> {
     deleted += batch.length;
     if (batch.length < apertureConfig.JOB_DELETE_BATCH_SIZE) break;
   }
-  return { deleted };
+  let tickets = 0;
+  for (;;) {
+    const batch = await db
+      .delete(apUserApiSocketTicket)
+      .where(
+        inArray(
+          apUserApiSocketTicket.ticketHash,
+          db
+            .select({ ticketHash: apUserApiSocketTicket.ticketHash })
+            .from(apUserApiSocketTicket)
+            .where(lt(apUserApiSocketTicket.expiresAt, sql`now()`))
+            .limit(apertureConfig.JOB_DELETE_BATCH_SIZE),
+        ),
+      )
+      .returning({ ticketHash: apUserApiSocketTicket.ticketHash });
+    tickets += batch.length;
+    if (batch.length < apertureConfig.JOB_DELETE_BATCH_SIZE) break;
+  }
+  return { deleted: deleted + tickets };
 }
 
 export const userApiDeviceCleanup: JobModule = {

@@ -55,6 +55,7 @@ function record(overrides: {
       deletedAt: null,
       apiEnabled: true,
       apiScopes: ['map', 'signatures', 'pilots'],
+      apiSync: null,
       ...overrides.map,
     },
     account: {

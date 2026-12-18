@@ -61,6 +61,7 @@ export const SERVER_TO_CLIENT_TASKS = [
   'logData',
   'systemNotification',
   'connectionMassLog',
+  'structureIntel',
   'publicUpdate',
 ] as const;
 
@@ -127,6 +128,7 @@ export const mapDeletedLoadSchema = z.object({
 });
 
 export const characterLogoutLoadSchema = z.object({
+  eventId: z.number().int().positive().optional(),
   characterIds: z.array(z.number().int().positive()),
 });
 
@@ -500,6 +502,11 @@ export const mapEventPayloadSchema = z.discriminatedUnion('kind', [
     added: z.array(apiScopeEnum),
     removed: z.array(apiScopeEnum),
   }),
+  z.object({
+    kind: z.literal('api.sync_changed'),
+    eventId,
+    changed: z.array(z.enum(['map', 'signatures', 'notes', 'structures', 'kills', 'pilots', 'massLog'])),
+  }),
   // Token events are audit-only (`AUDIT_ONLY_EVENT_KINDS`) and name no owner:
   // the audit log resolves the owning account's main from `tokenId` when it is
   // read, so Blackout can hide it. They never carry the raw token, its hash or
@@ -567,6 +574,7 @@ export const MAP_EVENT_KINDS = [
   'api.enabled',
   'api.disabled',
   'api.scopes_changed',
+  'api.sync_changed',
   'api.token_created',
   'api.token_revoked',
   'api.token_suspended',
@@ -644,6 +652,7 @@ export const mapConnectionAccessLoadSchema = z.object({
  * solar-system id both fit comfortably in `number.MAX_SAFE_INTEGER`.
  */
 export const characterUpdateLoadSchema = z.object({
+  eventId: z.number().int().positive().optional(),
   characterId: z.number().int().positive(),
   characterName: z.string(),
   userId: z.number().int().positive(),
@@ -684,6 +693,7 @@ export type CharacterUpdateLoad = z.infer<typeof characterUpdateLoadSchema>;
  */
 export const systemNotificationLoadSchema = z.discriminatedUnion('kind', [
   z.object({
+    eventId: z.number().int().positive().optional(),
     mapId: z.number().int().positive(),
     systemId: z.number().int(),
     kind: z.literal('killmail'),
@@ -717,6 +727,7 @@ export type SystemNotificationLoad = z.infer<typeof systemNotificationLoadSchema
  * for the named connection on receipt.
  */
 export const connectionMassLogLoadSchema = z.object({
+  eventId: z.number().int().positive().optional(),
   mapId: z.number().int().positive(),
   connectionId: z.string(),
   logId: z.string(),
@@ -728,6 +739,16 @@ export const connectionMassLogLoadSchema = z.object({
 });
 
 export type ConnectionMassLogLoad = z.infer<typeof connectionMassLogLoadSchema>;
+
+export const structureIntelLoadSchema = z.object({
+  eventId: z.number().int().positive(),
+  kind: z.enum(['create', 'update', 'delete']),
+  structureId: z.string(),
+  systemId: z.number().int(),
+  data: z.unknown().optional(),
+});
+
+export type StructureIntelLoad = z.infer<typeof structureIntelLoadSchema>;
 
 export const logDataLoadSchema = z.object({
   mapId: z.number().int().positive(),
@@ -758,6 +779,7 @@ export const serverToClientMessageSchema = z.discriminatedUnion('task', [
   message('logData', logDataLoadSchema),
   message('systemNotification', systemNotificationLoadSchema),
   message('connectionMassLog', connectionMassLogLoadSchema),
+  message('structureIntel', structureIntelLoadSchema),
   message('publicUpdate', publicUpdateLoadSchema),
 ]);
 

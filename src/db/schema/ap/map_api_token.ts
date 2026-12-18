@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   index,
@@ -49,6 +50,10 @@ export const apMapApiToken = pgTable(
     revokedReason: apiTokenRevokeReason('revoked_reason'),
     revokedByCharacterId: bigint('revoked_by_character_id', { mode: 'bigint' }).references(
       () => apCharacter.id,
+      { onDelete: 'set null' },
+    ),
+    rotatedFromTokenId: bigint('rotated_from_token_id', { mode: 'bigint' }).references(
+      (): AnyPgColumn => apMapApiToken.id,
       { onDelete: 'set null' },
     ),
   },

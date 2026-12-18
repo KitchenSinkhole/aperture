@@ -3,6 +3,8 @@
 **Purpose:** Authorization + tenancy chokepoint for structure intel — derives the scope a new row takes, gates the whole surface on the map's owning entity, gates edits/deletes on the scope an existing row carries, and owns the admission rule the read side filters by.
 **File:** `src/lib/structures/guard.ts`
 
+No `import 'server-only'`: `requireIntelTenant` runs from `appWsServer.ts` on the `server.ts` path.
+
 ---
 
 ### resolveIntelViewer(characterId: bigint): Promise<IntelViewer | null>

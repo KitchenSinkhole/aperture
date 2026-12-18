@@ -404,6 +404,26 @@ Every 429 and every `token_suspended` carries `Retry-After` in seconds. Honour i
 
 **Failed authentication.** More than 20 failed authentications from one IP address within a window block that address for 1 minute. A failed authentication is a 401 for a missing, malformed or unknown token, or for a token revoked for abuse. A token revoked by a person, an expired token or a token on a deleted map still answers 401 but does not count, so one forgotten script cannot block the other tools on its machine. Repeated failing windows escalate the block to 5 minutes and then 30 minutes. While blocked, every request from the address answers 429 `rate_limited` with `Retry-After`, whatever token it carries.
 
+## Sync and live updates
+
+### `GET /api/v1/sync`
+
+No scope needed. Returns the map manager's chosen poll intervals for linked apps (defaults apply where nothing custom is stored): `map`, `signatures`, `notes`, `structures`, `kills`, `pilots`, and `massLog` (`on_demand` or `intervalSec`). Supports weak `ETag` and `304` like other reads. Recheck occasionally (for example every 10 minutes); honour rate limits.
+
+Apps should poll each resource at most as often as the map allows, never faster. Use `If-None-Match` on REST reads, dedupe socket events by `eventId`, and refetch affected data immediately after your own writes.
+
+### WebSocket `WSS /ws/app`
+
+Live map changes are pushed as JSON frames `{ type: 'event', mapId, resource, eventId, kind, data }`, or `{ type: 'resync', resources: ['sync'] }` when map poll intervals change (`api.sync_changed` — refetch `GET /api/v1/sync`). Connect with `Authorization: Bearer apu_…` on the upgrade, or obtain a single-use ticket from `POST /api/v1/socket/ticket` and connect with `?ticket=…` (30 seconds, one use).
+
+Open the socket after an initial REST fetch with `If-None-Match`. After a disconnect, resync each resource with conditional GETs and clear your dedupe set. At most **3** sockets per token (extra connections are rejected with close code **4008**).
+
+**Close codes:** **4001** — token invalid or revoked; **4003** — access lost (API off, scope removed, block, suspension, or main no longer admitted); **4008** — too many sockets on this token.
+
+Blackout, API setting changes, account blocks and scope edits apply to open app sockets immediately (not only on the heartbeat). Structure intel events are sent only when the token's main is an intel tenant on the map (same rule as `GET /api/v1/structures`). Tokens with `map` but not `notes` do not receive `intelNotes` on system events.
+
+`POST /api/v1/token/rotate` renews a token in place (same map, scopes, label, client; new 90-day expiry). At most once per hour per token. Rotation writes `api.token_revoked` and `api.token_created` audit events and closes existing app sockets with **4001**.
+
 ## Caching, ETag and 304
 
 Every data response carries a weak `ETag`. Send it back in `If-None-Match`; if the data has not changed the response is `304 Not Modified` with no body. The ETag describes the data, not `generatedAt`, so it stays the same across refreshes of unchanged data. `mass-log?connection=` and `kills` compute an ETag for the filtered result, so it changes with the query parameters.
@@ -452,4 +472,5 @@ This is safe because the API never reads a cookie: authority comes only from the
 - Block and lift account blocks from **Admin, Members**. Every character of a blocked account shows an "API blocked" badge. Account blocks are not map events; they are logged at `warn`.
 - The per-IP limits need each caller's real address. Set `TRUSTED_PROXY_HOPS` to the number of reverse proxies in front of Aperture (default `1`, `0` for none): the address is read that many entries from the right of `X-Forwarded-For`, so entries a client wrote itself are ignored. A wrong value lets a client choose its own address, or makes every caller share your proxy's. As a second safeguard, have the outermost proxy replace `X-Forwarded-For` with the address it sees instead of appending to the client's value. See the README's [Behind a reverse proxy](../../README.md#behind-a-reverse-proxy) section.
 - Aperture never stores a client's IP address. IP counters live in memory and are discarded when their window ends.
+- App sockets may authenticate with `?ticket=` on `WSS /ws/app`. Strip query strings from access logs for that path (or redact the `ticket` parameter) so single-use tickets are not retained in log aggregators.
 - Metrics: `user_api_requests_total{endpoint,outcome}`, `user_api_strikes_total{level}`, `user_api_tokens_live` and `user_api_tokens_suspended`.

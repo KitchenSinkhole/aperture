@@ -4,6 +4,13 @@ import type { NextRequest } from 'next/server';
 // pull into this server-imported barrel; no runtime client/server coupling.
 import type { Layout } from 'react-grid-layout';
 import type { SignatureActivity } from '@/lib/map/siteActivity';
+import type { UserApiSyncConfig, UserApiSyncOverrides } from '@/lib/userApi/syncConfig';
+export type {
+  UserApiSyncConfig,
+  UserApiSyncDataSet,
+  UserApiSyncEntry,
+  UserApiSyncOverrides,
+} from '@/lib/userApi/syncConfig';
 import type {
   apAccessGrant,
   apCharacter,
@@ -335,6 +342,7 @@ export type UserApiTokenRecord = {
     deletedAt: Date | null;
     apiEnabled: boolean;
     apiScopes: ApiScope[];
+    apiSync: UserApiSyncOverrides | null;
   };
   account: {
     userId: number;
@@ -431,7 +439,10 @@ export type UserApiEndpoint =
   | 'structures-item'
   | 'character-waypoint'
   | 'device-start'
-  | 'device-token';
+  | 'device-token'
+  | 'sync'
+  | 'socket-ticket'
+  | 'token-rotate';
 
 /** Outcome label of `user_api_requests_total`. */
 export type UserApiRequestOutcome =
@@ -776,6 +787,8 @@ export type MapApiState = {
   instanceEnabled: boolean;
   apiEnabled: boolean;
   apiScopes: ApiScope[];
+  /** Effective sync config for linked apps on this map. */
+  apiSync: UserApiSyncConfig;
   /** The viewer holds `api_manage`. */
   canManage: boolean;
   /** The viewer's account block; null when not blocked. */

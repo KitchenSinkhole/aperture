@@ -495,9 +495,12 @@ async function broadcastCharacterUpdate(args: BroadcastArgs): Promise<void> {
     systemTrueSec = row?.trueSec ?? null;
   }
   // The bus discriminates by the top-level `task` field — see `src/lib/realtime/bus.ts`.
+  const { nextTransientEventId } = await import('@/lib/realtime/transientEventSeq');
+  const eventId = await nextTransientEventId();
   const envelope = JSON.stringify({
     task: 'characterUpdate',
     load: {
+      eventId,
       characterId: Number(args.characterId),
       characterName: args.characterName,
       userId: args.userId,

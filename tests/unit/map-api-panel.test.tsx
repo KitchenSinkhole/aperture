@@ -124,6 +124,15 @@ function viewerState(overrides: Partial<MapApiState> = {}): MapApiState {
     ownTokens: [tokenItem()],
     mapTokens: null,
     limits: { perMap: 3, perAccount: 20, liveOnAccount: 1 },
+    apiSync: {
+      map: { intervalSec: 30 },
+      signatures: { intervalSec: 30 },
+      notes: { intervalSec: 300 },
+      structures: { intervalSec: 300 },
+      kills: { intervalSec: 60 },
+      pilots: { intervalSec: 10 },
+      massLog: { mode: 'on_demand' },
+    },
     ...overrides,
   };
 }

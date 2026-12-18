@@ -5,7 +5,7 @@
 
 ---
 
-Structures have no `map_id`, so these do **not** use `commitMapEvent`/`ap_map_event` and emit no realtime event — they are a plain REST resource. A structure is editable by people other than its creator, so every mutation is stamped with the acting character in `ap_structure_event` for griefer accountability. All three helpers take `characterId: bigint | null`.
+Structures have no `map_id`, so these do **not** use `commitMapEvent`/`ap_map_event`. After each transaction commits, `notifyStructureIntelChange` (`structureIntelNotify.ts`) fans out live updates on map channels and `/ws/app`. A structure is editable by people other than its creator, so every mutation is stamped with the acting character in `ap_structure_event` for griefer accountability. All three helpers take `characterId: bigint | null`.
 
 Each audit event also carries the row's tenancy (`scope` + the `scope_*` triple) denormalized onto the event row, copied from the structure row inside the same transaction. The event table holds the full pre-delete snapshot, so it must carry the scope itself: on a `delete` the parent row it would otherwise be read from is gone.
 
