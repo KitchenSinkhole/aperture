@@ -45,6 +45,7 @@ function renderConnection(connection: MapConnectionEdge): string {
     `JUMPCLASS=${fmt(connection.jumpMassClass)}`,
     `EOL=${fmt(connection.eolStage)}`,
     `EOLAT=${fmt(connection.eolAt)}`,
+    `EOLSRC=${fmt(connection.eolSource)}`,
     `CREATED=${fmt(connection.createdAt)}`,
     `STATIC=${connection.isStatic}`,
     `ROLLING=${connection.isRolling}`,

@@ -80,6 +80,7 @@ function makeConnection(
     sourceBubbled: false,
     targetBubbled: false,
     eolAt: null,
+    eolSource: null,
     createdAt: new Date(NOW).toISOString(),
   };
 }

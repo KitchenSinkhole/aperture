@@ -78,6 +78,7 @@ function makeConnection(scope: MapConnectionEdge['scope']): MapConnectionEdge {
     sourceBubbled: false,
     targetBubbled: false,
     eolAt: null,
+    eolSource: null,
     createdAt: new Date().toISOString(),
   };
 }
