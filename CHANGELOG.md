@@ -1,5 +1,59 @@
 # Changelog
 
+## v1.4.0
+
+Read the map at a glance and keep chains tidier. Heatmaps shade the map by unscanned signatures, gas and ore sites or recent kills. Maps can now mark a wormhole as probably EOL once it nears the end of its life, for a pilot to confirm. The Routes panel can set your in-game destination and waypoints, and each character gets account-wide tracking controls.
+
+### New features
+
+- **Heatmaps** - open the Heatmap button on the map and pick one of five heatmaps: Unscanned signatures, Gas sites, Ore sites, Kills in the last hour, or Latest kills. Systems glow by how much of it they have, and a key on the map shows the scale. One heatmap shows at a time, an Opacity slider in the same menu fades it in or out, and your choice is saved in this browser for every map. *(Ionis)*
+- **Estimated EOL from wormhole age** - a map manager can tick "Estimate EOL from wormhole age" in Map Settings, Behavior. A wormhole with a known type is then marked EOL on everyone's map 4 hours before its type's lifetime runs out. It shows as an estimate, with an `EOL?` badge and a dashed line, until a pilot confirms it with **Confirm EOL** (in the connection inspector, the right-click menu and the signature table) or clears it. *(MonoliYoda)*
+  - An estimate is never deleted automatically. Only a confirmed EOL counts toward "Delete EOL connections". An estimate nobody confirms stays until the 48-hour expiry removes it, if that is switched on.
+  - Estimates don't post to Discord, and the audit log labels them as estimates. They also show as estimates on public share pages and in the user API.
+  - Off on every map until a manager turns it on.
+- **Set destination and waypoints from the Routes panel** - click a route's destination and pick "Set destination", or "Set route waypoints" for the whole route. Route waypoints go at both ends of every stretch of gates, so your client plots the gate legs and you take the wormholes in between. With several tracked characters you pick which ones, as with "Set destination" on a system. *(Ionis)*
+- **Signature search: Home chain only** - a new "Home chain only" checkbox in Signature Search narrows results to systems reachable from your Home. It starts unticked, so results stay as they were until you tick it. *(Ionis)*
+- **Account-wide tracking controls** - each character in the Characters panel has a menu with **Track on new maps** and **Stop tracking everywhere...**. Untick Track on new maps and Aperture stops adding that character to maps it opens or gains access to, including after re-login or a corp change. Stop tracking everywhere removes the character from tracking on every map and turns Track on new maps off. A button above the roster does it for every character on your account. Each row also shows how many maps the character is tracked on. *(MonoliYoda)* Closes #299, closes #98
+- **Bookmarks panel, for instances with a naming scheme** - when one of your own pilots jumps a mapped wormhole, the Bookmarks panel shows the bookmark name to write on each side, with a copy button. Every corp names bookmarks its own way, so Aperture doesn't ship a naming convention: the panel appears only on instances whose operator has added one. See Upgrading. *(Zac)*
+
+### Fixes
+
+- **Buttons show a pointer cursor again** - buttons across the app had lost the hand cursor on hover. *(NoxideLive)*
+
+### For instance operators
+
+- **Wormhole lifetime data** - when a connection leaves the map, Aperture now records why it went and what state it was in, so you can measure how long wormholes really last on your maps with one SQL query. There is no UI for it. *(MonoliYoda)*
+  - The new `ap_connection_lifecycle` view has one row per removed connection: its wormhole type, the two systems, when it was mapped and removed, its lifetime in hours, its mass and EOL state at the end, whether it was rolled, and whether its EOL was estimated or set by a pilot.
+  - Each row has a `cause`: `manual_removed` (a pilot deleted it), `rolled` (deleted while rolling or at critical mass), `sig_orphaned` (its signature was gone from a fresh probe scan paste, the best evidence of a natural collapse), `eol_reaped` (removed by "Delete EOL connections") or `expired_swept` (removed by the 48-hour expiry).
+  - `last_alive_at` is the last time the hole was known to be open: a tracked jump through it, or a probe scan paste that listed its signature again with "update existing" ticked. The true collapse lies between `last_alive_at` and `died_at`, and `clear_lag_h` is the gap.
+  - Lifetimes count from when the hole was first mapped, not when it spawned, so they read short. Holes added by map import or Thera sync read shortest. A pilot's removal only counts as a collapse time if they removed it promptly.
+  - The data is recorded from this release on, so only connections removed after you upgrade appear in the view.
+  - For example, average lifetime per wormhole type, leaving out rolled holes and 48-hour sweeps:
+
+    ```sql
+    SELECT wormhole_code, count(*) AS holes, round(avg(lifetime_h)::numeric, 1) AS avg_h
+    FROM ap_connection_lifecycle
+    WHERE NOT was_rolled
+      AND cause <> 'expired_swept'
+      AND wormhole_code IS NOT NULL AND wormhole_code <> 'K162'
+    GROUP BY wormhole_code
+    ORDER BY holes DESC;
+    ```
+
+### Upgrading
+
+- Run `pnpm db:migrate` (migrations 0075-0078). These add the per-character Track on new maps setting (on for every existing character), the per-map estimated-EOL switch (off for every map), a record of whether each EOL was estimated or set by a pilot, and the `ap_connection_lifecycle` view. Every EOL already on a map is recorded as set by a pilot. The view reads the existing map history, so creating it is instant.
+- Run `pnpm install`: the heatmaps add `d3-contour`.
+- **To turn on the Bookmarks panel**, write your corp's naming scheme as `src/lib/bookmarking/local.ts` and rebuild. The file is untracked, so `git pull` leaves it alone. `src/lib/bookmarking/types.ts` describes what a scheme receives and returns, and `reference.ts` is an example that prints every field a scheme can read. Without the file, the panel doesn't appear on the map or in the Panels menu.
+- No config changes.
+
+### Contributors
+
+- **Ionis** - heatmaps, Routes panel destination and waypoints, the Home chain only filter
+- **Zac** - the bookmark naming engine and Bookmarks panel
+- **NoxideLive** - the pointer cursor fix
+- **MonoliYoda** - estimated EOL, wormhole lifetime data, account-wide tracking controls
+
 ## v1.3.1
 
 Wormhole mass is easier to read for colour-blind pilots. A new setting swaps the green, amber and red mass colours for blue, amber and magenta, which stay distinct under red-green colour blindness.
