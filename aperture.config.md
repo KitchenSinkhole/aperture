@@ -41,6 +41,7 @@ A frozen `as const` object exposed as a named export. Grouped by concern:
 **Map limits & display**
 - `ROUTE_HUBS` — trade hubs the route module reports jump distance to (EVE system IDs).
 - `MAX_SYSTEMS_PER_MAP` — applied where `ap_map_system.visible = true`.
+- `MAX_NOTES_PER_MAP` — per-map note ceiling, enforced by `createNote`; also the cap on an import file's `notes` array.
 
 **Public map share**
 - `PUBLIC_SNAPSHOT_CACHE_TTL_MS`, `PUBLIC_SNAPSHOT_CACHE_MAX_ENTRIES` — lifetime and LRU size of the viewer-independent share-snapshot cache.
