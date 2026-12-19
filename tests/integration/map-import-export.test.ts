@@ -7,6 +7,7 @@ import {
   apMap,
   apMapConnection,
   apMapEvent,
+  apMapNote,
   apMapSignature,
   apMapSystem,
   universeCategory,
@@ -20,10 +21,12 @@ import {
 import { addSystem } from '@/lib/map/mutations/systems';
 import { createConnection } from '@/lib/map/mutations/connections';
 import { createSignature } from '@/lib/map/mutations/signatures';
+import { createNote } from '@/lib/map/mutations/notes';
 import {
   MAP_EXPORT_VERSION,
   buildMapExport,
   importMapData,
+  mapExportSchema,
   type MapExportFile,
 } from '@/lib/map/transfer';
 
@@ -133,6 +136,18 @@ describe.skipIf(!run)('map import/export — round-trip + remap (real Postgres)'
       expiresAt: new Date(Date.now() + 86_400_000),
     });
     expect(whSig.ok && gasSig.ok).toBe(true);
+
+    const note = await createNote({
+      mapId: sourceMapId,
+      characterId: null,
+      title: 'Bubbled exit',
+      content: 'Drag bubble on the C5 side.',
+      severity: 'red',
+      locked: true,
+      positionX: 300,
+      positionY: -40,
+    });
+    expect(note.ok).toBe(true);
   });
 
   afterAll(async () => {
@@ -147,6 +162,16 @@ describe.skipIf(!run)('map import/export — round-trip + remap (real Postgres)'
     expect(exp.systems).toHaveLength(2);
     expect(exp.connections).toHaveLength(1);
     expect(exp.signatures).toHaveLength(2);
+    expect(exp.notes).toEqual([
+      {
+        title: 'Bubbled exit',
+        content: 'Drag bubble on the C5 side.',
+        severity: 'red',
+        locked: true,
+        positionX: 300,
+        positionY: -40,
+      },
+    ]);
 
     const sysA = exp.systems.find((s) => s.systemId === SYSTEM_A)!;
     expect(sysA).toMatchObject({
@@ -178,9 +203,9 @@ describe.skipIf(!run)('map import/export — round-trip + remap (real Postgres)'
     const result = await importMapData({ mapId: targetMapId, characterId: null, data: exp });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.summary).toEqual({ systems: 2, connections: 1, signatures: 2 });
-    // One event per imported row (2 + 1 + 2).
-    expect(result.data.payloads).toHaveLength(5);
+    expect(result.data.summary).toEqual({ systems: 2, connections: 1, signatures: 2, notes: 1 });
+    // One event per imported row (2 + 1 + 2 + 1).
+    expect(result.data.payloads).toHaveLength(6);
 
     const targetSystems = await db
       .select({ id: apMapSystem.id, systemId: apMapSystem.systemId, alias: apMapSystem.alias })
@@ -220,7 +245,38 @@ describe.skipIf(!run)('map import/export — round-trip + remap (real Postgres)'
     expect(whSig.mapSystemId).toBe(bySystemId.get(SYSTEM_A));
     expect(whSig.mapConnectionId).toBe(targetConn!.id);
 
+    const targetNotes = await db
+      .select({
+        title: apMapNote.title,
+        content: apMapNote.content,
+        severity: apMapNote.severity,
+        locked: apMapNote.locked,
+        positionX: apMapNote.positionX,
+        positionY: apMapNote.positionY,
+      })
+      .from(apMapNote)
+      .where(eq(apMapNote.mapId, targetMapId));
+    expect(targetNotes).toEqual(exp.notes);
+
     await deleteMap(targetMapId);
+  });
+
+  it('an export file without notes still parses', () => {
+    const parsed = mapExportSchema.parse({
+      version: MAP_EXPORT_VERSION,
+      map: {
+        name: 'x',
+        scope: 'all',
+        type: 'private',
+        deleteExpiredConnections: true,
+        deleteEolConnections: true,
+        trackAbyssalJumps: true,
+      },
+      systems: [],
+      connections: [],
+      signatures: [],
+    });
+    expect(parsed.notes).toEqual([]);
   });
 
   it('import skips connections whose endpoints do not resolve', async () => {
@@ -272,12 +328,13 @@ describe.skipIf(!run)('map import/export — round-trip + remap (real Postgres)'
         },
       ],
       signatures: [],
+      notes: [],
     };
 
     const result = await importMapData({ mapId: targetMapId, characterId: null, data });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.summary).toEqual({ systems: 1, connections: 0, signatures: 0 });
+    expect(result.data.summary).toEqual({ systems: 1, connections: 0, signatures: 0, notes: 0 });
 
     const conns = await db
       .select({ id: apMapConnection.id })
@@ -298,6 +355,7 @@ async function deleteMap(id: bigint) {
       sql`${apMapSignature.mapSystemId} IN (SELECT id FROM ap_map_system WHERE map_id = ${id})`,
     );
   await db.delete(apMapConnection).where(eq(apMapConnection.mapId, id));
+  await db.delete(apMapNote).where(eq(apMapNote.mapId, id));
   await db.delete(apMapSystem).where(eq(apMapSystem.mapId, id));
   await db.delete(apMapEvent).where(eq(apMapEvent.mapId, id));
   await db.delete(apMap).where(eq(apMap.id, id));

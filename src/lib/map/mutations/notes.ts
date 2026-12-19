@@ -23,6 +23,8 @@ export type CreateNoteInput = {
   severity: NoteSeverity;
   positionX: number;
   positionY: number;
+  locked?: boolean;
+  tx?: Tx;
 };
 
 /** Fields a client may change on a note. Omitted keys are left untouched. */
@@ -69,6 +71,7 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.created',
+    tx: input.tx,
     mutate: async (tx) => {
       const now = new Date();
       const [note] = await tx
@@ -78,6 +81,7 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
           title: input.title,
           content: input.content,
           severity: input.severity,
+          locked: input.locked ?? false,
           positionX: input.positionX,
           positionY: input.positionY,
           createdByCharacterId: input.characterId,
