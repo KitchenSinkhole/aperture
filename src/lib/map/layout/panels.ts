@@ -1,4 +1,5 @@
 import type { Layout } from 'react-grid-layout';
+import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import type { Breakpoint, MapLayoutConfig, PanelGroup, PanelId, StoredMapLayout } from '@/types';
 
 // Single source of truth for the map dashboard's panels and their default
@@ -21,8 +22,8 @@ export interface PanelDef {
   minH: number;
 }
 
-/** Registry of every panel, in DOM source order (drives single-column stacking). */
-export const PANELS: PanelDef[] = [
+/** Every panel id the app knows, in DOM source order, whether or not this deployment offers it. */
+const ALL_PANELS: PanelDef[] = [
   { id: 'canvas', title: 'Map', defaultVisible: true, minW: 4, minH: 6 },
   { id: 'signatures', title: 'Signatures', defaultVisible: true, minW: 6, minH: 3 },
   { id: 'sigSearch', title: 'Signature Search', defaultVisible: true, minW: 4, minH: 3 },
@@ -38,26 +39,45 @@ export const PANELS: PanelDef[] = [
   { id: 'bookmarks', title: 'Bookmarks', defaultVisible: true, minW: 1, minH: 2 },
 ];
 
+// The built-in bookmark scheme is a field dump too long for an in-game name, so
+// the panel is only useful once a deployment installs its own `local.ts`.
+const isAvailable = (id: PanelId) => id !== 'bookmarks' || bookmarkSchemeInstalled;
+
+/** Ids of every panel the app knows, offered here or not: what a stored layout may name. */
+export const ALL_PANEL_IDS: PanelId[] = ALL_PANELS.map((p) => p.id);
+
+/**
+ * Known panels this deployment doesn't offer. A stored layout keeps their
+ * groups, grid items and `hidden` entries untouched, so the user's arrangement
+ * returns if the panel is offered again; renderers treat them as hidden.
+ */
+export const UNOFFERED_PANEL_IDS: PanelId[] = ALL_PANEL_IDS.filter((id) => !isAvailable(id));
+
+/** Registry of the panels this deployment offers, in DOM source order (drives single-column stacking). */
+export const PANELS: PanelDef[] = ALL_PANELS.filter((p) => isAvailable(p.id));
+
 // Right-column modules, in display order (everything except canvas + signatures).
-const RIGHT_COLUMN: PanelId[] = [
-  'sigSearch',
-  'inspector',
-  'route',
-  'intel',
-  'structure',
-  'killStats',
-  'systemGraph',
-  'systemKillboard',
-  'tags',
-  'thera',
-  'bookmarks',
-];
+const RIGHT_COLUMN: PanelId[] = (
+  [
+    'sigSearch',
+    'inspector',
+    'route',
+    'intel',
+    'structure',
+    'killStats',
+    'systemGraph',
+    'systemKillboard',
+    'tags',
+    'thera',
+    'bookmarks',
+  ] satisfies PanelId[]
+).filter(isAvailable);
 
 /** Per-panel resize floors, keyed by id. Authoritative — re-applied to stored
  * layouts at render time so lowering a panel's `minW`/`minH` takes effect for
  * existing saved layouts without disturbing their persisted positions. */
 export const PANEL_MIN: Record<PanelId, { minW: number; minH: number }> = Object.fromEntries(
-  PANELS.map((p) => [p.id, { minW: p.minW, minH: p.minH }]),
+  ALL_PANELS.map((p) => [p.id, { minW: p.minW, minH: p.minH }]),
 ) as Record<PanelId, { minW: number; minH: number }>;
 
 /** Stack a column of panels at a fixed x/width, returning their layout items. */

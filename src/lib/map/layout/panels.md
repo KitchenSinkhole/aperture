@@ -15,10 +15,16 @@
 `Record<Breakpoint, number>` — `{ lg: 12, md: 8, sm: 4 }`. Column count per breakpoint.
 
 ### PANELS
-`PanelDef[]` — the registry of every panel in DOM source order (which drives single-column `sm` stacking). Each `PanelDef` is `{ id: PanelId; title: string; defaultVisible: boolean; minW: number; minH: number }`. Order: canvas, signatures, sigSearch (displayed as "Signature Search"), inspector, route, intel, structure, killStats, systemGraph, systemKillboard, tags, thera (displayed as "Eve-Scout"), bookmarks. `minW`/`minH` are the per-panel resize floors **in grid columns/rows** (not px) — edit them here to change how small a panel can be dragged.
+`PanelDef[]` — the registry of the panels this deployment offers, in DOM source order (which drives single-column `sm` stacking). `bookmarks` is offered only when `bookmarkSchemeInstalled` (a deployment's `local.ts` scheme is present); otherwise it is absent here, from `DEFAULT_MAP_LAYOUT`, and from the Panels menu. Each `PanelDef` is `{ id: PanelId; title: string; defaultVisible: boolean; minW: number; minH: number }`. Order: canvas, signatures, sigSearch (displayed as "Signature Search"), inspector, route, intel, structure, killStats, systemGraph, systemKillboard, tags, thera (displayed as "Eve-Scout"), bookmarks. `minW`/`minH` are the per-panel resize floors **in grid columns/rows** (not px) — edit them here to change how small a panel can be dragged.
+
+### ALL_PANEL_IDS
+`PanelId[]` — every panel id the app knows, offered by this deployment or not. The set a stored layout may name (`mapLayoutConfigSchema` validates against it).
+
+### UNOFFERED_PANEL_IDS
+`PanelId[]` — the known panel ids this deployment doesn't offer (`bookmarks` without a bookmark scheme). Stored layouts keep their groups, grid items and `hidden` entries; `MapCanvas` renders them as hidden, so a user's arrangement returns unchanged when the panel is offered again.
 
 ### PANEL_MIN
-`Record<PanelId, { minW: number; minH: number }>` — the resize floors derived from `PANELS`. Authoritative: `MapLayoutGrid` re-applies these over each stored layout item at render time, so lowering a floor takes effect for already-saved per-account layouts without disturbing their persisted positions.
+`Record<PanelId, { minW: number; minH: number }>` — the resize floors for every known panel id. Authoritative: `MapLayoutGrid` re-applies these over each stored layout item at render time, so lowering a floor takes effect for already-saved per-account layouts without disturbing their persisted positions.
 
 ### DEFAULT_MAP_LAYOUT
 `MapLayoutConfig` — the fallback used when `ap_user.map_layout` is NULL. The built-in fixed layout: a tall `canvas` top-left, full-width `signatures` beneath it, and the info modules stacked in a right column. Built per breakpoint — `lg`/`md` via `wideLayout(cols)` (left canvas+signatures, right module stack), `sm` via a single-column stack in registry order. `groups` holds one singleton group per layout item (`id === its PanelId`); `hidden: []`.

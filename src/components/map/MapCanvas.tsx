@@ -154,6 +154,7 @@ import { MapSignatureIndicatorProvider } from './MapSignatureIndicatorContext';
 import { SignaturePasteHotkey } from './SignaturePasteHotkey';
 import { TransitSignaturePrompt } from './TransitSignaturePrompt';
 import { BookmarkTransitBridge, useBookmarkTransit } from './BookmarkTransitBridge';
+import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import { MapTravelProvider, TravelBridge } from './MapTravelContext';
 import { MapUnderglowProvider } from './MapUnderglowContext';
 import { MapUnderglowBridge } from './MapUnderglowBridge';
@@ -174,6 +175,7 @@ import {
   PANELS,
   PANEL_COLS,
   PANEL_MIN,
+  UNOFFERED_PANEL_IDS,
   dedupeGroups,
   ensurePanelsPlaced,
   migrateLayout,
@@ -2011,8 +2013,11 @@ export function MapCanvas({
   // One grid cell per group in the active breakpoint whose members aren't all
   // hidden. `layout.groups[breakpoint]` may be undefined before the first
   // breakpoint report resolves against a hand-authored blob.
+  // Panels this deployment doesn't offer render as hidden without leaving the
+  // stored layout, so the user's arrangement survives a build that lacks them.
+  const renderHidden = [...layout.hidden, ...UNOFFERED_PANEL_IDS];
   const visibleGroups = (layout.groups[breakpoint] ?? []).filter((g) =>
-    g.members.some((m) => !layout.hidden.includes(m)),
+    g.members.some((m) => !renderHidden.includes(m)),
   );
 
   // The JSX for one panel's body. The canvas keeps its own positioned wrapper
@@ -2299,7 +2304,9 @@ export function MapCanvas({
                 <TravelBridge systems={viewData.systems} connections={viewData.connections} />
               )}
               <MapUnderglowBridge systems={viewData.systems} mapId={data.map.id} />
-              <BookmarkTransitBridge onTraversal={onBookmarkTraversal} />
+              {bookmarkSchemeInstalled && (
+                <BookmarkTransitBridge onTraversal={onBookmarkTraversal} />
+              )}
               {(pilotArrivedOn || pilotLeftOn) && (
                 <PresenceSoundBridge
                   mapId={mapId}
@@ -2444,7 +2451,7 @@ export function MapCanvas({
                       <div key={g.id}>
                         <MapPanelGroup
                           group={g}
-                          hidden={layout.hidden}
+                          hidden={renderHidden}
                           onSetActive={handleSetActiveTab}
                           onHideMember={handleHide}
                           renderContent={panelContent}
