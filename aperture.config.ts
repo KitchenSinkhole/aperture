@@ -179,6 +179,12 @@ export const apertureConfig = {
   /** Per-map system ceiling, enforced where `ap_map_system.visible = true`. */
   MAX_SYSTEMS_PER_MAP: 400,
 
+  /**
+   * Per-map note ceiling, enforced by `createNote`. Also caps an import file's
+   * `notes` array, so any map this app exports passes its own import check.
+   */
+  MAX_NOTES_PER_MAP: 1000,
+
   /** Max length of a map note's `title` (the on-node label). Enforced app-layer (Zod). */
   MAP_NOTE_TITLE_MAX_LENGTH: 20,
 

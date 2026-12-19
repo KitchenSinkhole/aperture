@@ -135,7 +135,7 @@ export const mapExportSchema = z.object({
   connections: z.array(exportConnectionSchema).max(4000),
   signatures: z.array(exportSignatureSchema).max(8000),
   // Optional+default so export files predating map notes still import.
-  notes: z.array(exportNoteSchema).max(1000).optional().default([]),
+  notes: z.array(exportNoteSchema).max(apertureConfig.MAX_NOTES_PER_MAP).optional().default([]),
 });
 
 export type MapExportFile = z.infer<typeof mapExportSchema>;

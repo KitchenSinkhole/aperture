@@ -3,6 +3,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, pool } from '@/db/client';
+import { apertureConfig } from '../../aperture.config';
 import {
   apMap,
   apMapConnection,
@@ -277,6 +278,38 @@ describe.skipIf(!run)('map import/export — round-trip + remap (real Postgres)'
       signatures: [],
     });
     expect(parsed.notes).toEqual([]);
+  });
+
+  it('a map at the note ceiling refuses another note and still exports an importable file', async () => {
+    const [target] = await db
+      .insert(apMap)
+      .values({ name: TARGET_MAP_NAME, scope: 'all', type: 'private' })
+      .returning({ id: apMap.id });
+    const targetMapId = target!.id;
+
+    await db.insert(apMapNote).values(
+      Array.from({ length: apertureConfig.MAX_NOTES_PER_MAP }, (_, i) => ({
+        mapId: targetMapId,
+        title: `n${i}`,
+      })),
+    );
+
+    const over = await createNote({
+      mapId: targetMapId,
+      characterId: null,
+      title: 'One too many',
+      content: null,
+      severity: 'neutral',
+      positionX: 0,
+      positionY: 0,
+    });
+    expect(over.ok).toBe(false);
+
+    const exp = await buildMapExport(targetMapId);
+    expect(exp.notes).toHaveLength(apertureConfig.MAX_NOTES_PER_MAP);
+    expect(mapExportSchema.safeParse(exp).success).toBe(true);
+
+    await deleteMap(targetMapId);
   });
 
   it('import skips connections whose endpoints do not resolve', async () => {
