@@ -46,6 +46,13 @@ const isAvailable = (id: PanelId) => id !== 'bookmarks' || bookmarkSchemeInstall
 /** Ids of every panel the app knows, offered here or not: what a stored layout may name. */
 export const ALL_PANEL_IDS: PanelId[] = ALL_PANELS.map((p) => p.id);
 
+/**
+ * Known panels this deployment doesn't offer. A stored layout keeps their
+ * groups, grid items and `hidden` entries untouched, so the user's arrangement
+ * returns if the panel is offered again; renderers treat them as hidden.
+ */
+export const UNOFFERED_PANEL_IDS: PanelId[] = ALL_PANEL_IDS.filter((id) => !isAvailable(id));
+
 /** Registry of the panels this deployment offers, in DOM source order (drives single-column stacking). */
 export const PANELS: PanelDef[] = ALL_PANELS.filter((p) => isAvailable(p.id));
 
@@ -301,20 +308,4 @@ export function dedupeGroups(config: MapLayoutConfig): MapLayoutConfig {
     }
   }
   return changed ? { ...config, layouts, groups } : config;
-}
-
-/**
- * Load-time normaliser: strips every panel this deployment doesn't offer from a
- * stored layout (its groups, grid items and `hidden`), so a layout saved where
- * the panel was offered renders without it. Returns the input unchanged when
- * the layout names no such panel.
- */
-export function dropUnavailablePanels(config: MapLayoutConfig): MapLayoutConfig {
-  const unavailable = ALL_PANEL_IDS.filter((id) => !isAvailable(id));
-  let next = config;
-  for (const id of unavailable) next = removePanelFromLayout(next, id);
-  if (next.hidden.some((id) => !isAvailable(id))) {
-    next = { ...next, hidden: next.hidden.filter(isAvailable) };
-  }
-  return next;
 }

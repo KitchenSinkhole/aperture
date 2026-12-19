@@ -20,6 +20,9 @@
 ### ALL_PANEL_IDS
 `PanelId[]` — every panel id the app knows, offered by this deployment or not. The set a stored layout may name (`mapLayoutConfigSchema` validates against it).
 
+### UNOFFERED_PANEL_IDS
+`PanelId[]` — the known panel ids this deployment doesn't offer (`bookmarks` without a bookmark scheme). Stored layouts keep their groups, grid items and `hidden` entries; `MapCanvas` renders them as hidden, so a user's arrangement returns unchanged when the panel is offered again.
+
 ### PANEL_MIN
 `Record<PanelId, { minW: number; minH: number }>` — the resize floors for every known panel id. Authoritative: `MapLayoutGrid` re-applies these over each stored layout item at render time, so lowering a floor takes effect for already-saved per-account layouts without disturbing their persisted positions.
 
@@ -58,14 +61,6 @@ Repair normaliser run in the seed/import pipeline (after `migrateLayout`, before
 - `config` — a migrated layout config.
 
 **Returns:** The de-duplicated config. Returns the input **unchanged by reference** when every panel already appears once per breakpoint.
-
-### dropUnavailablePanels(config: MapLayoutConfig): MapLayoutConfig
-Load-time normaliser run after `dedupeGroups` and before `ensurePanelsPlaced` when seeding layout state and on import. Removes every panel this deployment doesn't offer from the layout (via `removePanelFromLayout`, so its tab, group and grid item go) and from `hidden`, so a layout saved where the panel was offered renders without it.
-
-**Parameters:**
-- `config` — a migrated, deduped layout.
-
-**Returns:** The config without unoffered panels. Returns the input **unchanged by reference** when it names none.
 
 ### PanelDef (type)
 `{ id: PanelId; title: string; defaultVisible: boolean; minW: number; minH: number }`.

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MAP_LAYOUT,
   PANELS,
+  UNOFFERED_PANEL_IDS,
   dedupeGroups,
-  dropUnavailablePanels,
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
@@ -36,9 +36,7 @@ describe('migrateLayout', () => {
       { id: 'canvas', members: ['canvas'], active: 'canvas' },
       { id: 'signatures', members: ['signatures'], active: 'signatures' },
     ]);
-    expect(migrated.groups.md).toEqual([
-      { id: 'canvas', members: ['canvas'], active: 'canvas' },
-    ]);
+    expect(migrated.groups.md).toEqual([{ id: 'canvas', members: ['canvas'], active: 'canvas' }]);
     // Every group's active tab is its sole member, whose id is the group id.
     for (const bp of ['lg', 'md', 'sm'] as const) {
       for (const g of migrated.groups[bp]) {
@@ -156,45 +154,64 @@ describe('Bookmarks panel availability', () => {
   });
 });
 
-describe('dropUnavailablePanels', () => {
-  it.skipIf(bookmarkSchemeInstalled)(
-    'strips a panel this deployment does not offer from groups, grid items and hidden',
-    () => {
-      const base = migrateLayout(DEFAULT_MAP_LAYOUT);
-      const thera = base.groups.lg.find((g) => g.id === 'thera')!;
-      const config: MapLayoutConfig = {
-        ...base,
-        groups: {
-          ...base.groups,
-          // Tabbed in lg, its own cell in md.
-          lg: base.groups.lg.map((g) =>
-            g === thera ? { ...g, members: ['thera', 'bookmarks'], active: 'bookmarks' } : g,
-          ),
-          md: [...base.groups.md, { id: 'bookmarks', members: ['bookmarks'], active: 'bookmarks' }],
-        },
-        layouts: {
-          ...base.layouts,
-          md: [...base.layouts.md, { i: 'bookmarks', x: 0, y: 99, w: 4, h: 4 }],
-        },
-        hidden: ['bookmarks'],
-      };
-      const dropped = dropUnavailablePanels(config);
-      for (const bp of ['lg', 'md', 'sm'] as const) {
-        expect(dropped.groups[bp].some((g) => g.members.includes('bookmarks'))).toBe(false);
-        expect(dropped.layouts[bp].some((i) => i.i === 'bookmarks')).toBe(false);
-      }
-      expect(dropped.groups.lg.find((g) => g.id === 'thera')).toEqual({
-        id: 'thera',
-        members: ['thera'],
-        active: 'thera',
-      });
-      expect(dropped.hidden).toEqual([]);
-    },
-  );
+describe('unoffered panels in a stored layout', () => {
+  // A layout saved where Bookmarks was offered: tabbed into Thera in lg, its own
+  // cell in md, and hidden by the user.
+  function savedWithBookmarks(): MapLayoutConfig {
+    const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+    const withoutBookmarks = (bp: 'lg' | 'md' | 'sm') =>
+      base.groups[bp].filter((g) => !g.members.includes('bookmarks'));
+    return {
+      ...base,
+      groups: {
+        lg: withoutBookmarks('lg').map((g) =>
+          g.id === 'thera' ? { ...g, members: ['thera', 'bookmarks'], active: 'bookmarks' } : g,
+        ),
+        md: [
+          ...withoutBookmarks('md'),
+          { id: 'bookmarks', members: ['bookmarks'], active: 'bookmarks' },
+        ],
+        sm: withoutBookmarks('sm'),
+      },
+      layouts: {
+        ...base.layouts,
+        md: [
+          ...base.layouts.md.filter((i) => i.i !== 'bookmarks'),
+          { i: 'bookmarks', x: 0, y: 99, w: 4, h: 4 },
+        ],
+      },
+      hidden: ['bookmarks'],
+    };
+  }
 
-  it('is referentially stable when the layout names only offered panels', () => {
-    const complete = migrateLayout(DEFAULT_MAP_LAYOUT);
-    expect(dropUnavailablePanels(complete)).toBe(complete);
+  it('lists exactly the known panels this deployment does not offer', () => {
+    expect(UNOFFERED_PANEL_IDS).toEqual(bookmarkSchemeInstalled ? [] : ['bookmarks']);
+  });
+
+  it('survives the load pipeline untouched, so the arrangement returns when the panel is offered again', () => {
+    const saved = savedWithBookmarks();
+    const parsed = mapLayoutConfigSchema.parse(saved);
+    const loaded = ensurePanelsPlaced(dedupeGroups(migrateLayout(parsed)));
+    expect(loaded.groups.lg.find((g) => g.id === 'thera')).toEqual({
+      id: 'thera',
+      members: ['thera', 'bookmarks'],
+      active: 'bookmarks',
+    });
+    expect(loaded.groups.md).toContainEqual({
+      id: 'bookmarks',
+      members: ['bookmarks'],
+      active: 'bookmarks',
+    });
+    expect(loaded.layouts.md).toContainEqual({ i: 'bookmarks', x: 0, y: 99, w: 4, h: 4 });
+    expect(loaded.hidden).toEqual(['bookmarks']);
+  });
+
+  it.skipIf(bookmarkSchemeInstalled)('is not auto-placed when missing from a stored layout', () => {
+    const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+    const placed = ensurePanelsPlaced(base);
+    for (const bp of ['lg', 'md', 'sm'] as const) {
+      expect(placed.groups[bp].some((g) => g.members.includes('bookmarks'))).toBe(false);
+    }
   });
 });
 
