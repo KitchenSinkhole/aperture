@@ -10,7 +10,11 @@ import {
   EsiHttpError,
   EsiTokenTransientError,
 } from '@/lib/esi/client';
-import { pruneTrackingForLostAccess, seedTrackingForGainedAccess } from '../tracking';
+import {
+  pruneTrackingForLostAccess,
+  seedTrackingForGainedAccess,
+  snapshotSeededMapAccess,
+} from '../tracking';
 import { withInstrumentation } from '../withInstrumentation';
 import type { JobModule } from '../registry';
 
@@ -41,13 +45,14 @@ import type { JobModule } from '../registry';
  *      authz), then `pruneTrackingForLostAccess` — dropping their tracking
  *      on maps they can no longer view and broadcasting `characterLogout` — then
  *      `seedTrackingForGainedAccess`, the mirror that re-tracks them on already-
- *      seeded maps they can now view (corp re-join / move into a corp with map
- *      access). This is what makes a pilot who left the owning corp lose
- *      corp/alliance maps and disappear from the roster (and a re-joining one
- *      come back tracked), bounded by ESI's ~1h cache + the cron tick. A re-join
- *      immediately followed by a fresh login is instead covered at login —
- *      `auth.ts` calls `seedTrackingForGainedAccess` there, because the login's
- *      own `syncCharacterAuthz` freshens the cache so this sweep sees no diff.
+ *      seeded maps they could not view before the sync (corp re-join / move
+ *      into a corp with map access). This is what makes a pilot who left the
+ *      owning corp lose corp/alliance maps and disappear from the roster (and a
+ *      re-joining one come back tracked), bounded by ESI's ~1h cache + the cron
+ *      tick. A re-join immediately followed by a fresh login is instead covered
+ *      at login — `auth.ts` calls `seedTrackingForGainedAccess` there, because
+ *      the login's own `syncCharacterAuthz` freshens the cache so this sweep
+ *      sees no diff.
  *
  *   4. **Presence retention.** One indexed `DELETE FROM ap_character_presence
  *      WHERE ended_at < now() - PRESENCE_RETENTION_DAYS`. A mostly-no-op
@@ -182,6 +187,7 @@ async function syncAffiliationsAndRevoke(): Promise<{
     if (!corpChanged && !allianceChanged) continue;
 
     changed += 1;
+    const viewableBefore = await snapshotSeededMapAccess(c.id);
     // Recompute the full derived-authority state (corp/alliance + director,
     // titles, alliance executor, authz_level) before re-checking view access —
     // a corp change invalidates all of them — then prune now-inaccessible maps.
@@ -191,7 +197,7 @@ async function syncAffiliationsAndRevoke(): Promise<{
     // Mirror of the prune: a corp re-join (or move into a new corp/alliance
     // with map access) re-tracks the pilot on already-seeded maps without
     // needing a fresh login.
-    const { seededMapIds } = await seedTrackingForGainedAccess(c.id);
+    const { seededMapIds } = await seedTrackingForGainedAccess(c.id, viewableBefore);
     seeded += seededMapIds.length;
   }
   return { scanned: characters.length, changed, pruned, seeded };

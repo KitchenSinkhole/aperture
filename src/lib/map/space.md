@@ -6,4 +6,4 @@
 ---
 
 ### isWormholeSystem(system: MapSystemNode): boolean
-True when the system has statics or its name matches `J######`. Used by `KillStatsModule` and `SystemGraphModule` to render an "n/a in wormhole space" state instead of fetching K-space stats. Type-only import of `MapSystemNode` (no runtime dependency on the server-only `loadMap`).
+True when the system has statics or its name matches `J######`. Used by `KillStatsModule` and `SystemGraphModule` to render an "n/a in wormhole space" state instead of fetching K-space stats, and by `computeScanHeat`. Type-only import of `MapSystemNode` (no runtime dependency on the server-only `loadMap`).

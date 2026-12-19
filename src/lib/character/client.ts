@@ -7,14 +7,23 @@ import { requestJson } from '@/lib/http/fetchJson';
  */
 
 /**
- * Set `destinationId` (an EVE solar-system id) as the autopilot destination on
- * the given character's in-game route, clearing any existing waypoints. Backs
- * the "Set destination" context-menu action. The character must belong to the
- * signed-in user.
+ * Replace the given character's in-game route with `destinationIds` (EVE
+ * solar-system ids), in order. The character must belong to the signed-in user.
  */
-export function setWaypointOnServer(args: {
+export function setWaypointsOnServer(args: {
+  characterId: number;
+  destinationIds: number[];
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  return requestJson<{ ok: true }>('POST', '/api/character/waypoint', args);
+}
+
+/** Make `destinationId` the sole destination on the character's in-game route. */
+export function setWaypointOnServer({
+  characterId,
+  destinationId,
+}: {
   characterId: number;
   destinationId: number;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  return requestJson<{ ok: true }>('POST', '/api/character/waypoint', args);
+  return setWaypointsOnServer({ characterId, destinationIds: [destinationId] });
 }
