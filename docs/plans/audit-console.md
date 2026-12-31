@@ -169,7 +169,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 4 — Previous values at job, topology and map-settings sites
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 68fa8990
 **Goal:** The update events committed outside the wrappers record previous values the same way.
 **References:** `src/lib/map/mutations/core.md` (`mutate`'s `audit` argument, where `prev` is recorded), `src/lib/jobs/tasks/autoEol.md`, `src/lib/jobs/locationCommit.md`, `src/lib/map/ensureTopology.md`, `src/app/(app)/actions/map.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`)
 **Touches:** `src/lib/jobs/tasks/autoEol.ts`, `src/lib/jobs/locationCommit.ts`, `src/lib/map/ensureTopology.ts`, `src/app/(app)/actions/map.ts` (`map.update`) (only the sites whose event changes a described field)
@@ -321,3 +321,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 3, for Stage 6: a complete update row can still have a null `audit`, so a missing `audit.prev` does not by itself mean "not backfilled yet". Edits of only a signature's ID, class kind or activity override have no canonical key, and a previous signature type with no wormhole code is left out as unknown.
 - Stage 3: a site that reads previous values with a plain `SELECT` before its `UPDATE` records a stale one when two edits race (six parallel tag edits all recorded the same value). The wrappers read with `FOR NO KEY UPDATE`, the lock the update takes anyway; `FOR UPDATE` would also block inserts that reference the row.
 - Stage 3 review: some existing suites destroy dev-DB rows they did not create. `jobs/sov-fw-refresh` empties `universe_sovereignty_map` and `universe_faction_war_system`; `jobs/housekeeping`, `jobs/instrumentation` and `webhook-dispatch` clear all of `ap_job_run`. Never run `tests/integration/jobs` or the whole DB suite against the dev DB: use a throwaway container, and on the dev DB run only the stage's own test files. `tracking-toggle` and `tracking-seed` also fail there without this plan's changes.
+- Stage 4: a `map.update` with no changes to list is normal. A save of only the tagging settings carries just the map id (`audit` null), and a resubmit of unchanged values lists nothing (`audit.prev` set, `changed` empty). Both have a descriptor, so the feed must render a row with an empty change list.
+- Stage 4: `locationCommit.ts` and `ensureTopology.ts` also emit `system.added` and `connection.create`, which describe no changed field and record no `audit.prev`. For Stages 6 and 14: one connection can have several `connection.create` events, because traversing a dormant hole re-broadcasts it with its full current state, and `restoreConnection.ts` re-broadcasts one too. Only the first is its birth.
+- Stage 4: a second `pnpm dev` in this directory refuses to start while one is running. To check the job runner for a `server-only` crash, run `pnpm build`, then `pnpm start` with `NODE_ENV=production` (without it `server.ts` starts a dev server), another `PORT` and a throwaway `DATABASE_URL`: it boots the same `server.ts` under bare tsx.
