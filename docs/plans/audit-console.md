@@ -1,0 +1,311 @@
+# Audit Console
+
+**Goal:** Replace the in-map audit dialog with a full audit page at `/map/<id>/audit` whose search, filters, time controls and per-entity lifespan view can pinpoint any event among millions.
+
+**References:** CLAUDE.md: exactly one `INSERT INTO ap_map_event` per mutation (and its exception for a column that never crosses the wire), history lives in `ap_map_event`, the WebSocket is broadcast-only, shared types live in `src/types/index.ts`, Zod at boundaries, all time columns `timestamptz`.
+- `src/db/schema/ap/map_event.md`, `src/lib/map/mutations/core.md` (`commitMapEvent`, the single insert site)
+- `src/lib/realtime/protocol.md` (`mapEventPayloadSchema`, the kind vocabulary)
+- `src/lib/map/audit.md`, `src/app/api/map/[mapId]/audit/route.md`, `src/components/map/manage/MapAuditBrowser.md` (the surface being replaced)
+- `src/lib/auth/blackout.md` (actor hiding)
+- **Design reference:** `docs/plans/audit-console/Main.dc.html`, `Trace.dc.html`, `Controls.dc.html`. These are the approved mock-ups, kept as source: read them for layout, labels, colours and sample rows. They load a canvas runtime (`./support.js`) and do not open standalone in a browser. The template between `<x-dc>` tags is the markup; the `<script type="text/x-dc">` block is mock logic over invented data, not code to port.
+
+---
+
+## What is wrong today
+
+Measured on a live map with about two million events, roughly 11k a day:
+
+- **Search does not match what is shown.** `q` runs `ILIKE` over five raw payload keys. The Detail text is rendered after the query from resolved names, so a system name finds only its `system.added` rows and none of the signature or connection events in it. A wormhole type shown in Detail found nothing.
+- **Search is slow.** 2.5 to 9 s per search: a sequential `ILIKE` over `jsonb` across every partition.
+- **Every first page costs about 1 s**, because `listAuditActors` runs a `GROUP BY` over the whole map on each first page, including each 3 s auto-refresh tick.
+- **Time is coarse.** From and To are date-only and local. The When column is relative and goes negative when the browser clock trails the server.
+- **No sort**, newest first only. No way to follow one entity through its life.
+- **Noise.** A signature paste writes one row per signature (the newest 100 rows were 22 actions). "Deletions only" is dominated by the signature reaper.
+- **Unused data.** `connection.delete` carries a death snapshot (cause, age, mass, EOL) that the log never shows.
+- **Bugs.** Markdown markers leak into Detail. Auto-refresh replaces the row list and drops pages loaded with "Load more".
+
+---
+
+## Design
+
+### Decisions
+
+- **The audit log moves to its own page.** The dialog and its API are deleted, not kept as a lighter twin. Two surfaces would mean two query paths, and the simple one would either keep today's search semantics or need the whole new backend anyway. The toolbar "Audit log" button becomes a link that opens the page in a new tab, so the map stays open. Quick access from the map comes from context-menu "History" links that deep-link into the lifespan view (Stage 18).
+- **Automation is hidden by default.** A URL with no `q` parameter means the query `-source:automation`. An explicit empty `q=` means no filters.
+- **The default range is the last 24 hours.** Every query is bounded by a range unless the user picks "All".
+- **Sorting is by time only**, newest or oldest first. Other columns are narrowed with filters and facet counts.
+- **Bursts are grouped in the client**, not stored.
+
+### Page and URL
+
+- `/map/<id>/audit` is the log. `/map/<id>/audit/trace/<type>/<subjectId>` is the lifespan of one entity, `type` being `system`, `connection`, `signature` or `note`.
+- Both are gated by the `audit_view` capability, like the API. A viewer without it gets the same not-found state the map page uses.
+- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `sort=asc`, `tz=local`, `event=<id>` (the open detail panel). Defaults are omitted.
+- Page layout follows `Main.dc.html`: header with EVE/Local switch and Live toggle, query bar, facet row, time card with histogram, result line with "Group bursts" and sort, then the table beside a detail panel.
+
+### Row model
+
+Every event renders from one structured descriptor instead of a sentence, so each part is separately clickable and searchable.
+
+| Field | Meaning |
+|---|---|
+| `subjectType` | `system`, `connection`, `signature`, `note`, `map`, `access` (`share.*` and `api.*` file under `access`) |
+| `subjectId` | the entity's id (`payload.id`) for the first four types, else null |
+| `action` | `added`, `changed` or `removed` |
+| `verb`, `noun` | display words: "Added" + "signature", "Granted" + "audit-log access", "Published" + "share link" |
+| `targets` | ordered chips: a signature ID, system names, a note or link title |
+| `changes` | `{ key, label, from, to }` per changed field. `from` is null when the previous value is unknown |
+| `note` | trailing plain text, for example "combat site" or the death facts of a removed connection |
+| `systemIds` | every `ap_map_system` id the event touches |
+
+- `action` for kinds that are not plain create/update/delete: `access.granted`, `share.created`, `api.enabled`, `api.token_created`, `map.create` are `added`. `access.revoked`, `share.revoked`, `api.disabled`, `api.token_revoked`, `map.purge` and a soft-deleting `map.delete` are `removed`. `map.update`, `map.restore`, a restoring `map.delete`, `api.scopes_changed` and `api.token_suspended` are `changed`.
+- A removed connection shows its death snapshot: cause, time lived, mass and EOL at removal, hole type.
+- A previous value that is known to be empty renders as a dash. A previous value that is unknown (events written before Stage 3) renders the new value alone.
+- Canonical field keys, used by `changed` and by the `field:` filter: system `status`, `alias`, `tag`, `intel`, `locked`, `rally`; connection `scope`, `mass`, `size`, `eol`, `rolling`, `preserve_mass`, `static`, `bubble`; signature `group`, `type`, `name`, `leads_to`, `notes`, `lifetime`; note `title`, `body`, `severity`, `locked`; map `name`, `settings`.
+- The actor is the account main (as today) plus the acting character when it differs, shown as "as <alt>".
+- Timestamps show as `MM-DD HH:MM:SS.mmm` in EVE time by default. The table never shows relative time. The detail panel shows an age computed against the server's clock, which each response carries.
+
+### Storage
+
+`ap_map_event` gains five columns in migration 0079. `fn_map_event_notify` publishes `NEW.payload` only, so none of them crosses the wire or counts against the 8 KB notify ceiling.
+
+| Column | Type | Content |
+|---|---|---|
+| `subject_id` | `bigint` NULL | the descriptor's `subjectId` |
+| `system_ids` | `bigint[]` NOT NULL DEFAULT `'{}'` | the descriptor's `systemIds` |
+| `changed` | `text[]` NOT NULL DEFAULT `'{}'` | canonical keys of the changed fields |
+| `search_text` | `text` NULL | lower-cased plain text of everything the row renders except time and actor |
+| `audit` | `jsonb` NULL | extras that must not be broadcast: `prev` (previous values by field key) and, on `connection.delete`, `jumps` |
+
+Indexes, created on the partitioned parent while the columns are still empty so the builds are instant:
+- btree `(map_id, subject_id, occurred_at)` where `subject_id IS NOT NULL`
+- GIN on `system_ids`
+- GIN on `changed`
+- GIN on `search_text` with `gin_trgm_ops`, which needs `CREATE EXTENSION IF NOT EXISTS pg_trgm` in the migration and in `docker/postgres/initdb/01-extensions.sql`
+
+All five are written by `commitMapEvent` in the same insert as the event. Existing rows are filled by a re-runnable backfill script.
+
+`audit.jumps` rescues the mass log at collapse, because `ap_map_connection_log` cascades away with the connection. It is the connection's jumps as `{ c: characterId, s: shipTypeId, m: massKg, t: ISO }`, newest 500 at most, read inside the deleting transaction.
+
+### Query grammar
+
+One query string, typed or built from chips.
+
+- Filters are `key:value`. Keys: `actor`, `system`, `sig`, `type`, `action`, `field`, `source`. A value with spaces is quoted: `actor:"Sable Rourke"`.
+- A leading `-` excludes: `-source:automation`.
+- Bare words are free text. Every word must match, against `search_text` or the actor's main or acting name.
+- The same key twice is OR. Different keys are AND. Exclusions are AND.
+- `actor` matches the account main or any of its characters. `system` matches any system in `system_ids` by name. `sig` matches a signature ID, whole or partial. `type` is a subject type. `action` is `added`, `changed` or `removed`. `field` is a canonical field key or its label. `source` is `pilot` or `automation`, automation meaning the event has no acting character.
+- An unknown key is an error shown under the bar, not silently treated as text. `is:` is reserved for the deferred flags and is unknown for now.
+
+### Time
+
+- Presets: 15m, 1h, 3h, 6h, 24h, 3d, 7d, 30d, All.
+- A custom range takes a date and a time to the second for each end, read in the selected zone.
+- "Around a moment" takes one instant and a half-width (default 5 minutes).
+- The histogram shows event counts for the current filters in about 60 buckets, with removals marked. Clicking a bar zooms to that bucket. A zoomed view offers "Reset zoom".
+- "Show ±5 min around this" on any event clears the filters and sets the range around it.
+
+### API
+
+All routes sit under `/api/map/[mapId]/audit/`, are read-only, and are gated by `audit_view` through `requireMapCapability`.
+
+| Route | Returns |
+|---|---|
+| `GET events` | one keyset page for `q`, `from`, `to`, `sort`, `cursor`, `limit` (max 200): `{ rows, nextCursor, now, actorsHidden? }`. An `after` cursor returns only rows newer than it, for the live tail. |
+| `GET events/[eventId]` | one event with its stored payload and `audit` extras, for the detail panel |
+| `GET summary` | for the same filters: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots } }`. Each facet's counts are computed with that facet's own key left out of the filter. |
+| `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` + the range: `[{ value, label, hint, count }]` |
+| `GET trace` | the lifespan of `type` + `id`, see below |
+| `GET export` | the current filters as `format=csv` or `json`, 10,000 events at most |
+
+A row is the descriptor plus `id`, `occurredAt`, `kind`, `source` and, unless actors are hidden, `actor: { mainId, mainName, actingId, actingName }`.
+
+### Lifespan trace
+
+Layout follows `Trace.dc.html`: summary tiles, state lanes, then a timeline oldest first with quiet gaps collapsed, beside "Who touched it" and the include toggles.
+
+- **Events** are the subject's own (by `subject_id` and kind prefix) plus, when toggled: signatures linked to a connection (default on), and everything in the end systems of a connection or inside a system (default off). Each row says which of these it is.
+- **Summary tiles:** born, died (or "alive"), time lived, cause of death for a connection, number of changes, and jumps with total mass for a connection.
+- **State lanes are for connections only:** mass, EOL and rolling as segments over the life, plus jump and change markers. They are folded from the create event and the updates.
+- **Jumps** come from `ap_map_connection_log` for a live connection and from `audit.jumps` for a collapsed one. A connection that collapsed before Stage 5 has none, and the view says so.
+- **A system** persists across visibility cycles, so its trace is the whole history with each added-to-removed stint visible.
+- **A signature** is traced by row id. The same in-game ID scanned again after a delete is a new subject; the `sig:` filter covers "this ID over time".
+
+### Blackout
+
+While Blackout restricts the viewer, every route runs with actors hidden, as the feed does today: rows carry no actor, `actor:` filters are ignored and the bar says so, free text does not match actor names, actor suggestions are empty, the trace has no "Who touched it" and its jumps name no pilot, exports have no actor columns, and the event detail drops payload keys that name a character.
+
+### Deferred
+
+- **Unusual-activity flags.** What counts as unusual is undecided. Room is left: the `is:` key is reserved, and a flag would sit after the Change cell's content and under the detail panel's title. No scaffolding is built for it.
+- **Saved views.** A shared or bookmarked URL reopens any view, which covers the need for now.
+
+---
+
+## Stage 1 — Structured event descriptor
+**Mode:** Execute
+**Status:** todo
+**Goal:** One pure function turns a stored event payload, its previous values and resolved names into the row model above, and a second turns that into search text.
+**References:** `src/lib/realtime/protocol.md`, `src/lib/webhooks/formatters.md` (`describeMapEvent`, the wording to stay consistent with; it is not changed), `src/lib/map/connectionDeathSnapshot.md`
+**Touches:** `src/lib/map/auditDescribe.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/unit/audit-describe.test.ts` (+ `.md`)
+**Done when:** unit tests cover every `MapEventKind` (an exhaustiveness check fails to compile when a kind is missing); position-only `system.updated` and `note.updated` yield no descriptor; the search text of each tested event contains every target, label, value and note the descriptor renders; the module imports neither `server-only` nor the DB client; `pnpm lint`, `pnpm typecheck` and the unit test pass.
+
+## Stage 2 — Columns and write path
+**Mode:** Execute
+**Status:** todo
+**Goal:** Every newly committed event carries `subject_id`, `system_ids`, `changed` and `search_text`.
+**References:** `src/db/schema/ap/map_event.md`, `src/lib/map/mutations/core.md`, `src/lib/map/auditDescribe.md`
+**Touches:** `src/db/schema/ap/map_event.ts` (+ `.md`), `src/db/migrations/0079_*.sql` (+ `.rollback.sql`), `docker/postgres/initdb/01-extensions.sql`, `src/lib/map/mutations/core.ts` (+ `.md`), `tests/integration/audit-columns.test.ts` (+ `.md`)
+**Done when:** the migration adds the five columns, the extension and the four indexes, and applies and rolls back cleanly on the dev DB; an integration test commits a system, a connection, a signature and a note event and reads back the four columns, with system names resolved in `search_text`; the same test asserts the `pg_notify` payload for a commit is unchanged; the bulk signature paste still commits in one transaction; lint, typecheck and build pass.
+
+## Stage 3 — Previous values at the mutation wrappers
+**Mode:** Execute
+**Status:** todo
+**Goal:** Update events committed through the mutation wrappers record the previous value of each changed field in `audit.prev`.
+**References:** `src/lib/map/mutations/core.md`, `systems.md`, `connections.md`, `signatures.md`, `notes.md`
+**Touches:** `src/lib/map/mutations/core.ts`, `systems.ts`, `connections.ts`, `signatures.ts`, `notes.ts` (companions where an interface changes), `tests/integration/audit-prev.test.ts` (+ `.md`)
+**Done when:** an integration test updates one field on each of the four subject types and finds the prior value under its canonical key in `audit.prev`; the previous value is read inside the committing transaction; the descriptor renders it as `from`; the broadcast payload is unchanged; lint, typecheck and build pass.
+
+## Stage 4 — Previous values at job and topology sites
+**Mode:** Execute
+**Status:** todo
+**Goal:** The update events committed outside the wrappers record previous values the same way.
+**References:** `src/lib/jobs/tasks/autoEol.md`, `src/lib/jobs/locationCommit.md`, `src/lib/map/ensureTopology.md`
+**Touches:** `src/lib/jobs/tasks/autoEol.ts`, `src/lib/jobs/locationCommit.ts`, `src/lib/map/ensureTopology.ts` (only the sites whose event changes a described field)
+**Done when:** an integration test of the auto-EOL commit finds the prior EOL stage in `audit.prev`; each of the three files either supplies `audit.prev` or is recorded in `## Notes` as emitting no described field; `pnpm dev` boots the job runner without a `server-only` crash; lint, typecheck and build pass.
+
+## Stage 5 — Jump log in the death snapshot
+**Mode:** Execute
+**Status:** todo
+**Goal:** A `connection.delete` event keeps the connection's jumps in `audit.jumps`.
+**References:** `src/lib/map/connectionDeathSnapshot.md`, `src/db/schema/ap/map_connection_log.md`, `docs/plans/wormhole-lifetime-instrumentation.md` (the three delete sites)
+**Touches:** `src/lib/map/connectionDeathSnapshot.ts` (+ `.md`), `src/lib/map/mutations/connections.ts`, `src/lib/jobs/tasks/eolExpiry.ts`, `src/lib/jobs/tasks/expiredConnections.ts`, `tests/integration/audit-jumps.test.ts` (+ `.md`)
+**Done when:** an integration test logs jumps on a connection, deletes it through each of the three sites, and finds the jumps in `audit.jumps` in the agreed shape, capped at 500; the `connection.delete` broadcast payload is unchanged; lint, typecheck and build pass.
+
+## Stage 6 — Backfill
+**Mode:** Execute
+**Status:** todo
+**Goal:** A re-runnable script fills the new columns for events written before Stages 2 and 3, including previous values folded from each subject's history.
+**References:** `src/lib/map/auditDescribe.md`, `src/db/schema/ap/map_event.md`, `scripts/sde-bootstrap.md` (script conventions)
+**Touches:** `scripts/audit-backfill.ts` (+ `.md`), `package.json` (an `audit:backfill` script), `tests/integration/audit-backfill.test.ts` (+ `.md`)
+**Done when:** an integration test seeds events with empty columns, including an update with no create before it and one payload the schema rejects, runs the backfill, and finds `subject_id`, `system_ids`, `changed` and `search_text` filled, `audit.prev` filled where the subject's earlier events determine it and absent where they do not, and the rejected row given kind-only search text; a second run changes nothing; `payload`, `occurred_at` and `character_id` are never written; the script works in bounded batches and reports progress; lint and typecheck pass.
+
+## Stage 7 — Query grammar
+**Mode:** Execute
+**Status:** todo
+**Goal:** One pure module parses a query string into typed filters, serializes it back, and encodes the whole view to and from URL parameters.
+**References:** the Query grammar, Time and Page and URL sections above
+**Touches:** `src/lib/map/auditQuery.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/unit/audit-query.test.ts` (+ `.md`)
+**Done when:** unit tests cover quoted values, exclusion, repeated keys, free text, unknown keys (including `is:`) reported as errors, parse then serialize round-trips, the absent-`q` default against an explicit empty `q`, presets against `from`/`to`, and rejection of malformed instants; lint, typecheck and the unit test pass.
+
+## Stage 8 — Feed read layer and event routes
+**Mode:** Execute
+**Status:** todo
+**Goal:** `GET events` and `GET events/[eventId]` serve structured rows for any query, range and sort direction.
+**References:** `src/lib/map/audit.md` (the layer being superseded; reuse its account-main roll-up and position-only exclusion), `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/app/api/map/utils.md`, `src/lib/auth/blackout.md`
+**Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/[eventId]/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-feed.test.ts` (+ `.md`)
+**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored and free text does not match a pilot name; the existing dialog and its route still work; lint, typecheck and build pass.
+
+## Stage 9 — Summary and suggestions
+**Mode:** Execute
+**Status:** todo
+**Goal:** `GET summary` and `GET suggest` serve the histogram, facet counts and typed-filter suggestions.
+**References:** `src/lib/map/auditFeed.md`, `src/lib/map/auditQuery.md`
+**Touches:** `src/lib/map/auditSummary.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/summary/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/suggest/route.ts` (+ `.md`), `tests/integration/audit-summary.test.ts` (+ `.md`)
+**Done when:** integration tests show bucket counts summing to `total` and matching the feed for the same filters, each facet counted with its own key excluded, "All" bucketed from the map's first event, actor suggestions matching an alt's name to its main, and no actor suggestions while actors are hidden; lint, typecheck and build pass.
+
+## Stage 10 — Audit page, table and detail panel
+**Mode:** Execute
+**Status:** todo
+**Goal:** `/map/<id>/audit` renders the feed for the view in its URL as a structured, burst-grouped table with a detail panel.
+**References:** `docs/plans/audit-console/Main.dc.html` (table, result line, detail panel), `src/app/(app)/map/[[...slug]]/page.md`, `src/lib/auth/rights.md`, `src/lib/map/auditQuery.md`
+**Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditConsole.tsx`, `AuditTable.tsx`, `AuditDetailPanel.tsx` (+ companions), `tests/unit/audit-bursts.test.ts` (+ `.md`)
+**Done when:** the route builds and resolves beside the map's optional catch-all route; a viewer without `audit_view` gets the not-found state; a unit test covers burst grouping (same actor, kind and first system, each within 2 s of the last, three or more) across a page boundary and in both sort directions; rows load on scroll in both sort directions; the EVE/Local switch, sort, "Group bursts" and the open event round-trip through the URL; clicking an actor, system or signature chip adds that filter to `q`; lint, typecheck and build pass.
+
+## Stage 11 — Query bar and facets
+**Mode:** Execute
+**Status:** todo
+**Goal:** The query bar and facet row edit the query, with suggestions and counts.
+**References:** `docs/plans/audit-console/Main.dc.html` (query bar, facet row), `Controls.dc.html` (suggestions panel), `src/lib/map/auditQuery.md`, `src/components/audit/AuditConsole.md`
+**Touches:** `src/components/audit/AuditQueryBar.tsx`, `AuditFacets.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**Done when:** typed filters become removable chips and round-trip through the URL; exclusions render distinctly; an unknown key shows its error under the bar and sends no request; Type and Action facets and "Hide automation" toggle their filters and show counts from `GET summary`; suggestions appear for `actor:`, `system:` and `sig:`; while actors are hidden the bar says actor filters are unavailable; lint, typecheck and build pass.
+
+## Stage 12 — Time controls
+**Mode:** Execute
+**Status:** todo
+**Goal:** Presets, the histogram, the custom range picker and "around a moment" set the range.
+**References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/components/audit/AuditConsole.md`
+**Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
+
+## Stage 13 — Live tail and retiring the dialog
+**Mode:** Execute
+**Status:** todo
+**Goal:** The page follows new events when asked, and it is the only audit surface.
+**References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`
+**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`); deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
+**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list without dropping loaded pages; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; lint, typecheck and build pass.
+
+## Stage 14 — Trace read layer
+**Mode:** Execute
+**Status:** todo
+**Goal:** `GET trace` returns one entity's lifespan: events, summary, connection state lanes, jumps and people.
+**References:** the Lifespan trace section above, `src/lib/map/auditFeed.md`, `src/lib/map/connectionMassLog.md`, `src/lib/map/connectionDeathSnapshot.md`
+**Touches:** `src/lib/map/auditTrace.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/trace/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-trace.test.ts` (+ `.md`)
+**Done when:** integration tests trace a connection from create through updates to delete and find its events oldest first, its linked signature's events marked as such, mass, EOL and rolling lanes whose segments tile the life without gaps, jumps from the live log before the delete and from `audit.jumps` after it, and per-person change and jump counts; a system trace spans two visibility stints; a subject on another map is not found; with actors hidden there are no people and jumps name no pilot; lint, typecheck and build pass.
+
+## Stage 15 — Trace page
+**Mode:** Execute
+**Status:** todo
+**Goal:** `/map/<id>/audit/trace/<type>/<subjectId>` renders the lifespan view.
+**References:** `docs/plans/audit-console/Trace.dc.html`, `src/lib/map/auditTrace.md`, `src/components/audit/AuditConsole.md`
+**Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditTrace.tsx`, `AuditTraceLanes.tsx`, `AuditTraceTimeline.tsx` (+ companions), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`)
+**Done when:** the route builds and is gated like the log; the detail panel's "Trace lifespan" links to the trace of the event's subject and is absent for map and access events; the include toggles refetch and round-trip through the URL; quiet gaps collapse with their duration; "Open these events in the log" returns to the log with a matching query and range; a collapsed connection with no stored jumps says so; lint, typecheck and build pass.
+
+## Stage 16 — Export and links
+**Mode:** Execute
+**Status:** todo
+**Goal:** The current view exports as CSV or JSON, and a view or a single event can be copied as a link.
+**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md`
+**Touches:** `src/app/api/map/[mapId]/audit/export/route.ts` (+ `.md`), `src/components/audit/AuditExportMenu.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`), `tests/integration/audit-export.test.ts` (+ `.md`)
+**Done when:** an integration test exports a filtered range in both formats, finds the same events the feed returns in the same order, a hard stop at 10,000, CSV cells that begin with a formula character neutralised, and no actor columns while actors are hidden; the menu states how many events will export; "Copy link to this view" and "Copy link to this event" produce URLs that reopen the same state; lint, typecheck and build pass.
+
+## Stage 17 — Row menu and keyboard
+**Mode:** Execute
+**Status:** todo
+**Goal:** Each row offers its pivots from a menu and from the keyboard.
+**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`
+**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**Done when:** the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus; lint, typecheck and build pass.
+
+## Stage 18 — History links from the map
+**Mode:** Execute
+**Status:** todo
+**Goal:** A system or connection on the map opens its lifespan in the audit page.
+**References:** `src/components/map/MapContextMenu.md`, `src/components/map/MapCanvas.md`
+**Touches:** `src/components/map/MapContextMenu.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`)
+**Done when:** the system and connection context menus show "History" only to holders of `audit_view`; it opens the subject's trace in a new tab; lint, typecheck and build pass.
+
+---
+
+## Manual verification
+_(worked by the user once, after the run; the plan is not complete until it passes)_
+- **Stage 2:** on the deployed dev instance and then on prod, the migration applies without a superuser (`pg_trgm` is a trusted extension) and map edits are not blocked for a noticeable time while it runs.
+- **Stage 6:** run `audit:backfill` on the deployed dev instance, then on prod. It finishes, a second run reports nothing to do, and map edits stay responsive throughout.
+- **Stage 8:** on the prod-size map after the backfill, a signature ID from months ago with range "All" returns in well under a second, and a system name finds the signature and connection events in that system.
+- **Stage 9:** on the prod-size map, the histogram and facet counts for "All" arrive within about two seconds and never hold up the rows.
+- **Stage 10:** the table reads like `Main.dc.html`; a signature paste shows as one expandable row; no markdown markers appear anywhere.
+- **Stage 12:** set a custom range in Local, switch to EVE, and confirm the same instants are shown in both.
+- **Stage 13:** with Live on in one tab, edit the map in another and watch the row arrive; scroll down, edit again, and see the counter instead.
+- **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
+- **Stage 13 and 15:** under Blackout as a restricted viewer, no pilot name appears in the log, the detail panel, the trace or an export.
+- **Stage 18:** right-click a system and a connection on the map and open History for each.
+
+## Notes
+_(appended by executing sessions; non-obvious findings only)_
+- `source:automation` means the event has no acting character. `character_id` is `ON DELETE SET NULL`, so an erased pilot's events read as automation too.
+- `search_text` is rendered when the event is written. Relabelling a field later leaves older rows searchable by the old label until `audit:backfill` is re-run over them.
+- Modules reachable from `commitMapEvent` run in the job runner under bare tsx and must not import `server-only`. Lint, typecheck and build do not catch it; `pnpm dev` does.
+- Integration tests run against the live dev DB. Anything that touches shared state must snapshot and restore the real rows.
+- The backfill updates rows of an append-only table once, by design. Only an `AFTER INSERT` trigger exists on `ap_map_event`, so it broadcasts nothing.
