@@ -57,6 +57,7 @@ import type {
   apiTokenRevokeReason,
   authzLevel,
   connectionScope,
+  eolSource,
   eolStage,
   errorLevel,
   errorSource,
@@ -246,6 +247,7 @@ export type NewApSdeState = InferInsertModel<typeof apSdeState>;
 // Enum unions. `pgEnum` exposes its values via `.enumValues`; the
 // `[number]` index extracts the union of string literals.
 export type AuthzLevel = (typeof authzLevel.enumValues)[number];
+export type EolSource = (typeof eolSource.enumValues)[number];
 export type IntelScope = (typeof intelScope.enumValues)[number];
 export type MapCapability = (typeof mapCapability.enumValues)[number];
 export type MapRight = (typeof mapRight.enumValues)[number];
@@ -267,6 +269,45 @@ export type ApiScope = (typeof apiScope.enumValues)[number];
 export type ApiTokenRevokeReason = (typeof apiTokenRevokeReason.enumValues)[number];
 export type ErrorLevel = (typeof errorLevel.enumValues)[number];
 export type ErrorSource = (typeof errorSource.enumValues)[number];
+
+/**
+ * Why a connection died, recorded on its `connection.delete` event. One value per
+ * delete site, except `rolled`, which is derived from the mass state at death and
+ * takes precedence over `manual_removed`.
+ */
+export type ConnectionDeathCause =
+  | 'manual_removed'
+  | 'rolled'
+  | 'sig_orphaned'
+  | 'eol_reaped'
+  | 'expired_swept';
+
+/**
+ * A connection's state at the moment it was deleted, read inside the deleting
+ * transaction (its mass log and bound signatures cascade with it). Rides the
+ * `connection.delete` payload; timestamps are ISO strings.
+ */
+export type ConnectionDeathSnapshot = {
+  cause: ConnectionDeathCause;
+  bornAt: string;
+  /**
+   * Lower bound on "known open at": the latest of birth, logged jump,
+   * confirmation or edit. Edits don't count on an `expired` hole.
+   */
+  lastAliveAt: string;
+  scope: (typeof connectionScope.enumValues)[number];
+  massStatus: (typeof whMass.enumValues)[number];
+  isRolling: boolean;
+  isStatic: boolean;
+  eolStage: (typeof eolStage.enumValues)[number];
+  eolAt: string | null;
+  /** Provenance of `eolStage` at death: `auto` (the cron's estimate), `observed` (a human), null (never set). */
+  eolSource: EolSource | null;
+  /** `confirmed_at IS NULL` at death (an endpoint system had been removed). */
+  wasDormant: boolean;
+  /** The single non-K162 code bound to the hole, `K162` when only K162 is bound, else null. */
+  wormholeCode: string | null;
+};
 
 /** The instance-wide Blackout switch, read from the `ap_instance` singleton. */
 export type BlackoutState = {
@@ -468,6 +509,8 @@ export type UserApiConnection = {
   jumpMassClass: WhJumpMass | null;
   eolStage: (typeof eolStage.enumValues)[number];
   eolAt: string | null;
+  /** Provenance of `eolStage`: `auto` (an age-based estimate), `observed` (a human), null (never set). */
+  eolSource: EolSource | null;
   preserveMass: boolean;
   isRolling: boolean;
   isStatic: boolean;
@@ -814,6 +857,24 @@ export type SignatureIndicatorPrefs = {
   showUnscanned: boolean;
 };
 
+/** A heatmap the map canvas can draw. */
+export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills';
+
+/** Which kills a map heatmap asks for: every one in the last hour, or each system's newest. */
+export type MapKillView = 'hour' | 'latest';
+
+/** One recent killmail in a system on a map. */
+export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
+
+/** Which heatmap the map canvas is showing. */
+export type MapHeatmap = 'off' | HeatmapKind;
+
+/** One source of heat on the map canvas: a centre in flow coordinates and a strength in (0, 1]. */
+export type HeatSpot = { id: string; x: number; y: number; heat: number };
+
+/** The area of a heatmap at or above one heat level, as SVG path data in flow coordinates. */
+export type HeatZone = { level: number; path: string };
+
 /**
  * Raw (un-resolved) signature-indicator settings for the Account Settings dialog:
  * the global cap, the account's own override (`null` ⇒ use the global), and the
@@ -1006,6 +1067,9 @@ export type {
 
 // Route module view-model (computed in src/lib/map/route.ts).
 export type { HubRoute } from '@/lib/map/route';
+
+// Bookmark-scheme contract + input (src/lib/bookmarking/types.ts).
+export type { BookmarkInput, BookmarkScheme } from '@/lib/bookmarking/types';
 
 // Read-side intel module view-models (computed in src/lib/map/intel.ts).
 export type {
@@ -1234,7 +1298,8 @@ export type PanelId =
   | 'systemGraph'
   | 'systemKillboard'
   | 'tags'
-  | 'thera';
+  | 'thera'
+  | 'bookmarks';
 
 /** Responsive breakpoint keys. Each holds an independent arrangement. */
 export type Breakpoint = 'lg' | 'md' | 'sm';
@@ -1309,6 +1374,8 @@ export type SigSearchFilters = {
   includeSignatures: boolean;
   /** Effective site-safety to include; `null` = any. */
   activity: SignatureActivity | null;
+  /** Show only sigs in the Home chain; ignored on maps without a Home. */
+  inChain: boolean;
 };
 
 // --- Observability: health probe (Phase 1) ---
@@ -1553,4 +1620,21 @@ export type AlertTransition = {
   detail: string;
   /** Epoch ms the condition started firing — present on both fire and resolve. */
   firingSince: number;
+};
+
+// --- Account-level character tracking ---
+
+/** Where one character is tracked: live maps it can view by name, every other row counted. */
+export type CharacterTracking = {
+  maps: { mapId: bigint; name: string }[];
+  /** Tracking rows on any other map (soft-deleted, or not viewable by the character). */
+  otherCount: number;
+};
+
+/** One character's account-level tracking state, as the Characters panel reads it (ids as strings). */
+export type AccountCharacterTracking = {
+  characterId: string;
+  autoTrackNewMaps: boolean;
+  maps: { id: string; name: string }[];
+  otherMapCount: number;
 };

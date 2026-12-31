@@ -4,6 +4,7 @@ import { apCharacter, apMap, apMapCharacterTracking, apMapTrackingSeed } from '@
 import { canViewMap } from '@/lib/auth/rights';
 import { getLogger } from '@/lib/log/logger';
 import { broadcastCharacterLogout } from '@/lib/realtime/characterLogout';
+import type { CharacterTracking } from '@/types';
 import { locationPollJobKey } from './tasks/locationPoll';
 
 const jobLog = getLogger('job');
@@ -160,16 +161,50 @@ export async function pruneTrackingForLostAccess(
 }
 
 /**
+ * The live maps the character's account has auto-seeded (an
+ * `ap_map_tracking_seed` marker exists) that the character can view right now,
+ * judged from the cached affiliation and grants. Taken before an affiliation
+ * refresh and handed to {@link seedTrackingForGainedAccess}, which treats only
+ * maps outside this set as gained.
+ */
+export async function snapshotSeededMapAccess(characterId: bigint): Promise<Set<bigint>> {
+  const [owner] = await db
+    .select({ userId: apCharacter.userId })
+    .from(apCharacter)
+    .where(eq(apCharacter.id, characterId));
+  const viewable = new Set<bigint>();
+  if (!owner) return viewable;
+  const markers = await db
+    .select({ mapId: apMapTrackingSeed.mapId })
+    .from(apMapTrackingSeed)
+    .innerJoin(apMap, eq(apMap.id, apMapTrackingSeed.mapId))
+    .where(and(eq(apMapTrackingSeed.userId, owner.userId), isNull(apMap.deletedAt)));
+  for (const { mapId } of markers) {
+    if (await canViewMap(characterId, mapId)) viewable.add(mapId);
+  }
+  return viewable;
+}
+
+/**
  * Mirror of {@link pruneTrackingForLostAccess}. When a character **gains** map
  * access — joins/re-joins a corp, or is freshly registered as an alt onto an
- * account that has already auto-seeded maps — add a tracking row on every live
- * map where all of:
+ * account that has already auto-seeded maps — treat each gained map like a new
+ * map: add a tracking row on every live map where all of:
  *
  *   - the character's account has already auto-seeded the map (an
  *     `ap_map_tracking_seed` marker exists — i.e. the account opted this map
  *     into auto-tracking when it first opened it), and
+ *   - the map is not in `viewableBefore` (the caller's
+ *     {@link snapshotSeededMapAccess} from before the access change; an empty
+ *     set for a character that has just joined the account), and
  *   - no tracking row exists yet for `(map, character)`, and
  *   - the character can currently view the map (`canViewMap`).
+ *
+ * A map the character could already view is never a candidate, so a per-map
+ * untick, a map opened while the character was opted out, and "Stop tracking
+ * everywhere" all hold for as long as the character keeps access. A gained map
+ * follows only `auto_track_new_maps`, whatever was selected on it before access
+ * was lost.
  *
  * Each newly-tracked map enqueues the character's poll (`preserve_run_at`, so an
  * already-running loop keeps its cadence; the location-poll's next tick is what
@@ -179,23 +214,32 @@ export async function pruneTrackingForLostAccess(
  * Gating on the seed marker keeps this account-centric: a re-joining or new
  * character is auto-tracked only on maps the account already auto-tracks, never
  * on maps the account has never opened (those get seeded when the account next
- * opens them). A non-`active` character (kicked/banned) is skipped — consistent
- * with `seedTrackingForMap`, which only seeds active characters.
+ * opens them). A non-`active` character (kicked/banned), or one whose
+ * `auto_track_new_maps` is false, is skipped — consistent with
+ * `seedTrackingForMap`, which seeds only active opted-in characters.
  *
  * Called from the sign-in JWT callback (immediate re-track on re-login / add-
  * alt) and the `character-cleanup` affiliation sweep (re-track on corp re-join
- * without a fresh login, bounded by the cron tick). Idempotent.
+ * without a fresh login, bounded by the cron tick), each around its own
+ * `syncCharacterAuthz`. Idempotent.
  *
  * Returns the map ids a tracking row was added on.
  */
 export async function seedTrackingForGainedAccess(
   characterId: bigint,
+  viewableBefore: ReadonlySet<bigint>,
 ): Promise<{ seededMapIds: bigint[] }> {
   const [owner] = await db
-    .select({ userId: apCharacter.userId, status: apCharacter.status })
+    .select({
+      userId: apCharacter.userId,
+      status: apCharacter.status,
+      autoTrackNewMaps: apCharacter.autoTrackNewMaps,
+    })
     .from(apCharacter)
     .where(eq(apCharacter.id, characterId));
-  if (!owner || owner.status !== 'active') return { seededMapIds: [] };
+  if (!owner || owner.status !== 'active' || !owner.autoTrackNewMaps) {
+    return { seededMapIds: [] };
+  }
 
   // Candidate maps: live maps this account has already auto-seeded, on which the
   // character has no tracking row yet (anti-join on the LEFT-joined tracking row).
@@ -220,6 +264,7 @@ export async function seedTrackingForGainedAccess(
 
   const seededMapIds: bigint[] = [];
   for (const { mapId } of candidates) {
+    if (viewableBefore.has(mapId)) continue;
     if (!(await canViewMap(characterId, mapId))) continue;
     await db
       .insert(apMapCharacterTracking)
@@ -239,6 +284,74 @@ export async function seedTrackingForGainedAccess(
   return { seededMapIds };
 }
 
+/**
+ * Where a character is tracked, for an account-level view. Names only the live
+ * maps the character itself can view; every other row is counted, never named,
+ * so a row left on a map the character lost access to can't leak that map's name.
+ */
+export async function listCharacterTracking(characterId: bigint): Promise<CharacterTracking> {
+  const rows = await db
+    .select({ mapId: apMap.id, name: apMap.name, deletedAt: apMap.deletedAt })
+    .from(apMapCharacterTracking)
+    .innerJoin(apMap, eq(apMap.id, apMapCharacterTracking.mapId))
+    .where(eq(apMapCharacterTracking.characterId, characterId))
+    .orderBy(apMap.name);
+
+  const maps: CharacterTracking['maps'] = [];
+  let otherCount = 0;
+  for (const row of rows) {
+    if (row.deletedAt === null && (await canViewMap(characterId, row.mapId))) {
+      maps.push({ mapId: row.mapId, name: row.name });
+    } else {
+      otherCount += 1;
+    }
+  }
+  return { maps, otherCount };
+}
+
+/**
+ * Clear all of a character's tracking: turn `auto_track_new_maps` off, then
+ * delete every tracking row (soft-deleted maps included, so a restored map
+ * doesn't bring tracking back) through {@link stopTrackingCharacter}, which
+ * broadcasts `characterLogout` per map.
+ *
+ * The setting is written first so a seed that starts after it sees the opt-out
+ * and adds nothing. The location-poll exits on its own once the last row is gone.
+ *
+ * Returns the map ids a row was removed from.
+ */
+export async function stopTrackingEverywhere(
+  characterId: bigint,
+): Promise<{ removedMapIds: bigint[] }> {
+  await db
+    .update(apCharacter)
+    .set({ autoTrackNewMaps: false })
+    .where(eq(apCharacter.id, characterId));
+
+  const rows = await db
+    .select({ mapId: apMapCharacterTracking.mapId })
+    .from(apMapCharacterTracking)
+    .where(eq(apMapCharacterTracking.characterId, characterId));
+
+  const removedMapIds: bigint[] = [];
+  for (const { mapId } of rows) {
+    const { removed } = await stopTrackingCharacter({ mapId, characterId });
+    if (removed) removedMapIds.push(mapId);
+  }
+  return { removedMapIds };
+}
+
+/**
+ * Set a character's "Track on new maps". Only maps opened, or access gained,
+ * afterwards are affected: no existing map's selection changes.
+ */
+export async function setAutoTrackNewMaps(characterId: bigint, enabled: boolean): Promise<void> {
+  await db
+    .update(apCharacter)
+    .set({ autoTrackNewMaps: enabled })
+    .where(eq(apCharacter.id, characterId));
+}
+
 export interface SeedTrackingArgs {
   mapId: bigint;
   userId: number;
@@ -246,15 +359,15 @@ export interface SeedTrackingArgs {
 
 /**
  * The per-map default: the first time an account opens a map, track all its
- * active characters. Idempotent and
+ * active characters whose `auto_track_new_maps` is true. Idempotent and
  * gated by the `ap_map_tracking_seed` marker so the auto-add fires exactly once
  * per `(map, account)` — after that the user's explicit per-map selection
  * stands, *including selecting zero* (an empty selection is no longer mistaken
  * for a fresh map).
  *
  * In one transaction: `INSERT … ON CONFLICT DO NOTHING` the seed marker; if the
- * marker was freshly inserted, select the account's `active` characters and
- * upsert a `(mapId, characterId)` tracking row for each, then enqueue each
+ * marker was freshly inserted, select the account's `active` opted-in characters
+ * and upsert a `(mapId, characterId)` tracking row for each, then enqueue each
  * character's poll with `preserve_run_at` (an already-running loop keeps its
  * cadence). When the marker already exists this is a no-op — the join table is
  * left exactly as the user configured it.
@@ -276,7 +389,13 @@ export async function seedTrackingForMap(args: SeedTrackingArgs): Promise<void> 
     const characters = await tx
       .select({ id: apCharacter.id })
       .from(apCharacter)
-      .where(and(eq(apCharacter.userId, args.userId), eq(apCharacter.status, 'active')));
+      .where(
+        and(
+          eq(apCharacter.userId, args.userId),
+          eq(apCharacter.status, 'active'),
+          eq(apCharacter.autoTrackNewMaps, true),
+        ),
+      );
 
     for (const { id: characterId } of characters) {
       await tx

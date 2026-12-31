@@ -55,6 +55,10 @@ export const apCharacter = pgTable('ap_character', {
   lastShipName: text('last_ship_name'),
   lastOnline: boolean('last_online'),
   lastLocationAt: timestamp('last_location_at', { withTimezone: true }),
+  // Whether the auto-seed paths (`seedTrackingForMap`, `seedTrackingForGainedAccess`)
+  // add this character. Lives on the character, not the account, so it follows
+  // the character when `persistLogin` re-homes it.
+  autoTrackNewMaps: boolean('auto_track_new_maps').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

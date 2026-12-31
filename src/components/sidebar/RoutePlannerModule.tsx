@@ -26,6 +26,7 @@ import {
 import { systemSecurityColor } from '@/components/map/styling';
 import {
   formatRouteInstructions,
+  routeChainWaypoints,
   routeSegmentTokens,
   routeSpaceKind,
   segmentRoute,
@@ -33,6 +34,7 @@ import {
 import { searchSystemsOnServer } from '@/lib/map/client';
 import { requestJson } from '@/lib/http/fetchJson';
 import { useMapActiveChar } from '@/components/map/MapActiveCharContext';
+import { RouteDestinationMenu, RouteWaypointMenu } from '@/components/sidebar/RouteWaypointMenu';
 import {
   addRouteDestinationAction,
   removeRouteDestinationAction,
@@ -480,9 +482,24 @@ function DestinationRow({
       <div className="flex items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
           <span className="flex items-center gap-1.5">
-            <span style={{ color: systemSecurityColor(dest.security, dest.securityStatus) }}>
+            <RouteDestinationMenu
+              destinationId={dest.systemId}
+              pathWaypointsFor={(pilotSystemId) =>
+                plan ? routeChainWaypoints(plan, { pilotSystemId }) : []
+              }
+              pathDisabled={stale || !plan?.reachable || plan.hops.length < 2}
+              label={dest.name}
+              trigger={
+                <button
+                  type="button"
+                  title="Set destination or path waypoints"
+                  className="cursor-pointer text-left hover:underline"
+                  style={{ color: systemSecurityColor(dest.security, dest.securityStatus) }}
+                />
+              }
+            >
               {dest.name}
-            </span>
+            </RouteDestinationMenu>
             {plan?.reachable ? (
               <span className="font-mono text-muted-foreground">{plan.jumps}j</span>
             ) : null}
@@ -561,18 +578,25 @@ const VIA_LABELS: Record<RouteHop['via'], string> = {
 };
 
 /**
- * One route hop as a small security-coloured marker; system name on hover.
+ * One route hop as a small security-coloured marker; system name on hover,
+ * click to set it as the destination.
  * Wormhole (J-space) systems render as circles, K-space systems as squares.
  */
 function HopSquare({ hop }: { hop: RouteHop }) {
   const isWormhole = routeSpaceKind(hop.security, hop.name) === 'jspace';
   return (
     <Tooltip.Root>
-      <Tooltip.Trigger
-        render={<span />}
-        className={`size-3 shrink-0 ${isWormhole ? 'rounded-full' : ''}`}
-        style={{ backgroundColor: systemSecurityColor(hop.security, hop.securityStatus) }}
-        aria-label={hop.name}
+      <RouteWaypointMenu
+        destinationId={hop.systemId}
+        label={hop.name}
+        trigger={
+          <Tooltip.Trigger
+            render={<button type="button" />}
+            className={`size-3 shrink-0 cursor-pointer ${isWormhole ? 'rounded-full' : ''}`}
+            style={{ backgroundColor: systemSecurityColor(hop.security, hop.securityStatus) }}
+            aria-label={`Set destination to ${hop.name}`}
+          />
+        }
       />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={4} side="top" align="center">

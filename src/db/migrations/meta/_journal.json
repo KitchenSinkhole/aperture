@@ -519,6 +519,34 @@
       "when": 1795281630966,
       "tag": "0074_killmail_system_value",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795912629593,
+      "tag": "0075_auto_track_new_maps",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797620881696,
+      "tag": "0076_connection_lifecycle_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797620883139,
+      "tag": "0077_eol_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797620893460,
+      "tag": "0078_connection_lifecycle_eol_source",
+      "breakpoints": true
     }
   ]
 }

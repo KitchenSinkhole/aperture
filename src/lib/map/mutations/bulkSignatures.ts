@@ -1,7 +1,7 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { apMapSignature } from '@/db/schema';
+import { apMapConnection, apMapSignature } from '@/db/schema';
 import type { MapEventPayload } from '@/lib/realtime/protocol';
 import type { ResolvedSigRow } from '@/lib/map/signatureReader';
 import type { SignatureClassKind, SignatureGroupKey } from '@/types';
@@ -92,6 +92,42 @@ export async function pasteSignatures(
       // reflects only live sigs. The delete events still ride `payloads` so every
       // tab drops the ghost.
       const now = Date.now();
+
+      // Scan heartbeat: a bound sig re-listed by this scan means its hole is
+      // still open now, which is what the death snapshot's `lastAliveAt` reads.
+      // Dormant rows are skipped — a non-null stamp would resurface them without
+      // their removed endpoint; only `restoreConnection` re-confirms those.
+      // `confirmed_at` is not on the wire, so the sig's own `signature.update`
+      // is the event of record and no connection event is emitted.
+      // Runs before any signature write so the paste locks connections before
+      // signatures, the same order as the reapers (connection FOR UPDATE, then
+      // the delete's cascade onto its sigs); the reverse order deadlocks.
+      if (input.options.updateExisting) {
+        const incomingSigIds = new Set(input.rows.map((r) => r.sigId));
+        const reobservedConnectionIds = new Set<bigint>();
+        for (const row of existing) {
+          if (
+            row.mapConnectionId !== null &&
+            row.expiresAt.getTime() > now &&
+            incomingSigIds.has(row.sigId)
+          ) {
+            reobservedConnectionIds.add(row.mapConnectionId);
+          }
+        }
+        if (reobservedConnectionIds.size > 0) {
+          await tx
+            .update(apMapConnection)
+            .set({ confirmedAt: sql`now()` })
+            .where(
+              and(
+                eq(apMapConnection.mapId, input.mapId),
+                inArray(apMapConnection.id, [...reobservedConnectionIds]),
+                isNotNull(apMapConnection.confirmedAt),
+              ),
+            );
+        }
+      }
+
       const liveExisting: typeof existing = [];
       for (const row of existing) {
         if (row.expiresAt.getTime() <= now) {
@@ -213,6 +249,10 @@ export async function pasteSignatures(
               mapId: input.mapId,
               connectionId: existingRow.mapConnectionId,
               characterId: input.characterId,
+              cause: 'sig_orphaned',
+              // The orphaned sig is deleted above, so its type would otherwise
+              // be missing from the snapshot's wormholeCode.
+              removedBoundSigTypeIds: existingRow.typeId !== null ? [existingRow.typeId] : [],
               tx,
             });
             if (!connRes.ok) throw new Error(connRes.error);

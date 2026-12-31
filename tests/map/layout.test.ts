@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MAP_LAYOUT,
   PANELS,
+  UNOFFERED_PANEL_IDS,
   dedupeGroups,
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
 } from '@/lib/map/layout/panels';
 import { mapLayoutConfigSchema } from '@/lib/map/layout/schema';
+import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import type { MapLayoutConfig, PanelGroup, StoredMapLayout } from '@/types';
 
 // A minimal pre-v2 blob: geometry only, no `groups`.
@@ -34,9 +36,7 @@ describe('migrateLayout', () => {
       { id: 'canvas', members: ['canvas'], active: 'canvas' },
       { id: 'signatures', members: ['signatures'], active: 'signatures' },
     ]);
-    expect(migrated.groups.md).toEqual([
-      { id: 'canvas', members: ['canvas'], active: 'canvas' },
-    ]);
+    expect(migrated.groups.md).toEqual([{ id: 'canvas', members: ['canvas'], active: 'canvas' }]);
     // Every group's active tab is its sole member, whose id is the group id.
     for (const bp of ['lg', 'md', 'sm'] as const) {
       for (const g of migrated.groups[bp]) {
@@ -135,6 +135,83 @@ describe('ensurePanelsPlaced', () => {
     const routeGroups = placed.groups.lg.filter((g) => g.members.includes('route'));
     expect(routeGroups).toHaveLength(1);
     expect(routeGroups[0]!.id).toBe('systemKillboard');
+  });
+});
+
+describe('Bookmarks panel availability', () => {
+  it('is offered exactly when a local bookmark scheme is installed', () => {
+    expect(PANELS.some((p) => p.id === 'bookmarks')).toBe(bookmarkSchemeInstalled);
+    for (const bp of ['lg', 'md', 'sm'] as const) {
+      const placed = DEFAULT_MAP_LAYOUT.groups[bp].flatMap((g) => g.members);
+      expect(placed.includes('bookmarks')).toBe(bookmarkSchemeInstalled);
+    }
+  });
+
+  it('still accepts a stored layout that names it', () => {
+    const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+    const parsed = mapLayoutConfigSchema.safeParse({ ...base, hidden: ['bookmarks'] });
+    expect(parsed.success).toBe(true);
+  });
+});
+
+describe('unoffered panels in a stored layout', () => {
+  // A layout saved where Bookmarks was offered: tabbed into Thera in lg, its own
+  // cell in md, and hidden by the user.
+  function savedWithBookmarks(): MapLayoutConfig {
+    const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+    const withoutBookmarks = (bp: 'lg' | 'md' | 'sm') =>
+      base.groups[bp].filter((g) => !g.members.includes('bookmarks'));
+    return {
+      ...base,
+      groups: {
+        lg: withoutBookmarks('lg').map((g) =>
+          g.id === 'thera' ? { ...g, members: ['thera', 'bookmarks'], active: 'bookmarks' } : g,
+        ),
+        md: [
+          ...withoutBookmarks('md'),
+          { id: 'bookmarks', members: ['bookmarks'], active: 'bookmarks' },
+        ],
+        sm: withoutBookmarks('sm'),
+      },
+      layouts: {
+        ...base.layouts,
+        md: [
+          ...base.layouts.md.filter((i) => i.i !== 'bookmarks'),
+          { i: 'bookmarks', x: 0, y: 99, w: 4, h: 4 },
+        ],
+      },
+      hidden: ['bookmarks'],
+    };
+  }
+
+  it('lists exactly the known panels this deployment does not offer', () => {
+    expect(UNOFFERED_PANEL_IDS).toEqual(bookmarkSchemeInstalled ? [] : ['bookmarks']);
+  });
+
+  it('survives the load pipeline untouched, so the arrangement returns when the panel is offered again', () => {
+    const saved = savedWithBookmarks();
+    const parsed = mapLayoutConfigSchema.parse(saved);
+    const loaded = ensurePanelsPlaced(dedupeGroups(migrateLayout(parsed)));
+    expect(loaded.groups.lg.find((g) => g.id === 'thera')).toEqual({
+      id: 'thera',
+      members: ['thera', 'bookmarks'],
+      active: 'bookmarks',
+    });
+    expect(loaded.groups.md).toContainEqual({
+      id: 'bookmarks',
+      members: ['bookmarks'],
+      active: 'bookmarks',
+    });
+    expect(loaded.layouts.md).toContainEqual({ i: 'bookmarks', x: 0, y: 99, w: 4, h: 4 });
+    expect(loaded.hidden).toEqual(['bookmarks']);
+  });
+
+  it.skipIf(bookmarkSchemeInstalled)('is not auto-placed when missing from a stored layout', () => {
+    const base = migrateLayout(DEFAULT_MAP_LAYOUT);
+    const placed = ensurePanelsPlaced(base);
+    for (const bp of ['lg', 'md', 'sm'] as const) {
+      expect(placed.groups[bp].some((g) => g.members.includes('bookmarks'))).toBe(false);
+    }
   });
 });
 

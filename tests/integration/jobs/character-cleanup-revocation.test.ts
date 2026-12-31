@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { JobHelpers } from 'graphile-worker';
 import { db, pool } from '@/db/client';
 import {
@@ -10,6 +10,7 @@ import {
   apJobRun,
   apMap,
   apMapCharacterTracking,
+  apMapTrackingSeed,
   apUser,
 } from '@/db/schema';
 
@@ -32,6 +33,8 @@ import type { ServerToClientMessage } from '@/lib/realtime/protocol';
  *     corp refreshed, is pruned from corp/alliance maps they can no longer view,
  *     keeps tracking on maps they still own, and triggers a `characterLogout`
  *     broadcast on the revoked map.
+ *   - A character whose ESI corp moves back into the owning corp is tracked on
+ *     the regained corp map, and not on a map it kept access to.
  *
  * DB-gated:
  *   docker compose up -d && pnpm db:migrate && RUN_DB_TESTS=1 pnpm test
@@ -214,6 +217,8 @@ describe.skipIf(!run)('character-cleanup affiliation revocation (real Postgres)'
     await db
       .delete(apMapCharacterTracking)
       .where(eq(apMapCharacterTracking.characterId, CHAR_ID));
+    await db.delete(apMapTrackingSeed).where(eq(apMapTrackingSeed.userId, userId));
+    await db.execute(sql`SELECT graphile_worker.remove_job(${`location-poll:${CHAR_ID}`})`);
     await db.delete(apJobRun).where(eq(apJobRun.name, 'character-cleanup'));
   });
 
@@ -267,6 +272,34 @@ describe.skipIf(!run)('character-cleanup affiliation revocation (real Postgres)'
     expect(tracking).toHaveLength(2); // both maps retained
     const job = await lastRun();
     expect(job!.notes).toMatchObject({ affiliationChanged: 0, trackingPruned: 0 });
+  });
+
+  it('tracks a re-joining character on the regained corp map only', async () => {
+    // Cached in CORP_B (left, already pruned) and untracked everywhere; the
+    // account has opened both maps. ESI now reports it back in CORP_A.
+    await db
+      .update(apCharacter)
+      .set({ corporationId: CORP_B })
+      .where(eq(apCharacter.id, CHAR_ID));
+    await db
+      .delete(apMapCharacterTracking)
+      .where(eq(apMapCharacterTracking.characterId, CHAR_ID));
+    await db.insert(apMapTrackingSeed).values([
+      { mapId: corpMapId, userId },
+      { mapId: privateMapId, userId },
+    ]);
+    mockEsi(CORP_A);
+
+    await characterCleanup.run(undefined, makeHelpers());
+
+    const tracking = await db
+      .select({ mapId: apMapCharacterTracking.mapId })
+      .from(apMapCharacterTracking)
+      .where(eq(apMapCharacterTracking.characterId, CHAR_ID));
+    // The private map stayed viewable, so its empty selection stands.
+    expect(tracking).toEqual([{ mapId: corpMapId }]);
+    const job = await lastRun();
+    expect(job!.notes).toMatchObject({ affiliationChanged: 1, trackingSeeded: 1 });
   });
 
   it('broadcasts a characterLogout on the revoked map', async () => {

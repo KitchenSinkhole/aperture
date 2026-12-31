@@ -116,6 +116,26 @@ describe('add-character re-home (real Postgres)', () => {
     expect(old!.main).toBe(C); // stale main repointed off the moved character
   });
 
+  it('keeps the re-homed alt\'s auto_track_new_maps setting', async () => {
+    const linkAccount = await newAccount();
+    await db.insert(apCharacter).values({ id: A, userId: linkAccount, name: 'Main', ownerHash: 'hA' });
+    await db.update(apUser).set({ mainCharacterId: A }).where(eq(apUser.id, linkAccount));
+
+    const oldAccount = await newAccount();
+    await db
+      .insert(apCharacter)
+      .values({ id: B, userId: oldAccount, name: 'Alt', ownerHash: 'hB', autoTrackNewMaps: false });
+    await db.update(apUser).set({ mainCharacterId: B }).where(eq(apUser.id, oldAccount));
+
+    await persistLogin(profile(B, 'Alt'), tokens(), linkAccount);
+
+    const [row] = await db
+      .select({ userId: apCharacter.userId, autoTrackNewMaps: apCharacter.autoTrackNewMaps })
+      .from(apCharacter)
+      .where(eq(apCharacter.id, B));
+    expect(row).toEqual({ userId: linkAccount, autoTrackNewMaps: false });
+  });
+
   it('attaches a brand-new character to the linking account without minting one', async () => {
     const linkAccount = await newAccount();
 

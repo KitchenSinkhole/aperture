@@ -19,7 +19,7 @@ Context provider that tracks which of the viewer's characters is active based on
 - Builds a `locatedByChar` map of character ID → system ID from the presence data
 - Maintains `pickedCharId` state: user's manual selection via `setPickedCharId()`
 - Falls back cascade: picked char (if located) → main char (if located) → first located char → null
-- Exposes `locatedChars`: only characters that appear in presence (have a known system)
+- Exposes `locatedChars`: only characters that appear in presence, each with the system it is in
 
 ---
 
@@ -32,7 +32,7 @@ Returns the active character context. Throws if called outside `MapActiveCharPro
 {
   activeCharId: number | null;              // The resolved active character id
   activeCharSystemId: number | null;        // The system that character is in (or null)
-  locatedChars: { id: number; name: string }[];  // Characters with a known location
+  locatedChars: { id: number; name: string; systemId: number }[];  // Characters with a known location
   setPickedCharId: (id: number | null) => void;  // Manual picker override
 }
 ```
