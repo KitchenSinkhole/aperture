@@ -13,12 +13,20 @@
 - `occurred_at` — `timestamptz`, required. **Partition key.**
 - `kind` — `text`, required; references the `ap_event_kind` catalog by value.
 - `payload` — `jsonb`, nullable.
+- Audit-log columns (migration 0079), written by `commitMapEvent`. All keep their defaults on a position-only update, which the log never shows:
+  - `subject_id` — `bigint`, nullable, no FK (the subject may be hard-deleted). Id of the system, connection, signature or note the event is about; NULL for map and access events.
+  - `system_ids` — `bigint[]`, required, default `{}`. Every `ap_map_system` id the event touches.
+  - `changed` — `text[]`, required, default `{}`. Canonical keys of the changed fields (`AuditFieldKey`).
+  - `search_text` — `text`, nullable. Lower-cased plain text of everything the audit row renders except time and actor.
+  - `audit` — `jsonb`, nullable. Audit extras that must not be broadcast.
 
 **Primary key:** composite `(id, occurred_at)` — Postgres requires the partition key in the PK.
+
+**Indexes:** btree `(map_id, subject_id, occurred_at)` where `subject_id` is set; GIN on `system_ids`, on `changed`, and on `search_text` (trigram, needs the `pg_trgm` extension). `(map_id, occurred_at DESC)` and `(character_id, occurred_at DESC)` exist in the migration only.
 
 ### Partitioning & trigger (migration-managed)
 Drizzle cannot emit partitioned DDL, so `0004_map_schema.sql` hand-writes:
 - `CREATE TABLE … PARTITION BY RANGE (occurred_at)` + `partman.create_parent(...)` for monthly partitions.
-- `fn_map_event_notify()` + trigger `tg_map_event_notify` (`AFTER INSERT … FOR EACH ROW`) that runs `pg_notify('map:'||map_id, payload)`.
+- `fn_map_event_notify()` + trigger `tg_map_event_notify` (`AFTER INSERT … FOR EACH ROW`) that runs `pg_notify('map:'||map_id, payload)`. No other column is published.
 
-This `.ts` definition exists only for type inference / FK resolution; the live DDL lives in the migration.
+This `.ts` definition carries the columns, FKs and audit indexes; partitioning, the trigger and the two indexes above live in the migration.

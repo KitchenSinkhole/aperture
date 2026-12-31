@@ -1,4 +1,14 @@
-import { bigint, bigserial, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  bigserial,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 import { apCharacter } from './character';
 import { apMap } from './map';
 
@@ -26,6 +36,22 @@ export const apMapEvent = pgTable(
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
     kind: text('kind').notNull(),
     payload: jsonb('payload'),
+    // The columns below serve the audit log only. The notify trigger publishes
+    // `payload` alone, so they never reach a client and don't count against the
+    // 8 KB `pg_notify` ceiling.
+    subjectId: bigint('subject_id', { mode: 'bigint' }),
+    systemIds: bigint('system_ids', { mode: 'bigint' }).array().notNull().default(sql`'{}'`),
+    changed: text('changed').array().notNull().default(sql`'{}'`),
+    searchText: text('search_text'),
+    audit: jsonb('audit'),
   },
-  (t) => [primaryKey({ columns: [t.id, t.occurredAt] })],
+  (t) => [
+    primaryKey({ columns: [t.id, t.occurredAt] }),
+    index('ap_map_event_subject_idx')
+      .on(t.mapId, t.subjectId, t.occurredAt)
+      .where(sql`${t.subjectId} IS NOT NULL`),
+    index('ap_map_event_system_ids_idx').using('gin', t.systemIds),
+    index('ap_map_event_changed_idx').using('gin', t.changed),
+    index('ap_map_event_search_text_idx').using('gin', t.searchText.op('gin_trgm_ops')),
+  ],
 );

@@ -4,10 +4,11 @@
 // client could accidentally import) AND by the graphile-worker tasks,
 // which run under plain Node via server.ts and would crash on the bare
 // `server-only/index.js` throw (no React `react-server` export condition).
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, type InferInsertModel } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { apMapEvent } from '@/db/schema';
+import { apMapEvent, apMapSystem, universeSystem } from '@/db/schema';
 import { getLogger } from '@/lib/log/logger';
+import { auditSearchText, auditSystemIds, describeAuditEvent } from '@/lib/map/auditDescribe';
 import { recordMapEvent } from '@/lib/metrics/registry';
 import {
   AUDIT_ONLY_EVENT_KINDS,
@@ -91,10 +92,11 @@ export async function commitMapEvent<K extends MapEventKind>(
     const patch = await mutate(tx, eventId);
     const payload = mapEventPayloadSchema.parse({ kind, eventId, ...patch });
     const occurredAt = new Date();
+    const audit = await auditColumns(tx, payload, occurredAt);
 
     await tx
       .insert(apMapEvent)
-      .values({ id: BigInt(eventId), mapId, characterId, occurredAt, kind, payload })
+      .values({ id: BigInt(eventId), mapId, characterId, occurredAt, kind, payload, ...audit })
       .returning({ id: apMapEvent.id });
 
     // The canonical activity signal: one tally per committed mutation, split by
@@ -122,6 +124,42 @@ export async function commitMapEvent<K extends MapEventKind>(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Mutation failed.' };
   }
+}
+
+type AuditColumns = Pick<
+  InferInsertModel<typeof apMapEvent>,
+  'subjectId' | 'systemIds' | 'changed' | 'searchText'
+>;
+
+/**
+ * The audit log's columns for one event. Empty for a position-only update, which
+ * has no descriptor and keeps the column defaults. System names are read on `tx`,
+ * so a system placed earlier in the same transaction resolves.
+ */
+async function auditColumns(
+  tx: Tx,
+  payload: MapEventPayload,
+  occurredAt: Date,
+): Promise<AuditColumns> {
+  const mapSystemIds = auditSystemIds(payload).map(BigInt);
+  const systems = new Map<string, string>();
+  if (mapSystemIds.length > 0) {
+    const rows = await tx
+      .select({ id: apMapSystem.id, name: universeSystem.name })
+      .from(apMapSystem)
+      .innerJoin(universeSystem, eq(apMapSystem.systemId, universeSystem.id))
+      .where(inArray(apMapSystem.id, mapSystemIds));
+    for (const row of rows) systems.set(row.id.toString(), row.name);
+  }
+
+  const descriptor = describeAuditEvent({ payload, occurredAt, names: { systems } });
+  if (!descriptor) return {};
+  return {
+    subjectId: descriptor.subjectId === null ? null : BigInt(descriptor.subjectId),
+    systemIds: descriptor.systemIds.map(BigInt),
+    changed: [...new Set(descriptor.changes.map((change) => change.key))],
+    searchText: auditSearchText(descriptor),
+  };
 }
 
 /**

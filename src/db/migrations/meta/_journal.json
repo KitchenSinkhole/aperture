@@ -547,6 +547,13 @@
       "when": 1797620893460,
       "tag": "0078_connection_lifecycle_eol_source",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798752593580,
+      "tag": "0079_audit_columns",
+      "breakpoints": true
     }
   ]
 }

@@ -77,7 +77,7 @@ Every event renders from one structured descriptor instead of a sentence, so eac
 | `search_text` | `text` NULL | lower-cased plain text of everything the row renders except time and actor |
 | `audit` | `jsonb` NULL | extras that must not be broadcast: `prev` (previous values by field key) and, on `connection.delete`, `jumps` |
 
-Indexes, created on the partitioned parent while the columns are still empty so the builds are instant:
+Indexes, created on the partitioned parent while the columns are still empty so the builds stay short:
 - btree `(map_id, subject_id, occurred_at)` where `subject_id IS NOT NULL`
 - GIN on `system_ids`
 - GIN on `changed`
@@ -153,7 +153,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 2 — Columns and write path
 **Mode:** Execute
-**Status:** todo
+**Status:** done — cd1adac2
 **Goal:** Every newly committed event that has a descriptor carries `subject_id`, `system_ids`, `changed` and `search_text`. Position-only updates have none and keep the column defaults.
 **References:** `src/db/schema/ap/map_event.md`, `src/lib/map/mutations/core.md`, `src/lib/map/auditDescribe.md`
 **Touches:** `src/db/schema/ap/map_event.ts` (+ `.md`), `src/db/migrations/0079_*.sql` (+ `.rollback.sql`), `docker/postgres/initdb/01-extensions.sql`, `src/lib/map/mutations/core.ts` (+ `.md`), `tests/integration/audit-columns.test.ts` (+ `.md`)
@@ -165,7 +165,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** Update events committed through the mutation wrappers record the previous value of each changed field in `audit.prev`.
 **References:** `src/lib/map/mutations/core.md`, `systems.md`, `connections.md`, `signatures.md`, `notes.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`, the shape of `audit.prev`)
 **Touches:** `src/lib/map/mutations/core.ts`, `systems.ts`, `connections.ts`, `signatures.ts`, `notes.ts` (companions where an interface changes), `tests/integration/audit-prev.test.ts` (+ `.md`)
-**Done when:** an integration test updates one field on each of the four subject types and finds the prior value under its canonical key in `audit.prev`; a note update that does not edit the title records no `prev.title`; the previous value is read inside the committing transaction; the descriptor renders it as `from`; the broadcast payload is unchanged; lint, typecheck and build pass.
+**Done when:** an integration test updates one field on each of the four subject types and finds the prior value under its canonical key in `audit.prev`; a note update that does not edit the title records no `prev.title`; the previous value is read inside the committing transaction; the descriptor renders it as `from`; `search_text` and `system_ids` of the event cover the previous values too (an old alias, the far end a signature was unlinked from); the broadcast payload is unchanged; lint, typecheck and build pass.
 
 ## Stage 4 — Previous values at job, topology and map-settings sites
 **Mode:** Execute
@@ -315,3 +315,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - A manual change of a signature's ID records only the new ID: every `signature.update` carries `sigId`, and there is no canonical key for it.
 - Stage 1: the map settings forms resubmit every field, so a key in a `map.update` payload does not mean that field changed. The descriptor drops the ones equal to `prev`, which works only if `prev.name` and `prev.settings` cover every submitted key, unchanged ones included: a key left out reads as an unknown previous value and is listed as a change.
 - Stage 1 review, for Stage 6: in the dev DB most older create events fail today's `mapEventPayloadSchema` (282 of 326 `system.added`, 255 of 278 `connection.create`, 156 of 195 `signature.create`, also 304 of 479 `signature.update`; newest failure 2026-08-03), because of fields added later (`staticTypeIds`, `sourceBubbled`) and old enum or null shapes. Rejected rows are the bulk of old history, not a rare case: kind-only search text for them would leave old signature IDs unfindable, against the Stage 8 manual check. Prod was not measured.
+- Stage 2: the four index builds of migration 0079 still scan every existing row, under the table lock the column adds took. On a synthetic 2M-row, 1 GB unpartitioned table in cache they took about 2 s in total; a partitioned table of the same size read from disk took about 15 s. Reads wait on that lock as well as writes, so apply it on prod at a quiet hour, after a `VACUUM ap_map_event`: on a never-vacuumed table the first build ran for minutes. Prod was not measured.
+- Stage 2: two DB suites fail on this dev machine for reasons outside the plan. `thera-sync` cannot clean up because leftover `AutoTag ...` maps (2026-11-23) hold systems in its constellation. `location-poll-zombies` times out in its backlog test; the likely cause is a running `pnpm dev`, whose worker takes the due job the test enqueues.
+- Stage 2, for Stage 6: the step that turns a descriptor into column values is private to `src/lib/map/mutations/core.ts`. The backfill needs the same mapping, so export and reuse it rather than copying it.
