@@ -24,6 +24,8 @@ Patches only the keys present in `input.patch`. Validates ownership by joining t
 
 The event also carries a `snapshot` — the **full post-update row** (every `signatureBody` field, including `leadsToMapSystemId` resolved for any still-linked sig) — so a client whose baseline for this sig is missing/wrong (reconnect gap, missed `signature.create`, reordering) can upsert the whole row instead of silently no-op'ing the merge-by-id. The snapshot's `leadsToMapSystemId` lets the Stage 4 restore offer name a dormant connection's destination even on a paste that doesn't change the link. It is purely **additive**: the conditional audit fields and Discord/audit no-op suppression read only the changed-key fields and ignore `snapshot`, so precision is untouched. Marginal cost is one `universe_wormhole` lookup whenever the post-update row has a non-null `typeId` (resolved once, reused by both the `wormholeCode` audit field and the snapshot).
 
+Records the previous value of each edited field in `audit.prev`, read under the row lock the update takes, so concurrent edits each record the value they replaced: `type` as the wormhole code, `leads_to` as the far end of the previously linked connection. A previous type with no wormhole code is left out, as are `sigId`, `classKind` and `activityOverride`, which have no canonical audit key.
+
 Internal helper `resolveLeadsTo(tx, connectionId, sigMapSystemId)` returns the connection's far endpoint (`ap_map_system` id, stringified) relative to the sig's own system, or null when the connection is gone.
 
 ---

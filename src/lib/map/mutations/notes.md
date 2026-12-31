@@ -15,7 +15,7 @@ Insert a free-standing note. Sets both `created_by` and `last_edited_by` to the 
 ---
 
 ### updateNote(input: UpdateNoteInput): Promise<ActionResult<MapEventPayload>>
-Update the keys present in `patch`; always stamps `last_edited_by` + `updated_at` (so a drag also refreshes editor attribution). Emits `note.updated` — `title` always rides as the audit descriptor, the changed fields ride conditionally. Throws "Note not found on map." when the `(noteId, mapId)` pair matches no row.
+Update the keys present in `patch`; always stamps `last_edited_by` + `updated_at` (so a drag also refreshes editor attribution). Emits `note.updated` — `title` always rides as the audit descriptor, the changed fields ride conditionally. Records the previous value of each edited field in `audit.prev`, read under the row lock the update takes, so concurrent edits each record the value they replaced; the title is recorded only when it really changes, and a position-only patch reads and records nothing. Throws "Note not found on map." when the `(noteId, mapId)` pair matches no row.
 
 **`UpdateNotePatch`:** `{ title?, content?, severity?, locked?, positionX?, positionY? }` (keyed by presence: `'k' in patch`).
 **`UpdateNoteInput`:** `{ mapId, noteId, characterId, patch }`. `noteId` is `ap_map_note.id`.

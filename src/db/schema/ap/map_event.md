@@ -18,7 +18,7 @@
   - `system_ids` — `bigint[]`, required, default `{}`. Every `ap_map_system` id the event touches.
   - `changed` — `text[]`, required, default `{}`. Canonical keys of the changed fields (`AuditFieldKey`).
   - `search_text` — `text`, nullable. Lower-cased plain text of everything the audit row renders except time and actor.
-  - `audit` — `jsonb`, nullable. Audit extras that must not be broadcast.
+  - `audit` — `jsonb`, nullable. Audit extras that must not be broadcast (`AuditExtras`): `prev`, the raw previous value of each changed field.
 
 **Primary key:** composite `(id, occurred_at)` — Postgres requires the partition key in the PK.
 

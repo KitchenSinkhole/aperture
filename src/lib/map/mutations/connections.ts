@@ -6,7 +6,7 @@ import { assertSystemOnMap } from './tenancy';
 import { readConnectionDeathSnapshot } from '@/lib/map/connectionDeathSnapshot';
 import { autoEolDueSql, readLifetimeAttributeId } from '@/lib/map/autoEolDue';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
-import type { EolSource } from '@/types';
+import type { AuditPrev, EolSource } from '@/types';
 
 /**
  * Connection-level map mutations (create / delete / update), each a single
@@ -219,8 +219,47 @@ export function updateConnection(
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'connection.update',
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const { patch } = input;
+      // Takes the row lock the update takes anyway, so the values read here are
+      // the ones it replaces.
+      const [cur] = await tx
+        .select({
+          scope: apMapConnection.scope,
+          massStatus: apMapConnection.massStatus,
+          jumpMassClass: apMapConnection.jumpMassClass,
+          preserveMass: apMapConnection.preserveMass,
+          isRolling: apMapConnection.isRolling,
+          isStatic: apMapConnection.isStatic,
+          sourceBubbled: apMapConnection.sourceBubbled,
+          targetBubbled: apMapConnection.targetBubbled,
+          eolStage: apMapConnection.eolStage,
+          eolAt: apMapConnection.eolAt,
+          eolSource: apMapConnection.eolSource,
+        })
+        .from(apMapConnection)
+        .where(
+          and(eq(apMapConnection.id, input.connectionId), eq(apMapConnection.mapId, input.mapId)),
+        )
+        .for('no key update');
+      if (!cur) throw new Error('Connection not found on map.');
+
+      const prev: AuditPrev = {};
+      if ('scope' in patch) prev.scope = cur.scope;
+      if ('massStatus' in patch) prev.mass = cur.massStatus;
+      if ('jumpMassClass' in patch) prev.size = cur.jumpMassClass;
+      if ('preserveMass' in patch) prev.preserve_mass = cur.preserveMass;
+      if ('isRolling' in patch) prev.rolling = cur.isRolling;
+      if ('isStatic' in patch) prev.static = cur.isStatic;
+      if ('eolStage' in patch) prev.eol = cur.eolStage;
+      if ('sourceBubbled' in patch || 'targetBubbled' in patch) {
+        prev.bubble = {
+          ...('sourceBubbled' in patch && { source: cur.sourceBubbled }),
+          ...('targetBubbled' in patch && { target: cur.targetBubbled }),
+        };
+      }
+      audit.prev = prev;
+
       const set: Partial<InferInsertModel<typeof apMapConnection>> = { updatedAt: new Date() };
       if ('scope' in patch) set.scope = patch.scope;
       if ('massStatus' in patch) set.massStatus = patch.massStatus;
@@ -235,16 +274,6 @@ export function updateConnection(
       let nextEolSource: EolSource | null | undefined;
       if ('eolStage' in patch && patch.eolStage !== undefined) {
         const nextStage = patch.eolStage;
-        const [cur] = await tx
-          .select({
-            eolStage: apMapConnection.eolStage,
-            eolAt: apMapConnection.eolAt,
-            eolSource: apMapConnection.eolSource,
-          })
-          .from(apMapConnection)
-          .where(
-            and(eq(apMapConnection.id, input.connectionId), eq(apMapConnection.mapId, input.mapId)),
-          );
         set.eolStage = nextStage;
         if (nextStage === 'none') {
           nextEolAt = null;
@@ -254,18 +283,16 @@ export function updateConnection(
           // tick. Undoing a human EOL on a younger hole returns it to
           // never-staged, so an age estimate can still land; a repeat `none`
           // keeps whatever the row already says.
-          if (cur?.eolSource === 'auto') nextEolSource = 'observed';
-          else if (cur?.eolStage === 'none') nextEolSource = cur.eolSource;
-          else if (cur) {
-            nextEolSource = (await isAutoEolDue(tx, input.connectionId)) ? 'observed' : null;
-          } else nextEolSource = null;
+          if (cur.eolSource === 'auto') nextEolSource = 'observed';
+          else if (cur.eolStage === 'none') nextEolSource = cur.eolSource;
+          else nextEolSource = (await isAutoEolDue(tx, input.connectionId)) ? 'observed' : null;
         } else {
           nextEolSource = 'observed';
           // Re-stamp when the stage changes (e.g. eol → critical restarts the 1h
           // clock); keep the existing stamp when the same stage is re-applied by
           // a human. Re-applying it over an `auto` estimate is the confirming
           // sighting, so the clock restarts from it: the auto stamp was a guess.
-          const keep = cur && cur.eolStage === nextStage && cur.eolSource !== 'auto';
+          const keep = cur.eolStage === nextStage && cur.eolSource !== 'auto';
           nextEolAt = keep ? (cur.eolAt ?? new Date()) : new Date();
         }
         set.eolAt = nextEolAt;

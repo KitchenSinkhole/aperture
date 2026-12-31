@@ -1306,6 +1306,11 @@ export type AuditPrev = {
   settings?: Partial<Record<AuditMapSetting, boolean>>;
 };
 
+/** `ap_map_event.audit`: facts about an event that must not be broadcast. */
+export type AuditExtras = {
+  prev?: AuditPrev;
+};
+
 /** Canonical key of a changed field, as stored in `ap_map_event.changed` and used by `field:`. */
 export type AuditFieldKey = keyof AuditPrev;
 

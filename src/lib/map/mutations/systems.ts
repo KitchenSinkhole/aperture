@@ -14,6 +14,7 @@ import { assignTagOnAdd } from '@/lib/tagging/service';
 import { commitMapEvent, enqueueWebhookDispatch, type ActionResult, type Tx } from './core';
 import { createConnection } from './connections';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
+import type { AuditPrev } from '@/types';
 
 /**
  * System-level map mutations. Each is exactly one `commitMapEvent` call (one
@@ -32,6 +33,39 @@ async function resolveCharacterName(tx: Tx, characterId: bigint | null): Promise
     .from(apCharacter)
     .where(eq(apCharacter.id, characterId));
   return row?.name ?? null;
+}
+
+/**
+ * Current values of the audited fields `patch` is about to replace. Takes the row
+ * lock the update takes anyway, so no concurrent edit can land in between. A drag
+ * replaces none of them and reads nothing.
+ */
+async function readPreviousValues(tx: Tx, input: UpdateSystemInput): Promise<AuditPrev> {
+  const { patch } = input;
+  const prev: AuditPrev = {};
+  if (Object.keys(patch).every((key) => key === 'positionX' || key === 'positionY')) return prev;
+
+  const [cur] = await tx
+    .select({
+      alias: apMapSystem.alias,
+      tag: apMapSystem.tag,
+      status: apMapSystem.status,
+      intelNotes: apMapSystem.intelNotes,
+      locked: apMapSystem.locked,
+      rallyAt: apMapSystem.rallyAt,
+    })
+    .from(apMapSystem)
+    .where(and(eq(apMapSystem.id, input.mapSystemId), eq(apMapSystem.mapId, input.mapId)))
+    .for('no key update');
+  if (!cur) throw new Error('System not found on map.');
+
+  if ('alias' in patch) prev.alias = cur.alias;
+  if ('tag' in patch) prev.tag = cur.tag;
+  if ('status' in patch) prev.status = cur.status;
+  if ('intelNotes' in patch) prev.intel = cur.intelNotes;
+  if ('locked' in patch) prev.locked = cur.locked;
+  if ('rallyAt' in patch) prev.rally = cur.rallyAt?.toISOString() ?? null;
+  return prev;
 }
 
 export type AddSystemInput = {
@@ -219,8 +253,10 @@ export function updateSystem(input: UpdateSystemInput): Promise<ActionResult<Map
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'system.updated',
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const { patch } = input;
+      audit.prev = await readPreviousValues(tx, input);
+
       const set: Partial<InferInsertModel<typeof apMapSystem>> = { updatedAt: new Date() };
       if ('alias' in patch) set.alias = patch.alias;
       if ('tag' in patch) set.tag = patch.tag;

@@ -4,7 +4,7 @@ import { apMapConnection, apMapSignature, apMapSystem, eolStage, universeWormhol
 import { commitMapEvent, type ActionResult, type Tx } from './core';
 import { assertConnectionOnMap, assertSystemOnMap } from './tenancy';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
-import type { SignatureActivity, SignatureClassKind, SignatureGroupKey } from '@/types';
+import type { AuditPrev, SignatureActivity, SignatureClassKind, SignatureGroupKey } from '@/types';
 
 type EolStage = (typeof eolStage.enumValues)[number];
 
@@ -184,17 +184,26 @@ export function updateSignature(
     characterId: input.characterId,
     kind: 'signature.update',
     tx: input.tx,
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const { patch } = input;
 
+      // Takes the row lock the update takes anyway, so the values read here are
+      // the ones it replaces.
       const [existing] = await tx
         .select({
           mapSystemId: apMapSignature.mapSystemId,
           sigId: apMapSignature.sigId,
           mapConnectionId: apMapSignature.mapConnectionId,
+          groupKey: apMapSignature.groupKey,
+          typeId: apMapSignature.typeId,
+          eolStage: apMapSignature.eolStage,
+          name: apMapSignature.name,
+          description: apMapSignature.description,
+          expiresAt: apMapSignature.expiresAt,
         })
         .from(apMapSignature)
-        .where(eq(apMapSignature.id, input.signatureId));
+        .where(eq(apMapSignature.id, input.signatureId))
+        .for('no key update');
       if (!existing) throw new Error('Signature not found.');
 
       const [sys] = await tx
@@ -202,6 +211,28 @@ export function updateSignature(
         .from(apMapSystem)
         .where(and(eq(apMapSystem.id, existing.mapSystemId), eq(apMapSystem.mapId, input.mapId)));
       if (!sys) throw new Error('Signature does not belong to this map.');
+
+      const prev: AuditPrev = {};
+      if ('groupKey' in patch) prev.group = existing.groupKey;
+      if ('eolStage' in patch) prev.eol = existing.eolStage;
+      if ('name' in patch) prev.name = existing.name;
+      if ('description' in patch) prev.notes = existing.description;
+      if ('expiresAt' in patch) prev.lifetime = existing.expiresAt.toISOString();
+      // A null records "was empty", so a type or link that exists but does not
+      // resolve is left out instead.
+      if ('typeId' in patch) {
+        const code =
+          existing.typeId === null ? null : await resolveWormholeCode(tx, existing.typeId);
+        if (code !== null || existing.typeId === null) prev.type = code;
+      }
+      if ('mapConnectionId' in patch) {
+        const farEnd =
+          existing.mapConnectionId === null
+            ? null
+            : await resolveLeadsTo(tx, existing.mapConnectionId, existing.mapSystemId);
+        if (farEnd !== null || existing.mapConnectionId === null) prev.leads_to = farEnd;
+      }
+      audit.prev = prev;
 
       const set: Partial<InferInsertModel<typeof apMapSignature>> = { updatedAt: new Date() };
       if ('mapConnectionId' in patch) {

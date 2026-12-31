@@ -161,7 +161,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 3 — Previous values at the mutation wrappers
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 1f0da1c9
 **Goal:** Update events committed through the mutation wrappers record the previous value of each changed field in `audit.prev`.
 **References:** `src/lib/map/mutations/core.md`, `systems.md`, `connections.md`, `signatures.md`, `notes.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`, the shape of `audit.prev`)
 **Touches:** `src/lib/map/mutations/core.ts`, `systems.ts`, `connections.ts`, `signatures.ts`, `notes.ts` (companions where an interface changes), `tests/integration/audit-prev.test.ts` (+ `.md`)
@@ -171,7 +171,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** The update events committed outside the wrappers record previous values the same way.
-**References:** `src/lib/jobs/tasks/autoEol.md`, `src/lib/jobs/locationCommit.md`, `src/lib/map/ensureTopology.md`, `src/app/(app)/actions/map.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`)
+**References:** `src/lib/map/mutations/core.md` (`mutate`'s `audit` argument, where `prev` is recorded), `src/lib/jobs/tasks/autoEol.md`, `src/lib/jobs/locationCommit.md`, `src/lib/map/ensureTopology.md`, `src/app/(app)/actions/map.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`)
 **Touches:** `src/lib/jobs/tasks/autoEol.ts`, `src/lib/jobs/locationCommit.ts`, `src/lib/map/ensureTopology.ts`, `src/app/(app)/actions/map.ts` (`map.update`) (only the sites whose event changes a described field)
 **Done when:** an integration test of the auto-EOL commit finds the prior EOL stage in `audit.prev`; a map rename and a settings toggle record `prev.name` and `prev.settings`; each of the four files either supplies `audit.prev` or is recorded in `## Notes` as emitting no described field; `pnpm dev` boots the job runner without a `server-only` crash; lint, typecheck and build pass.
 
@@ -179,8 +179,8 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** A `connection.delete` event keeps the connection's jumps in `audit.jumps`.
-**References:** `src/lib/map/connectionDeathSnapshot.md`, `src/db/schema/ap/map_connection_log.md`, `docs/plans/wormhole-lifetime-instrumentation.md` (the three delete sites)
-**Touches:** `src/lib/map/connectionDeathSnapshot.ts` (+ `.md`), `src/lib/map/mutations/connections.ts`, `src/lib/jobs/tasks/eolExpiry.ts`, `src/lib/jobs/tasks/expiredConnections.ts`, `tests/integration/audit-jumps.test.ts` (+ `.md`)
+**References:** `src/lib/map/mutations/core.md` (`mutate`'s `audit` argument), `src/lib/map/connectionDeathSnapshot.md`, `src/db/schema/ap/map_connection_log.md`, `docs/plans/wormhole-lifetime-instrumentation.md` (the three delete sites)
+**Touches:** `src/types/index.ts` (+ `.md`; `AuditExtras` gains `jumps`), `src/lib/map/mutations/core.ts` (+ `.md`; it stores only `prev` so far), `src/lib/map/connectionDeathSnapshot.ts` (+ `.md`), `src/lib/map/mutations/connections.ts`, `src/lib/jobs/tasks/eolExpiry.ts`, `src/lib/jobs/tasks/expiredConnections.ts`, `tests/integration/audit-jumps.test.ts` (+ `.md`)
 **Done when:** an integration test logs jumps on a connection, deletes it through each of the three sites, and finds the jumps in `audit.jumps` in the agreed shape, capped at 500; the `connection.delete` broadcast payload is unchanged; lint, typecheck and build pass.
 
 ## Stage 6 — Backfill
@@ -318,3 +318,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 2: the four index builds of migration 0079 still scan every existing row, under the table lock the column adds took. On a synthetic 2M-row, 1 GB unpartitioned table in cache they took about 2 s in total; a partitioned table of the same size read from disk took about 15 s. Reads wait on that lock as well as writes, so apply it on prod at a quiet hour, after a `VACUUM ap_map_event`: on a never-vacuumed table the first build ran for minutes. Prod was not measured.
 - Stage 2: two DB suites fail on this dev machine for reasons outside the plan. `thera-sync` cannot clean up because leftover `AutoTag ...` maps (2026-11-23) hold systems in its constellation. `location-poll-zombies` times out in its backlog test; the likely cause is a running `pnpm dev`, whose worker takes the due job the test enqueues.
 - Stage 2, for Stage 6: the step that turns a descriptor into column values is private to `src/lib/map/mutations/core.ts`. The backfill needs the same mapping, so export and reuse it rather than copying it.
+- Stage 3, for Stage 6: a complete update row can still have a null `audit`, so a missing `audit.prev` does not by itself mean "not backfilled yet". Edits of only a signature's ID, class kind or activity override have no canonical key, and a previous signature type with no wormhole code is left out as unknown.
+- Stage 3: a site that reads previous values with a plain `SELECT` before its `UPDATE` records a stale one when two edits race (six parallel tag edits all recorded the same value). The wrappers read with `FOR NO KEY UPDATE`, the lock the update takes anyway; `FOR UPDATE` would also block inserts that reference the row.
+- Stage 3 review: some existing suites destroy dev-DB rows they did not create. `jobs/sov-fw-refresh` empties `universe_sovereignty_map` and `universe_faction_war_system`; `jobs/housekeeping`, `jobs/instrumentation` and `webhook-dispatch` clear all of `ap_job_run`. Never run `tests/integration/jobs` or the whole DB suite against the dev DB: use a throwaway container, and on the dev DB run only the stage's own test files. `tracking-toggle` and `tracking-seed` also fail there without this plan's changes.

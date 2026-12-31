@@ -17,6 +17,7 @@ import {
   type MapEventPatch,
   type MapEventPayload,
 } from '@/lib/realtime/protocol';
+import type { AuditExtras } from '@/types';
 
 const WEBHOOK_DISPATCH_TASK = 'webhook-dispatch';
 const log = getLogger('server');
@@ -54,8 +55,10 @@ export type CommitMapEventArgs<K extends MapEventKind> = {
    * Runs inside the transaction. Performs the row write(s) and returns the patch
    * body for the event payload (everything except `kind`/`eventId`). The
    * pre-allocated `eventId` is passed in for helpers that need it in the patch.
+   * `audit` starts empty: an update sets `audit.prev` to the values it replaced,
+   * read on `tx`. It is stored beside the event and never broadcast.
    */
-  mutate: (tx: Tx, eventId: number) => Promise<MapEventPatch<K>>;
+  mutate: (tx: Tx, eventId: number, audit: AuditExtras) => Promise<MapEventPatch<K>>;
   /**
    * Optional caller-owned transaction. When present, `commitMapEvent` runs the
    * mutate + event insert on `tx` directly and surfaces inner failures by
@@ -89,10 +92,11 @@ export async function commitMapEvent<K extends MapEventKind>(
     ).rows as Array<{ id: string }>;
     const eventId = Number(seq!.id);
 
-    const patch = await mutate(tx, eventId);
+    const extras: AuditExtras = {};
+    const patch = await mutate(tx, eventId, extras);
     const payload = mapEventPayloadSchema.parse({ kind, eventId, ...patch });
     const occurredAt = new Date();
-    const audit = await auditColumns(tx, payload, occurredAt);
+    const audit = await auditColumns(tx, payload, occurredAt, extras);
 
     await tx
       .insert(apMapEvent)
@@ -128,7 +132,7 @@ export async function commitMapEvent<K extends MapEventKind>(
 
 type AuditColumns = Pick<
   InferInsertModel<typeof apMapEvent>,
-  'subjectId' | 'systemIds' | 'changed' | 'searchText'
+  'subjectId' | 'systemIds' | 'changed' | 'searchText' | 'audit'
 >;
 
 /**
@@ -140,8 +144,10 @@ async function auditColumns(
   tx: Tx,
   payload: MapEventPayload,
   occurredAt: Date,
+  extras: AuditExtras,
 ): Promise<AuditColumns> {
-  const mapSystemIds = auditSystemIds(payload).map(BigInt);
+  const prev = extras.prev && Object.keys(extras.prev).length > 0 ? extras.prev : undefined;
+  const mapSystemIds = auditSystemIds(payload, prev).map(BigInt);
   const systems = new Map<string, string>();
   if (mapSystemIds.length > 0) {
     const rows = await tx
@@ -152,13 +158,14 @@ async function auditColumns(
     for (const row of rows) systems.set(row.id.toString(), row.name);
   }
 
-  const descriptor = describeAuditEvent({ payload, occurredAt, names: { systems } });
+  const descriptor = describeAuditEvent({ payload, occurredAt, prev, names: { systems } });
   if (!descriptor) return {};
   return {
     subjectId: descriptor.subjectId === null ? null : BigInt(descriptor.subjectId),
     systemIds: descriptor.systemIds.map(BigInt),
     changed: [...new Set(descriptor.changes.map((change) => change.key))],
     searchText: auditSearchText(descriptor),
+    audit: prev ? { prev } : null,
   };
 }
 
