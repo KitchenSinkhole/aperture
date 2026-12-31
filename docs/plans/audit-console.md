@@ -61,7 +61,7 @@ Every event renders from one structured descriptor instead of a sentence, so eac
 - `action` for kinds that are not plain create/update/delete: `access.granted`, `share.created`, `api.enabled`, `api.token_created`, `map.create` are `added`. `access.revoked`, `share.revoked`, `api.disabled`, `api.token_revoked`, `map.purge` and a soft-deleting `map.delete` are `removed`. `map.update`, `map.restore`, a restoring `map.delete`, `api.scopes_changed` and `api.token_suspended` are `changed`.
 - A removed connection shows its death snapshot: cause, time lived, mass and EOL at removal, hole type.
 - A previous value that is known to be empty renders as a dash. A previous value that is unknown (events written before Stage 3) renders the new value alone.
-- Canonical field keys, used by `changed` and by the `field:` filter: system `status`, `alias`, `tag`, `intel`, `locked`, `rally`; connection `scope`, `mass`, `size`, `eol`, `rolling`, `preserve_mass`, `static`, `bubble`; signature `group`, `type`, `name`, `leads_to`, `notes`, `lifetime`; note `title`, `body`, `severity`, `locked`; map `name`, `settings`.
+- Canonical field keys, used by `changed` and by the `field:` filter: system `status`, `alias`, `tag`, `intel`, `locked`, `rally`; connection `scope`, `mass`, `size`, `eol`, `rolling`, `preserve_mass`, `static`, `bubble`; signature `group`, `type`, `name`, `leads_to`, `eol`, `notes`, `lifetime`; note `title`, `body`, `severity`, `locked`; map `name`, `settings`.
 - The actor is the account main (as today) plus the acting character when it differs, shown as "as <alt>".
 - Timestamps show as `MM-DD HH:MM:SS.mmm` in EVE time by default. The table never shows relative time. The detail panel shows an age computed against the server's clock, which each response carries.
 
@@ -145,7 +145,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 1 — Structured event descriptor
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 552328f4
 **Goal:** One pure function turns a stored event payload, its previous values and resolved names into the row model above, and a second turns that into search text.
 **References:** `src/lib/realtime/protocol.md`, `src/lib/webhooks/formatters.md` (`describeMapEvent`, the wording to stay consistent with; it is not changed), `src/lib/map/connectionDeathSnapshot.md`
 **Touches:** `src/lib/map/auditDescribe.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/unit/audit-describe.test.ts` (+ `.md`)
@@ -154,7 +154,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 ## Stage 2 — Columns and write path
 **Mode:** Execute
 **Status:** todo
-**Goal:** Every newly committed event carries `subject_id`, `system_ids`, `changed` and `search_text`.
+**Goal:** Every newly committed event that has a descriptor carries `subject_id`, `system_ids`, `changed` and `search_text`. Position-only updates have none and keep the column defaults.
 **References:** `src/db/schema/ap/map_event.md`, `src/lib/map/mutations/core.md`, `src/lib/map/auditDescribe.md`
 **Touches:** `src/db/schema/ap/map_event.ts` (+ `.md`), `src/db/migrations/0079_*.sql` (+ `.rollback.sql`), `docker/postgres/initdb/01-extensions.sql`, `src/lib/map/mutations/core.ts` (+ `.md`), `tests/integration/audit-columns.test.ts` (+ `.md`)
 **Done when:** the migration adds the five columns, the extension and the four indexes, and applies and rolls back cleanly on the dev DB; an integration test commits a system, a connection, a signature and a note event and reads back the four columns, with system names resolved in `search_text`; the same test asserts the `pg_notify` payload for a commit is unchanged; the bulk signature paste still commits in one transaction; lint, typecheck and build pass.
@@ -163,17 +163,17 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** Update events committed through the mutation wrappers record the previous value of each changed field in `audit.prev`.
-**References:** `src/lib/map/mutations/core.md`, `systems.md`, `connections.md`, `signatures.md`, `notes.md`
+**References:** `src/lib/map/mutations/core.md`, `systems.md`, `connections.md`, `signatures.md`, `notes.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`, the shape of `audit.prev`)
 **Touches:** `src/lib/map/mutations/core.ts`, `systems.ts`, `connections.ts`, `signatures.ts`, `notes.ts` (companions where an interface changes), `tests/integration/audit-prev.test.ts` (+ `.md`)
-**Done when:** an integration test updates one field on each of the four subject types and finds the prior value under its canonical key in `audit.prev`; the previous value is read inside the committing transaction; the descriptor renders it as `from`; the broadcast payload is unchanged; lint, typecheck and build pass.
+**Done when:** an integration test updates one field on each of the four subject types and finds the prior value under its canonical key in `audit.prev`; a note update that does not edit the title records no `prev.title`; the previous value is read inside the committing transaction; the descriptor renders it as `from`; the broadcast payload is unchanged; lint, typecheck and build pass.
 
-## Stage 4 — Previous values at job and topology sites
+## Stage 4 — Previous values at job, topology and map-settings sites
 **Mode:** Execute
 **Status:** todo
 **Goal:** The update events committed outside the wrappers record previous values the same way.
-**References:** `src/lib/jobs/tasks/autoEol.md`, `src/lib/jobs/locationCommit.md`, `src/lib/map/ensureTopology.md`
-**Touches:** `src/lib/jobs/tasks/autoEol.ts`, `src/lib/jobs/locationCommit.ts`, `src/lib/map/ensureTopology.ts` (only the sites whose event changes a described field)
-**Done when:** an integration test of the auto-EOL commit finds the prior EOL stage in `audit.prev`; each of the three files either supplies `audit.prev` or is recorded in `## Notes` as emitting no described field; `pnpm dev` boots the job runner without a `server-only` crash; lint, typecheck and build pass.
+**References:** `src/lib/jobs/tasks/autoEol.md`, `src/lib/jobs/locationCommit.md`, `src/lib/map/ensureTopology.md`, `src/app/(app)/actions/map.md`, `src/lib/map/auditDescribe.md` (`AuditPrev`)
+**Touches:** `src/lib/jobs/tasks/autoEol.ts`, `src/lib/jobs/locationCommit.ts`, `src/lib/map/ensureTopology.ts`, `src/app/(app)/actions/map.ts` (`map.update`) (only the sites whose event changes a described field)
+**Done when:** an integration test of the auto-EOL commit finds the prior EOL stage in `audit.prev`; a map rename and a settings toggle record `prev.name` and `prev.settings`; each of the four files either supplies `audit.prev` or is recorded in `## Notes` as emitting no described field; `pnpm dev` boots the job runner without a `server-only` crash; lint, typecheck and build pass.
 
 ## Stage 5 — Jump log in the death snapshot
 **Mode:** Execute
@@ -189,7 +189,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** A re-runnable script fills the new columns for events written before Stages 2 and 3, including previous values folded from each subject's history.
 **References:** `src/lib/map/auditDescribe.md`, `src/db/schema/ap/map_event.md`, `scripts/sde-bootstrap.md` (script conventions)
 **Touches:** `scripts/audit-backfill.ts` (+ `.md`), `package.json` (an `audit:backfill` script), `tests/integration/audit-backfill.test.ts` (+ `.md`)
-**Done when:** an integration test seeds events with empty columns, including an update with no create before it and one payload the schema rejects, runs the backfill, and finds `subject_id`, `system_ids`, `changed` and `search_text` filled, `audit.prev` filled where the subject's earlier events determine it and absent where they do not, and the rejected row given kind-only search text; a second run changes nothing; `payload`, `occurred_at` and `character_id` are never written; the script works in bounded batches and reports progress; lint and typecheck pass.
+**Done when:** an integration test seeds events with empty columns, including an update with no create before it and one payload the schema rejects, runs the backfill, and finds `subject_id`, `system_ids`, `changed` and `search_text` filled, `audit.prev` filled where the subject's earlier events determine it and absent where they do not, `prev.title` recorded only where a note's title really changed (the title rides every `note.updated`), and the rejected row given kind-only search text; a second run changes nothing and does not revisit position-only rows, which have no descriptor to fill them from; `payload`, `occurred_at` and `character_id` are never written; the script works in bounded batches and reports progress; lint and typecheck pass.
 
 ## Stage 7 — Query grammar
 **Mode:** Execute
@@ -205,7 +205,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** `GET events` and `GET events/[eventId]` serve structured rows for any query, range and sort direction.
 **References:** `src/lib/map/audit.md` (the layer being superseded; reuse its account-main roll-up and position-only exclusion), `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/app/api/map/utils.md`, `src/lib/auth/blackout.md`
 **Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/[eventId]/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-feed.test.ts` (+ `.md`)
-**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored and free text does not match a pilot name; the existing dialog and its route still work; lint, typecheck and build pass.
+**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored and free text does not match a pilot name; a token event names the token's owner, resolved at read time, unless actors are hidden; the existing dialog and its route still work; lint, typecheck and build pass.
 
 ## Stage 9 — Summary and suggestions
 **Mode:** Execute
@@ -219,9 +219,9 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** `/map/<id>/audit` renders the feed for the view in its URL as a structured, burst-grouped table with a detail panel.
-**References:** `docs/plans/audit-console/Main.dc.html` (table, result line, detail panel), `src/app/(app)/map/[[...slug]]/page.md`, `src/lib/auth/rights.md`, `src/lib/map/auditQuery.md`
+**References:** `docs/plans/audit-console/Main.dc.html` (table, result line, detail panel), `src/app/(app)/map/[[...slug]]/page.md`, `src/lib/auth/rights.md`, `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`
 **Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditConsole.tsx`, `AuditTable.tsx`, `AuditDetailPanel.tsx` (+ companions), `tests/unit/audit-bursts.test.ts` (+ `.md`)
-**Done when:** the route builds and resolves beside the map's optional catch-all route; a viewer without `audit_view` gets the not-found state; a unit test covers burst grouping (same actor, kind and first system, each within 2 s of the last, three or more) across a page boundary and in both sort directions; rows load on scroll in both sort directions; the EVE/Local switch, sort, "Group bursts" and the open event round-trip through the URL; clicking an actor, system or signature chip adds that filter to `q`; lint, typecheck and build pass.
+**Done when:** the route builds and resolves beside the map's optional catch-all route; a viewer without `audit_view` gets the not-found state; a unit test covers burst grouping (same actor, kind and first system, each within 2 s of the last, three or more) across a page boundary and in both sort directions; rows load on scroll in both sort directions; the EVE/Local switch, sort, "Group bursts" and the open event round-trip through the URL; clicking an actor, system or signature chip adds that filter to `q`; long values (intel, note bodies) are clamped in the table and whole in the detail panel; lint, typecheck and build pass.
 
 ## Stage 11 — Query bar and facets
 **Mode:** Execute
@@ -309,3 +309,9 @@ _(appended by executing sessions; non-obvious findings only)_
 - Modules reachable from `commitMapEvent` run in the job runner under bare tsx and must not import `server-only`. Lint, typecheck and build do not catch it; `pnpm dev` does.
 - Integration tests run against the live dev DB. Anything that touches shared state must snapshot and restore the real rows.
 - The backfill updates rows of an append-only table once, by design. Only an `AFTER INSERT` trigger exists on `ap_map_event`, so it broadcasts nothing.
+- `describeAuditEvent` returns null for a position-only update, so those rows keep empty audit columns for good. `search_text IS NULL` therefore does not by itself mean "not backfilled yet".
+- `names.tokenOwner` is for read time only. Passing it when building `search_text` would store a pilot name that free text could match under Blackout.
+- `audit.prev` holds raw values (`AuditPrev`), not display text: `leads_to` is an `ap_map_system` id, `type` a wormhole code, `bubble` and `settings` small objects. A key that is present but null means "was empty", so a site must leave out what it does not know.
+- A manual change of a signature's ID records only the new ID: every `signature.update` carries `sigId`, and there is no canonical key for it.
+- Stage 1: the map settings forms resubmit every field, so a key in a `map.update` payload does not mean that field changed. The descriptor drops the ones equal to `prev`, which works only if `prev.name` and `prev.settings` cover every submitted key, unchanged ones included: a key left out reads as an unknown previous value and is listed as a change.
+- Stage 1 review, for Stage 6: in the dev DB most older create events fail today's `mapEventPayloadSchema` (282 of 326 `system.added`, 255 of 278 `connection.create`, 156 of 195 `signature.create`, also 304 of 479 `signature.update`; newest failure 2026-08-03), because of fields added later (`staticTypeIds`, `sourceBubbled`) and old enum or null shapes. Rejected rows are the bulk of old history, not a rare case: kind-only search text for them would leave old signature IDs unfindable, against the Stage 8 manual check. Prod was not measured.

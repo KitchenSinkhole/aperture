@@ -1257,6 +1257,87 @@ export type {
   AuditPage,
 } from '@/lib/map/audit';
 
+// Audit console row model (src/lib/map/auditDescribe.ts).
+
+export type AuditSubjectType = 'system' | 'connection' | 'signature' | 'note' | 'map' | 'access';
+
+export type AuditAction = 'added' | 'changed' | 'removed';
+
+/** Per-map behaviour toggles a `map.update` event can carry. */
+export type AuditMapSetting =
+  | 'deleteExpiredConnections'
+  | 'deleteEolConnections'
+  | 'autoEolConnections'
+  | 'trackAbyssalJumps';
+
+/**
+ * The previous value of each changed field, keyed by canonical audit field key and
+ * stored raw (as `ap_map_event.audit.prev`) so relabelling never rewrites it. A key
+ * that is present with `null` was empty; an absent key means the value is unknown.
+ */
+export type AuditPrev = {
+  status?: (typeof systemStatus.enumValues)[number];
+  alias?: string | null;
+  tag?: string | null;
+  intel?: string | null;
+  locked?: boolean;
+  /** ISO instant the rally was set at. */
+  rally?: string | null;
+  scope?: (typeof connectionScope.enumValues)[number];
+  mass?: (typeof whMass.enumValues)[number];
+  size?: WhJumpMass | null;
+  eol?: (typeof eolStage.enumValues)[number];
+  rolling?: boolean;
+  preserve_mass?: boolean;
+  static?: boolean;
+  bubble?: { source?: boolean; target?: boolean };
+  group?: SignatureGroupKey | null;
+  /** Wormhole code, not the type id. */
+  type?: string | null;
+  name?: string | null;
+  /** `ap_map_system` id of the linked connection's far end. */
+  leads_to?: string | null;
+  notes?: string | null;
+  /** ISO expiry. */
+  lifetime?: string;
+  title?: string;
+  body?: string | null;
+  severity?: (typeof mapNoteSeverity.enumValues)[number];
+  settings?: Partial<Record<AuditMapSetting, boolean>>;
+};
+
+/** Canonical key of a changed field, as stored in `ap_map_event.changed` and used by `field:`. */
+export type AuditFieldKey = keyof AuditPrev;
+
+/** One clickable chip naming what an event acted on. */
+export type AuditTarget = {
+  kind: 'signature' | 'system' | 'title';
+  label: string;
+};
+
+export type AuditChange = {
+  key: AuditFieldKey;
+  label: string;
+  /** Null when the previous value is unknown; a known-empty one renders as a dash. */
+  from: string | null;
+  to: string;
+};
+
+/** One audit event as separately renderable, clickable and searchable parts. */
+export type AuditDescriptor = {
+  subjectType: AuditSubjectType;
+  /** Stringified id of the system, connection, signature or note; null for map and access events. */
+  subjectId: string | null;
+  action: AuditAction;
+  verb: string;
+  noun: string;
+  targets: AuditTarget[];
+  changes: AuditChange[];
+  note: string | null;
+  /** Stringified id of every `ap_map_system` the event touches. */
+  systemIds: string[];
+};
+
 // ESI client decoded-response types.
 export type {
   EsiStatus,

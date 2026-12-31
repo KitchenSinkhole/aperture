@@ -1,0 +1,48 @@
+## auditDescribe.ts
+
+**Purpose:** Pure functions that turn one stored map event, its previous values and resolved names into the audit console's row model, and that row model into search text.
+**File:** `src/lib/map/auditDescribe.ts`
+
+Imports neither `server-only` nor the DB client, so the job runner and the browser can both load it.
+
+---
+
+### describeAuditEvent({ payload, occurredAt, prev?, names }: AuditDescribeInput): AuditDescriptor | null
+Builds the descriptor (`src/types/index.ts`) for any `MapEventKind`. Returns `null` only for a position-only `system.updated` / `note.updated`. Rendered values are plain text and never truncated.
+
+**Parameters:**
+- `payload` — the event payload, already validated by `mapEventPayloadSchema`.
+- `occurredAt` — when the event committed; a removed connection's time lived is measured to it.
+- `prev` — `AuditPrev`, raw previous values by canonical field key. An absent key gives `from: null` (unknown); a present `null` renders as a dash.
+- `names` — `AuditNames`, below.
+
+**Behaviour:**
+- `changes` lists every changed field except the resets the client folds into a signature edit: a `name` cleared by a type pick, and a `type`, `name` and link cleared by a group change. A group change that drops a real link still lists `leads_to`.
+- One `bubble` change per connection end and one `settings` change per map toggle, so a key can repeat within `changes`.
+- A `map.update` payload carries every field its form shows, so a map name or toggle equal to its value in `prev` is left out of `changes`. One absent from `prev` is listed.
+- An unlinked signature's previous `leads_to` is read from the payload when `prev` has none.
+- `title` rides every `note.updated` payload, so a rename is reported only when `prev.title` is present or the event changes nothing else. `prev.title` must be recorded only for an actual title edit.
+- A signature's `classKind` and `activityOverride` have no canonical key and are reported in `note`.
+- `note` also carries the death facts of a removed connection (cause, time lived, mass, EOL, hole type), a new signature's classification and destination, a share link's redaction profile, and API scopes, expiry and revocation facts.
+- Note bodies lose their markdown and colour tags; a link keeps its address.
+- Unresolved names render as `unknown system` / `unknown signature`.
+- Never renders a pilot name a payload carries. The one pilot it can name is `names.tokenOwner`.
+
+---
+
+### auditSearchText(descriptor: AuditDescriptor): string
+Lower-cased join of everything the descriptor renders: verb, noun, target labels, change labels and values, note. Lower-case a query the same way before matching.
+
+---
+
+### auditSystemIds(payload: MapEventPayload, prev?: AuditPrev | null): string[]
+Distinct stringified `ap_map_system` ids the event touches, including the far ends a signature was linked to and unlinked from. These are the ids to resolve for `names.systems`, and become the descriptor's `systemIds`.
+
+---
+
+### AUDIT_FIELD_LABELS: Record<AuditFieldKey, string>
+Display label per canonical field key.
+
+### Types
+- `AuditNames` — `{ systems: ReadonlyMap<string, string>; tokenOwner?: string | null }`. `systems` maps `ap_map_system` id to system name. `tokenOwner` is the main of the account owning a token event's token, null when unresolvable. Omit it while actors are hidden and when building stored search text, which is searched with actors hidden too.
+- `AuditDescribeInput` — the argument of `describeAuditEvent`.
