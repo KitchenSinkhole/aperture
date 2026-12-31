@@ -1,6 +1,7 @@
 import 'server-only';
-import { and, eq, type InferInsertModel } from 'drizzle-orm';
-import { apCharacter, apMapNote, mapNoteSeverity } from '@/db/schema';
+import { and, count, eq, type InferInsertModel } from 'drizzle-orm';
+import { apCharacter, apMap, apMapNote, mapNoteSeverity } from '@/db/schema';
+import { apertureConfig } from '../../../../aperture.config';
 import { commitMapEvent, type ActionResult, type Tx } from './core';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
 
@@ -23,6 +24,8 @@ export type CreateNoteInput = {
   severity: NoteSeverity;
   positionX: number;
   positionY: number;
+  locked?: boolean;
+  tx?: Tx;
 };
 
 /** Fields a client may change on a note. Omitted keys are left untouched. */
@@ -69,7 +72,26 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.created',
+    tx: input.tx,
     mutate: async (tx) => {
+      // Serialise creates per map so two concurrent ones can't both pass the
+      // count at the ceiling. NO KEY UPDATE doesn't block other mutations' FK
+      // inserts against the map row.
+      await tx
+        .select({ id: apMap.id })
+        .from(apMap)
+        .where(eq(apMap.id, input.mapId))
+        .for('no key update');
+      const [existing] = await tx
+        .select({ n: count() })
+        .from(apMapNote)
+        .where(eq(apMapNote.mapId, input.mapId));
+      if (existing!.n >= apertureConfig.MAX_NOTES_PER_MAP) {
+        throw new Error(
+          `This map already has the maximum of ${apertureConfig.MAX_NOTES_PER_MAP} notes.`,
+        );
+      }
+
       const now = new Date();
       const [note] = await tx
         .insert(apMapNote)
@@ -78,6 +100,7 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
           title: input.title,
           content: input.content,
           severity: input.severity,
+          locked: input.locked ?? false,
           positionX: input.positionX,
           positionY: input.positionY,
           createdByCharacterId: input.characterId,

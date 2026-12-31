@@ -354,8 +354,8 @@ function ExportPanel({ mapId, mapName }: { mapId: string; mapName: string }) {
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Download “{mapName}” as a JSON file — its systems, connections, and signatures. Re-import it
-        into another map to copy the chain.
+        Download “{mapName}” as a JSON file: its systems, connections, signatures, and notes.
+        Re-import it into another map to copy the chain.
       </p>
       <div className="flex justify-end">
         <Button type="button" onClick={onExport} disabled={pending}>
@@ -393,9 +393,9 @@ function ImportPanel({
       if (inputRef.current) inputRef.current.value = '';
       if (!result.ok) return; // wrapper already toasted
       onImported(result.data.payloads);
-      const { systems, connections, signatures } = result.data.summary;
+      const { systems, connections, signatures, notes } = result.data.summary;
       toast.success(
-        `Imported ${systems} system(s), ${connections} connection(s), ${signatures} signature(s).`,
+        `Imported ${systems} system(s), ${connections} connection(s), ${signatures} signature(s), ${notes} note(s).`,
       );
     });
   }
@@ -403,7 +403,7 @@ function ImportPanel({
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Choose a map-export JSON file. Its systems, connections, and signatures are{' '}
+        Choose a map-export JSON file. Its systems, connections, signatures, and notes are{' '}
         <span className="font-medium text-foreground">merged into this map</span> (existing systems
         keep their place; nothing is removed).
       </p>
