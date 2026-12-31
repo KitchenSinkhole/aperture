@@ -1309,6 +1309,23 @@ export type AuditPrev = {
 /** `ap_map_event.audit`: facts about an event that must not be broadcast. */
 export type AuditExtras = {
   prev?: AuditPrev;
+  /**
+   * On `connection.delete`: the jumps logged on the connection, newest first and
+   * capped to the newest 500. Empty when none were logged; absent means unknown.
+   */
+  jumps?: AuditJump[];
+};
+
+/** One logged jump through a deleted connection. Keys are short because a hole can carry hundreds. */
+export type AuditJump = {
+  /** `ap_character` id of the pilot; null when unknown or since erased. */
+  c: string | null;
+  /** `universe_type` id of the ship. */
+  s: number | null;
+  /** Mass of the jump in kg. */
+  m: number;
+  /** ISO instant of the jump. */
+  t: string;
 };
 
 /** Canonical key of a changed field, as stored in `ap_map_event.changed` and used by `field:`. */

@@ -56,7 +56,8 @@ export type CommitMapEventArgs<K extends MapEventKind> = {
    * body for the event payload (everything except `kind`/`eventId`). The
    * pre-allocated `eventId` is passed in for helpers that need it in the patch.
    * `audit` starts empty: an update sets `audit.prev` to the values it replaced,
-   * read on `tx`. It is stored beside the event and never broadcast.
+   * read on `tx`, and a connection delete sets `audit.jumps`. It is stored beside
+   * the event and never broadcast.
    */
   mutate: (tx: Tx, eventId: number, audit: AuditExtras) => Promise<MapEventPatch<K>>;
   /**
@@ -165,7 +166,7 @@ async function auditColumns(
     systemIds: descriptor.systemIds.map(BigInt),
     changed: [...new Set(descriptor.changes.map((change) => change.key))],
     searchText: auditSearchText(descriptor),
-    audit: prev ? { prev } : null,
+    audit: prev || extras.jumps ? { prev, jumps: extras.jumps } : null,
   };
 }
 

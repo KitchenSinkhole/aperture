@@ -85,7 +85,7 @@ Indexes, created on the partitioned parent while the columns are still empty so 
 
 All five are written by `commitMapEvent` in the same insert as the event. Existing rows are filled by a re-runnable backfill script.
 
-`audit.jumps` rescues the mass log at collapse, because `ap_map_connection_log` cascades away with the connection. It is the connection's jumps as `{ c: characterId, s: shipTypeId, m: massKg, t: ISO }`, newest 500 at most, read inside the deleting transaction.
+`audit.jumps` rescues the mass log at collapse, because `ap_map_connection_log` cascades away with the connection. It is the connection's jumps as `{ c: characterId, s: shipTypeId, m: massKg, t: ISO }` (`AuditJump`; `c` is a string, `c` and `s` can be null), newest first, 500 at most, read inside the deleting transaction. An empty list means no jump was logged; a missing key means the jumps are unknown.
 
 ### Query grammar
 
@@ -134,7 +134,7 @@ Layout follows `Trace.dc.html`: summary tiles, state lanes, then a timeline olde
 
 ### Blackout
 
-While Blackout restricts the viewer, every route runs with actors hidden, as the feed does today: rows carry no actor, `actor:` filters are ignored and the bar says so, free text does not match actor names, actor suggestions are empty, the trace has no "Who touched it" and its jumps name no pilot, exports have no actor columns, and the event detail drops payload keys that name a character.
+While Blackout restricts the viewer, every route runs with actors hidden, as the feed does today: rows carry no actor, `actor:` filters are ignored and the bar says so, free text does not match actor names, actor suggestions are empty, the trace has no "Who touched it" and its jumps name no pilot, exports have no actor columns, and the event detail drops payload keys that name a character and the pilot id (`c`) of each `audit.jumps` entry.
 
 ### Deferred
 
@@ -177,7 +177,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 5 — Jump log in the death snapshot
 **Mode:** Execute
-**Status:** todo
+**Status:** done — edf99b2f
 **Goal:** A `connection.delete` event keeps the connection's jumps in `audit.jumps`.
 **References:** `src/lib/map/mutations/core.md` (`mutate`'s `audit` argument), `src/lib/map/connectionDeathSnapshot.md`, `src/db/schema/ap/map_connection_log.md`, `docs/plans/wormhole-lifetime-instrumentation.md` (the three delete sites)
 **Touches:** `src/types/index.ts` (+ `.md`; `AuditExtras` gains `jumps`), `src/lib/map/mutations/core.ts` (+ `.md`; it stores only `prev` so far), `src/lib/map/connectionDeathSnapshot.ts` (+ `.md`), `src/lib/map/mutations/connections.ts`, `src/lib/jobs/tasks/eolExpiry.ts`, `src/lib/jobs/tasks/expiredConnections.ts`, `tests/integration/audit-jumps.test.ts` (+ `.md`)
@@ -205,7 +205,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** `GET events` and `GET events/[eventId]` serve structured rows for any query, range and sort direction.
 **References:** `src/lib/map/audit.md` (the layer being superseded; reuse its account-main roll-up and position-only exclusion), `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/app/api/map/utils.md`, `src/lib/auth/blackout.md`
 **Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/[eventId]/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-feed.test.ts` (+ `.md`)
-**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored and free text does not match a pilot name; a token event names the token's owner, resolved at read time, unless actors are hidden; the existing dialog and its route still work; lint, typecheck and build pass.
+**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored, free text does not match a pilot name and the event detail of a `connection.delete` returns its jumps without pilot ids; a token event names the token's owner, resolved at read time, unless actors are hidden; the existing dialog and its route still work; lint, typecheck and build pass.
 
 ## Stage 9 — Summary and suggestions
 **Mode:** Execute
@@ -253,7 +253,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** `GET trace` returns one entity's lifespan: events, summary, connection state lanes, jumps and people.
 **References:** the Lifespan trace section above, `src/lib/map/auditFeed.md`, `src/lib/map/connectionMassLog.md`, `src/lib/map/connectionDeathSnapshot.md`
 **Touches:** `src/lib/map/auditTrace.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/trace/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-trace.test.ts` (+ `.md`)
-**Done when:** integration tests trace a connection from create through updates to delete and find its events oldest first, its linked signature's events marked as such, mass, EOL and rolling lanes whose segments tile the life without gaps, jumps from the live log before the delete and from `audit.jumps` after it, and per-person change and jump counts; a system trace spans two visibility stints; a subject on another map is not found; with actors hidden there are no people and jumps name no pilot; lint, typecheck and build pass.
+**Done when:** integration tests trace a connection from create through updates to delete and find its events oldest first, its linked signature's events marked as such, mass, EOL and rolling lanes whose segments tile the life without gaps, jumps from the live log before the delete and from `audit.jumps` after it, a collapsed connection with an empty jump list told apart from one with none stored, and per-person change and jump counts; a connection whose row is gone without a `connection.delete` event is not reported alive; a system trace spans two visibility stints; a subject on another map is not found; with actors hidden there are no people and jumps name no pilot; lint, typecheck and build pass.
 
 ## Stage 15 — Trace page
 **Mode:** Execute
@@ -324,3 +324,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 4: a `map.update` with no changes to list is normal. A save of only the tagging settings carries just the map id (`audit` null), and a resubmit of unchanged values lists nothing (`audit.prev` set, `changed` empty). Both have a descriptor, so the feed must render a row with an empty change list.
 - Stage 4: `locationCommit.ts` and `ensureTopology.ts` also emit `system.added` and `connection.create`, which describe no changed field and record no `audit.prev`. For Stages 6 and 14: one connection can have several `connection.create` events, because traversing a dormant hole re-broadcasts it with its full current state, and `restoreConnection.ts` re-broadcasts one too. Only the first is its birth.
 - Stage 4: a second `pnpm dev` in this directory refuses to start while one is running. To check the job runner for a `server-only` crash, run `pnpm build`, then `pnpm start` with `NODE_ENV=production` (without it `server.ts` starts a dev server), another `PORT` and a throwaway `DATABASE_URL`: it boots the same `server.ts` under bare tsx.
+- Stage 5: `audit.jumps` stores the raw character id, so a pilot erased after the collapse keeps an id there that resolves to no `ap_character` row. Readers must look the name up and treat a miss like a null `c`, not drop the jump. The ship type `s` has no foreign key there either and can also fail to resolve. A list of exactly 500 may be truncated, which makes a jump count or total mass a minimum. The comment on `AuditJump.c` in `src/types/index.ts` says "since erased", which is wrong for this case; correct it when Stage 14 edits that file.
+- Stage 5, for Stage 14: a connection can vanish without a `connection.delete` event. `removeSystem` hard-deletes the abyssal links of a removed system under the one `system.removed` event, so such a link has no death snapshot and no `audit.jumps`. Such a link can have had logged jumps (a `wh` connection retyped to abyssal, or a wormhole jump folded onto an abyssal one), and those are lost, so report its jumps as unknown, not as none.
+- Stage 5 review, not planned in any stage: `commitMapEvent` returns the raw database error text, which includes the insert parameters. If the event insert of a `connection.delete` itself fails, that text carries the pilot ids of `audit.jumps`, and the DELETE route returns it even under Blackout. Returning raw error text predates the plan; the pilot ids in it do not.

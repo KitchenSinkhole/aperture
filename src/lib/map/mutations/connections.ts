@@ -3,7 +3,10 @@ import { and, eq, sql, type InferInsertModel } from 'drizzle-orm';
 import { apMapConnection, connectionScope, eolStage, whJumpMass, whMass } from '@/db/schema';
 import { commitMapEvent, type ActionResult, type Tx } from './core';
 import { assertSystemOnMap } from './tenancy';
-import { readConnectionDeathSnapshot } from '@/lib/map/connectionDeathSnapshot';
+import {
+  readConnectionDeathSnapshot,
+  readConnectionJumps,
+} from '@/lib/map/connectionDeathSnapshot';
 import { autoEolDueSql, readLifetimeAttributeId } from '@/lib/map/autoEolDue';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
 import type { AuditPrev, EolSource } from '@/types';
@@ -159,7 +162,7 @@ export function createConnection(
 
 /**
  * Hard-delete a connection (wormholes don't come back). Attached signatures and
- * the mass log cascade, so the death snapshot is read first, on the same tx.
+ * the mass log cascade, so the death snapshot and jumps are read first, on the same tx.
  * Emits `connection.delete` → `{ id, source, target, ...ConnectionDeathSnapshot }`.
  */
 export function deleteConnection(
@@ -170,7 +173,7 @@ export function deleteConnection(
     characterId: input.characterId,
     kind: 'connection.delete',
     tx: input.tx,
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const snapshot = await readConnectionDeathSnapshot(tx, {
         connectionId: input.connectionId,
         mapId: input.mapId,
@@ -178,6 +181,7 @@ export function deleteConnection(
         removedBoundSigTypeIds: input.removedBoundSigTypeIds,
       });
       if (!snapshot) throw new Error('Connection not found on map.');
+      audit.jumps = await readConnectionJumps(tx, input.connectionId);
       const [row] = await tx
         .delete(apMapConnection)
         .where(

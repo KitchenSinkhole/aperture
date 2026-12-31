@@ -1,6 +1,6 @@
 ## connectionDeathSnapshot.ts
 
-**Purpose:** Reads a connection's death snapshot (`ConnectionDeathSnapshot`) for the `connection.delete` payload, on the transaction that deletes it.
+**Purpose:** Reads what a `connection.delete` event keeps of its connection, on the transaction that deletes it: the death snapshot (`ConnectionDeathSnapshot`) for the payload and the logged jumps for `audit.jumps`.
 **File:** `src/lib/map/connectionDeathSnapshot.ts`
 
 No `import 'server-only'`: the graphile-worker reaper and auto-EOL tasks run under bare tsx and share this module.
@@ -22,6 +22,11 @@ Locks the `(connectionId, mapId)` row `FOR UPDATE` and reads its state, its late
 - `input.removedBoundSigTypeIds` — optional `type_id`s of signatures bound to the connection that were already deleted earlier in `tx`.
 
 **Returns:** the snapshot, timestamps as ISO strings.
+
+---
+
+### readConnectionJumps(tx: Tx, connectionId: bigint): Promise<AuditJump[]>
+The connection's newest 500 `ap_map_connection_log` rows, newest first, as `{ c, s, m, t }` for the delete event's `audit.jumps`; `[]` when none were logged. Stored beside the event and never broadcast, since it names pilots. Must run after `readConnectionDeathSnapshot`, whose row lock keeps a jump from being logged meanwhile, and before the delete.
 
 ---
 

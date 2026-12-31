@@ -2,7 +2,10 @@ import { and, eq, isNull, not, sql } from 'drizzle-orm';
 import { apertureConfig } from '../../../../aperture.config';
 import { db } from '@/db/client';
 import { apMap, apMapConnection } from '@/db/schema';
-import { readConnectionDeathSnapshot } from '@/lib/map/connectionDeathSnapshot';
+import {
+  readConnectionDeathSnapshot,
+  readConnectionJumps,
+} from '@/lib/map/connectionDeathSnapshot';
 import { commitMapEvent } from '@/lib/map/mutations/core';
 import { withInstrumentation } from '../withInstrumentation';
 import type { JobModule } from '../registry';
@@ -69,13 +72,14 @@ async function expireEol(): Promise<{ scanned: number; deleted: number; failed: 
       mapId: row.mapId,
       characterId: null,
       kind: 'connection.delete',
-      mutate: async (tx) => {
+      mutate: async (tx, _eventId, audit) => {
         const snapshot = await readConnectionDeathSnapshot(tx, {
           connectionId: row.connectionId,
           mapId: row.mapId,
           cause: 'eol_reaped',
         });
         if (!snapshot) throw new Error('Connection already gone.');
+        audit.jumps = await readConnectionJumps(tx, row.connectionId);
         // Re-checked under the snapshot's row lock, so a scout's confirm or
         // clear since the candidate select keeps the hole.
         const [del] = await tx
