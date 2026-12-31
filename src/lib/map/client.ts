@@ -18,6 +18,7 @@ import type {
   StructureIntel,
   SubchainDeleteResult,
   SystemIntelSummary,
+  SystemNeighbourhood,
   SystemSearchResult,
   SystemStatsSummary,
   TheraConnection,
@@ -201,6 +202,15 @@ export function searchSystemsOnServer(args: {
 }): Promise<FetchResult<SystemSearchResult[]>> {
   return readFetch<SystemSearchResult[]>(
     `/api/map/${args.mapId}/system-search?q=${encodeURIComponent(args.query)}`,
+  );
+}
+
+export function fetchSystemNeighbourhood(args: {
+  mapId: string;
+  systemId: number;
+}): Promise<FetchResult<SystemNeighbourhood | null>> {
+  return readFetch<SystemNeighbourhood | null>(
+    `/api/map/${args.mapId}/system-neighbourhood?id=${args.systemId}`,
   );
 }
 
