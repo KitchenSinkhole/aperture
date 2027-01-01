@@ -17,6 +17,7 @@ import {
 } from '@/db/schema';
 import type * as blackoutModule from '@/lib/auth/blackout';
 import { runAuditBackfill } from '@/lib/map/auditBackfill';
+import { auditBucketSpan } from '@/lib/map/auditTime';
 import type {
   AuditLogPage,
   AuditLogRow,
@@ -289,10 +290,21 @@ describe.skipIf(!run)('audit summary (real Postgres)', () => {
 
       // Seconds 61 and 62 are on either side of a boundary; the drag at 62 is not shown.
       expect(buckets.slice(0, 2).map((bucket) => bucket.count)).toEqual([3, 1]);
-      for (const { start, count, removed } of buckets.filter((bucket) => bucket.count > 0)) {
-        const to = new Date(Date.parse(start) + bucketSeconds * 1000 - 1).toISOString();
-        const listed = await rows({ from: start, to });
-        expect([listed.length, listed.filter(isRemoval).length]).toEqual([count, removed]);
+    });
+
+    it('counts in each bar what zooming to it lists, up to a cut-off last one', async () => {
+      // Its last bucket is six seconds long, and has events after the end of the range.
+      const cut = { from: SPAN.from, to: at(300).toISOString() };
+      for (const [params, range] of [
+        [SPAN, SPAN],
+        [cut, cut],
+        [{ range: 'all' }, { preset: 'all' }],
+      ] as const) {
+        const counted = await summary(params);
+        for (const { start, count, removed } of counted.buckets.filter((b) => b.count > 0)) {
+          const listed = await rows(auditBucketSpan(counted, start, range));
+          expect([listed.length, listed.filter(isRemoval).length]).toEqual([count, removed]);
+        }
       }
     });
 

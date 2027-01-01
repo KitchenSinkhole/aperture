@@ -6,7 +6,7 @@
 Gated on `RUN_DB_TESTS=1`. Seeds a corporation map with a director, a plain member, an account without a main and an idle pilot, plus an empty map and one whose signature IDs contain each other, then fills the audit columns with `runAuditBackfill`. Calls the route handlers with a mocked session and a mocked `getBlackoutStatus`.
 
 ### Covers
-- Bucket counts and removals sum to what the feed returns for the same view, and each bucket counts the events of its own span.
+- Bucket counts and removals sum to what the feed returns for the same view, and each bucket counts what the range of its bar (`auditBucketSpan`) lists.
 - A range may span thousands of years.
 - Buckets cover the range without gaps, include both ends, and for "All" start at the map's first shown event whatever the query finds. No parameters means the last 24 hours without automation.
 - Each facet equals the feed's rows with that facet's key left out, across combined, repeated and excluded filters. An undone map delete counts as a change.

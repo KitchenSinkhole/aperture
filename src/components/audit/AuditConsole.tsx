@@ -7,7 +7,9 @@ import { ArrowDownUp } from 'lucide-react';
 import { AuditDetailPanel } from '@/components/audit/AuditDetailPanel';
 import { AuditFacets } from '@/components/audit/AuditFacets';
 import { AuditQueryBar } from '@/components/audit/AuditQueryBar';
+import { AuditZoneSwitch } from '@/components/audit/AuditRangePicker';
 import { AuditTable, type EditAuditQuery } from '@/components/audit/AuditTable';
+import { AuditTimeControls } from '@/components/audit/AuditTimeControls';
 import { MAX_LOADED_ROWS, useAuditFeed, useAuditSummary } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import { groupAuditBursts } from '@/lib/map/auditBursts';
@@ -18,10 +20,14 @@ import {
   serializeAuditQuery,
   serializeAuditView,
 } from '@/lib/map/auditQuery';
+import { auditSpanAround } from '@/lib/map/auditTime';
 import type { AuditView } from '@/types';
 
 /** How far below the screen the end of the list may be when the next page is fetched. */
 const LOAD_AHEAD = '800px';
+
+/** Half the width of the range "Show ±5 min around this" sets. */
+const AROUND_MINUTES = 5;
 
 /** Values of the parameters that change only how the page looks, as the API expects them. */
 const PAGE_ONLY = { tz: 'eve', group: true, event: null } as const;
@@ -36,6 +42,7 @@ function updateView(change: Partial<AuditView>, { replace = false } = {}) {
   const { view } = parseAuditView(new URLSearchParams(window.location.search));
   const search = serializeAuditView({ ...view, ...change }).toString();
   const url = `${window.location.pathname}${search && `?${search}`}`;
+  if (url === `${window.location.pathname}${window.location.search}`) return;
   // Next.js follows these calls, so `useSearchParams` updates without a server round trip.
   if (replace) window.history.replaceState(null, '', url);
   else window.history.pushState(null, '', url);
@@ -52,20 +59,40 @@ const editQuery: EditAuditQuery = (edit) => {
   updateView({ q: [serializeAuditQuery(edited), ...unread].filter(Boolean).join(' ') });
 };
 
+const changeZone = (tz: AuditView['tz']) => updateView({ tz }, { replace: true });
+
+/** Everything that happened around an instant, whatever the filters were. */
+function showAround(iso: string) {
+  const { range } = parseAuditView(new URLSearchParams(window.location.search)).view;
+  const zoomedFrom = ('preset' in range ? undefined : range.zoomedFrom) ?? range;
+  updateView({ q: '', range: { ...auditSpanAround(iso, AROUND_MINUTES), zoomedFrom } });
+}
+
 const openEvent = (event: string | null) => updateView({ event }, { replace: true });
 
 export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
   const searchParams = useSearchParams();
-  const { view, query, errors } = useMemo(() => {
+  const { view, query, errors, isViewReadable } = useMemo(() => {
     const { view, errors: viewErrors } = parseAuditView(searchParams);
     const { query, errors: queryErrors } = parseAuditQuery(view.q);
-    return { view, query, errors: [...viewErrors, ...queryErrors] };
+    return {
+      view,
+      query,
+      errors: [...viewErrors, ...queryErrors],
+      isViewReadable: viewErrors.length === 0,
+    };
   }, [searchParams]);
   const isReadable = errors.length === 0;
 
   // A view with an unreadable part is never requested: it would match more than was asked for.
+  const { range } = view;
   const paramsFor = (change: Partial<AuditView>) =>
-    serializeAuditView({ ...view, ...PAGE_ONLY, ...change }).toString();
+    serializeAuditView({
+      ...view,
+      ...PAGE_ONLY,
+      range: 'preset' in range ? range : { from: range.from, to: range.to },
+      ...change,
+    }).toString();
   const feedParams = isReadable ? paramsFor({}) : null;
   const feed = useAuditFeed(mapId, feedParams);
   const summary = useAuditSummary(mapId, isReadable ? paramsFor({ sort: 'desc' }) : null);
@@ -80,16 +107,8 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
           {mapName}
         </Link>
         {isReadable && (
-          <div role="group" aria-label="Time zone" className="ml-auto flex gap-1">
-            {(['eve', 'local'] as const).map((tz) => (
-              <ToggleButton
-                key={tz}
-                isOn={view.tz === tz}
-                onClick={() => updateView({ tz }, { replace: true })}
-              >
-                {tz === 'eve' ? 'EVE time' : 'Local'}
-              </ToggleButton>
-            ))}
+          <div className="ml-auto">
+            <AuditZoneSwitch tz={view.tz} onChange={changeZone} />
           </div>
         )}
       </div>
@@ -104,6 +123,16 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
         onClear={() => updateView({ q: '' })}
       />
       <AuditFacets query={query} facets={summary.data?.facets ?? null} onEditQuery={editQuery} />
+      {/* A range that cannot be read has its default in `view`, which must not pass for it. */}
+      {isViewReadable && (
+        <AuditTimeControls
+          range={range}
+          tz={view.tz}
+          summary={summary.data}
+          onChangeRange={(next) => updateView({ range: next })}
+          onChangeZone={changeZone}
+        />
+      )}
 
       {problems.length === 0 ? (
         <AuditLog
@@ -207,6 +236,7 @@ function AuditLog({
             eventId={view.event}
             loadedRow={rows.find((row) => row.id === view.event) ?? null}
             onEditQuery={editQuery}
+            onShowAround={showAround}
             onClose={() => openEvent(null)}
           />
         )}

@@ -8,6 +8,6 @@
 - Serializing: canonical form, and parse-after-serialize identity over pairs of awkward values.
 - The filter being typed at the end of a query, in and out of quotes.
 - Editing: toggling a filter, adding a filter or a phrase once, replacing the opposite filter, and the filter for an event's actor.
-- View parameters: absent against empty `q`, a full view, every preset, `from`/`to` over a preset, malformed, out-of-range, missing and reversed instants, defaults for other unreadable parameters.
+- View parameters: absent against empty `q`, a full view, every preset, `from`/`to` over a preset, malformed, out-of-range, missing and reversed instants, the range a zoom started from, defaults for other unreadable parameters.
 - `auditRangeBounds` for presets, `all` and a custom range.
 - Cursors: round-trip up to the largest event id, and refusal of malformed or oversized ones.

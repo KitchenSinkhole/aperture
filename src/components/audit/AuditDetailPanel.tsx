@@ -16,6 +16,8 @@ export interface AuditDetailPanelProps {
   /** The event's row when the table has it, shown while the rest loads. */
   loadedRow: AuditLogRow | null;
   onEditQuery: EditAuditQuery;
+  /** Show everything that happened around this instant. */
+  onShowAround: (iso: string) => void;
   onClose: () => void;
 }
 
@@ -24,6 +26,7 @@ export function AuditDetailPanel({
   eventId,
   loadedRow,
   onEditQuery,
+  onShowAround,
   onClose,
 }: AuditDetailPanelProps) {
   const { data, error } = useAuditEvent(mapId, eventId);
@@ -72,7 +75,12 @@ export function AuditDetailPanel({
             )}
           </dl>
           {row.changes.length > 0 && <Changes changes={row.changes} />}
-          <ActorButtons row={row} onEditQuery={onEditQuery} />
+          <div className="flex flex-wrap gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => onShowAround(row.occurredAt)}>
+              Show ±5 min around this
+            </Button>
+            <ActorButtons row={row} onEditQuery={onEditQuery} />
+          </div>
         </>
       )}
 
@@ -132,7 +140,7 @@ function ActorButtons({ row, onEditQuery }: { row: AuditLogRow; onEditQuery: Edi
   if (!only || !exclude) return null;
   const who = row.source === 'automation' ? 'automation' : 'this actor';
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <>
       <Button
         variant="outline"
         size="sm"
@@ -155,7 +163,7 @@ function ActorButtons({ row, onEditQuery }: { row: AuditLogRow; onEditQuery: Edi
       >
         Exclude {who}
       </Button>
-    </div>
+    </>
   );
 }
 

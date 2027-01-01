@@ -40,7 +40,7 @@ Measured on a live map with about two million events, roughly 11k a day:
 
 - `/map/<id>/audit` is the log. `/map/<id>/audit/trace/<type>/<subjectId>` is the lifespan of one entity, `type` being `system`, `connection`, `signature` or `note`.
 - Both are gated by the `audit_view` capability, like the API. A viewer without it gets the same not-found state the map page uses.
-- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `sort=asc`, `tz=local`, `group=off` (bursts not grouped), `event=<id>` (the open detail panel). Defaults are omitted.
+- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `zoomed` beside `from` + `to` (the range "Reset zoom" goes back to: a preset or `<from>/<to>`; the API has no use for it), `sort=asc`, `tz=local`, `group=off` (bursts not grouped), `event=<id>` (the open detail panel). Defaults are omitted.
 - Page layout follows `Main.dc.html`: header with EVE/Local switch and Live toggle, query bar, facet row, time card with histogram, result line with "Group bursts" and sort, then the table beside a detail panel.
 
 ### Row model
@@ -102,10 +102,10 @@ One query string, typed or built from chips.
 ### Time
 
 - Presets: 15m, 1h, 3h, 6h, 24h, 3d, 7d, 30d, All.
-- A custom range takes a date and a time to the second for each end, read in the selected zone.
+- A custom range takes a date and a time to the second for each end, read in the selected zone. The second of an end that was typed is included whole; an end left untouched keeps its exact instant.
 - Both ends of a range are inclusive, to the millisecond events are stored with. A range that should stop before an instant, such as one histogram bucket, ends 1 ms earlier.
-- "Around a moment" takes one instant and a half-width (default 5 minutes).
-- The histogram shows event counts for the current filters in about 60 buckets, with removals marked. Clicking a bar zooms to that bucket. A zoomed view offers "Reset zoom".
+- "Around a moment" takes one instant and a half-width (default 5 minutes). It reads pasted text; a date with dots, as the game writes it, is EVE time in either zone.
+- The histogram shows event counts for the current filters in about 60 buckets, with removals marked. Clicking a bar zooms to that bucket. A zoomed view offers "Reset zoom", which goes back to the range before the first zoom.
 - "Show ±5 min around this" on any event clears the filters and sets the range around it.
 
 ### API
@@ -255,10 +255,10 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 12 — Time controls
 **Mode:** Execute
-**Status:** blocked — both repair passes used, needs a call on pasted times followed by a lower-case word that is also a zone abbreviation (`20:06 west hole`), which `NAMED_ZONE` in `src/lib/map/auditTime.ts` refuses: match zone abbreviations in upper case only, vs keep refusing them and correct `auditTime.md`
+**Status:** done — 417412f4
 **Goal:** Presets, the histogram, the custom range picker and "around a moment" set the range.
 **References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`
-**Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/lib/map/auditTime.ts` (+ `.md`; it only renders instants so far)
+**Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/lib/map/auditTime.ts` (+ `.md`; it only renders instants so far), `src/lib/map/auditQuery.ts` (+ `.md`) and `src/types/index.ts` (+ `.md`) for the range a zoom started from, `tests/integration/audit-summary.test.ts` (+ `.md`)
 **Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms to exactly the events that bar counts (from its `start` to 1 ms before the next, cut off at the range's `to`, or the response's `now` for a preset, because the last bar can reach past it), and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
 
 ## Stage 13 — Live tail and retiring the dialog
@@ -267,7 +267,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** The page follows new events when asked, and it is the only audit surface.
 **References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`
 **Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/useAuditData.ts` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
-**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, without dropping loaded pages; a page left on Live holds no more than `MAX_LOADED_ROWS` events, counting those that wait, by letting the oldest go, and scrolling can load them again where the sort puts them last; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; once a response says actors are hidden, rows loaded before it lose their pilot names too, so the Blackout notice is true of the whole list; lint, typecheck and build pass.
+**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, without dropping loaded pages; a page left on Live holds no more than `MAX_LOADED_ROWS` events, counting those that wait, by letting the oldest go, and scrolling can load them again where the sort puts them last; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past, and stops when the end of one that lies ahead passes; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; once a response says actors are hidden, rows loaded before it lose their pilot names too, so the Blackout notice is true of the whole list; lint, typecheck and build pass.
 
 ## Stage 14 — Trace read layer
 **Mode:** Execute
@@ -299,7 +299,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
 **References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`
 **Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
-**Done when:** the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus; lint, typecheck and build pass.
+**Done when:** the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus or the time picker is open, whose own `Esc` leaves the details open; lint, typecheck and build pass.
 
 ## Stage 18 — History links from the map
 **Mode:** Execute
@@ -320,6 +320,7 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 9b:** on the prod-size map over "All", the summary for `system:j` and for `-system:j` arrives about as fast as with no filter.
 - **Stage 10:** the table reads like `Main.dc.html`; a signature paste shows as one expandable row; no markdown markers appear anywhere.
 - **Stage 11:** on the prod-size map with `range=all`, `sig:` and two letters in the query bar bring up suggestions within about a second.
+- **Stage 12:** the time card reads like `Main.dc.html`, and the "Custom" popover holds the range and "Around a moment" forms of `Controls.dc.html`.
 - **Stage 12:** set a custom range in Local, switch to EVE, and confirm the same instants are shown in both.
 - **Stage 13:** with Live on in one tab, edit the map in another and watch the row arrive; scroll down, edit again, and see the counter instead.
 - **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
@@ -391,3 +392,9 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 10 review, for Stage 11 or 13 if touched: two very fast clicks on sort or "Group bursts" count as one, because the new value comes from the last render; failed counts and a failed detail panel offer no retry; "1 loaded in 1 rows".
 - Stage 11, for Stage 12: every change goes through `updateView`, which reads the URL with defaults for what it cannot read. On a URL with a broken `from` or `to`, editing a filter therefore also resets the range to the last 24 hours, without saying so.
 - Stage 11 review, for Stage 13: when Blackout starts while a page is open, the suggest route answers `actor:` with an empty list and no flag, so the panel says "None in this time range" until the next events answer. Nothing leaks, but the sentence is untrue; an `actorsHidden` flag on the suggest answer would fix it. In `AuditQueryBar.tsx`, Escape and blur keep the highlighted suggestion, so it is highlighted again when the panel reopens.
+- Stage 12: the picker leaves out the preset list of `Controls.dc.html`, because the same nine buttons sit beside it. "Custom range" and "Around a moment" are two forms with a button each, so it is never in doubt which one is applied.
+- Stage 12, for Stage 13: the time card shows the end of a preset as the `now` of the last summary, and its last bar zooms to that instant. Rows that arrive live are later than both until the counts are read again.
+- Stage 12, for Stages 13 and 15: anything that depends on the browser's zone must stay out of the server render, or hydration fails for `tz=local`. Rows escape this only because they load in the browser.
+- Stage 12, for Stage 13: a range with a fixed end can end ahead of now: one typed so, or the minutes around a recent event.
+- Stage 12: `vi.stubEnv('TZ', …)` changes the zone of `Date` in the unit tests, on Windows too.
+- Stage 12: a pasted time followed by a word spelled like a zone abbreviation (`20:06 west hole`) is refused on purpose. Reading abbreviations in upper case only was rejected: a zone typed in lower case would then silently give another time.

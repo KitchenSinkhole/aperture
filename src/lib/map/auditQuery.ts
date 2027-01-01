@@ -11,6 +11,7 @@ import type {
   AuditRange,
   AuditRangePreset,
   AuditSource,
+  AuditSpan,
   AuditSubjectType,
   AuditSuggestKey,
   AuditView,
@@ -201,7 +202,7 @@ export function parseAuditView(params: Pick<URLSearchParams, 'get'>): {
       errors.push({ token: name, message: 'A custom range needs both "from" and "to".' });
       return null;
     }
-    const iso = toInstant(raw);
+    const iso = toAuditInstant(raw);
     if (iso === null) {
       errors.push({
         token: `${name}=${raw}`,
@@ -219,6 +220,12 @@ export function parseAuditView(params: Pick<URLSearchParams, 'get'>): {
       if (from <= to) range = { from, to };
       else errors.push({ token: `from=${from}`, message: 'The range ends before it starts.' });
     }
+    const zoomed = params.get('zoomed');
+    if (zoomed !== null) {
+      const zoomedFrom = readZoomedFrom(zoomed);
+      if (!zoomedFrom) errors.push({ token: `zoomed=${zoomed}`, message: 'Not a time range.' });
+      else if (!('preset' in range)) range = { ...range, zoomedFrom };
+    }
   }
 
   const sort = read('sort', ['desc', 'asc'], 'desc');
@@ -235,6 +242,14 @@ export function parseAuditView(params: Pick<URLSearchParams, 'get'>): {
   return { view: { q, range, sort, tz, group, event }, errors };
 }
 
+/** The `zoomed` parameter: a preset, or the two instants of a span with `/` between them. */
+function readZoomedFrom(raw: string): { preset: AuditRangePreset } | AuditSpan | null {
+  const preset = AUDIT_RANGE_PRESETS.find((known) => known === raw);
+  if (preset) return { preset };
+  const [from, to, ...rest] = raw.split('/').map(toAuditInstant);
+  return from && to && rest.length === 0 && from <= to ? { from, to } : null;
+}
+
 /** The URL parameters of a view, defaults omitted. An empty query is written as `q=`. */
 export function serializeAuditView({
   q,
@@ -249,6 +264,8 @@ export function serializeAuditView({
   if (!('preset' in range)) {
     params.set('from', range.from);
     params.set('to', range.to);
+    const { zoomedFrom: outer } = range;
+    if (outer) params.set('zoomed', 'preset' in outer ? outer.preset : `${outer.from}/${outer.to}`);
   } else if (range.preset !== AUDIT_DEFAULT_PRESET) {
     params.set('range', range.preset);
   }
@@ -280,7 +297,7 @@ export function auditCursor({ occurredAt, id }: { occurredAt: string; id: string
 /** Null when the text is not a position `auditCursor` could have written. */
 export function parseAuditCursor(cursor: string): { occurredAt: string; id: string } | null {
   const [instant = '', id = '', ...rest] = cursor.split('_');
-  const occurredAt = toInstant(instant);
+  const occurredAt = toAuditInstant(instant);
   if (occurredAt === null || rest.length > 0 || !isAuditEventId(id)) return null;
   return { occurredAt, id };
 }
@@ -363,8 +380,11 @@ function quoteIf(quote: boolean, value: string): string {
 
 const isoInstant = z.iso.datetime({ offset: true });
 
-/** Normalised to UTC milliseconds, so two instants compare as strings. */
-function toInstant(raw: string): string | null {
+/**
+ * An ISO instant with `Z` or an offset, normalised to UTC milliseconds, so that two of
+ * them compare as strings. Null when it is malformed or Postgres would refuse it.
+ */
+export function toAuditInstant(raw: string): string | null {
   if (!isoInstant.safeParse(raw).success) return null;
   // Year 0 is valid ISO, but Postgres refuses it. An offset can move a time past year 9999.
   const date = new Date(raw);

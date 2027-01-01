@@ -60,12 +60,13 @@ The filter that selects events by whoever made this one: `actor:` with the accou
 ---
 
 ### parseAuditView(params: Pick<URLSearchParams, 'get'>): { view: AuditView; errors: AuditQueryError[] }
-Reads `q`, `range` or `from` + `to`, `sort`, `tz`, `group` and `event`. An unreadable parameter is reported and its default stands in `view`.
+Reads `q`, `range` or `from` + `to` (with `zoomed`), `sort`, `tz`, `group` and `event`. An unreadable parameter is reported and its default stands in `view`.
 
 - An absent `q` gives `AUDIT_DEFAULT_QUERY`; an empty `q` stays empty, meaning no filters. `view.q` is the raw string, whose own errors come from `parseAuditQuery`.
 - With no range parameter the range is the last 24 hours; unbounded is `range=all`.
 - Bursts are grouped unless `group=off`.
 - `from` and `to` win over `range`. Both are required, must carry `Z` or an offset, and are normalised to UTC, where they must lie in the years 1970 to 9999. A range that ends before it starts is an error.
+- `zoomed` is read only beside `from` and `to`, into `range.zoomedFrom`: a preset, or `<from>/<to>`.
 
 ---
 
@@ -91,6 +92,11 @@ Reads a cursor back, or returns null when it is malformed.
 
 ### isAuditEventId(text: string): boolean
 Whether the text is a number that fits an event id (a Postgres `bigint`).
+
+---
+
+### toAuditInstant(raw: string): string | null
+An ISO instant with `Z` or an offset as UTC with milliseconds, or null when it is malformed or outside the years 1970 to 9999.
 
 ---
 

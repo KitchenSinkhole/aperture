@@ -1395,8 +1395,14 @@ export type AuditQueryError = {
 
 export type AuditRangePreset = '15m' | '1h' | '3h' | '6h' | '24h' | '3d' | '7d' | '30d' | 'all';
 
-/** A preset counted back from now, or two ISO instants in UTC. */
-export type AuditRange = { preset: AuditRangePreset } | { from: string; to: string };
+/** Two ISO instants in UTC, both inclusive. */
+export type AuditSpan = { from: string; to: string };
+
+/** A preset counted back from now, or a span. */
+export type AuditRange =
+  | { preset: AuditRangePreset }
+  /** `zoomedFrom` is what the page's "Reset zoom" goes back to. It selects nothing. */
+  | (AuditSpan & { zoomedFrom?: { preset: AuditRangePreset } | AuditSpan });
 
 /** Everything the audit page encodes in its URL. */
 export type AuditView = {

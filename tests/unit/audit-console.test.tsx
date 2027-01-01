@@ -1,6 +1,7 @@
 import type React from 'react';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLogRow, AuditSummary } from '@/types';
 
@@ -20,7 +21,8 @@ vi.mock('next/navigation', async () => {
   };
   return {
     useSearchParams: () => {
-      const search = useSyncExternalStore(subscribe, () => window.location.search);
+      const read = () => window.location.search;
+      const search = useSyncExternalStore(subscribe, read, read);
       return useMemo(() => new URLSearchParams(search), [search]);
     },
   };
@@ -59,7 +61,8 @@ function event(id: number, over: Partial<AuditLogRow> = {}): AuditLogRow {
   };
 }
 
-const SUMMARY: AuditSummary = {
+const SUMMARY: AuditSummary & { now: string } = {
+  now: '2027-01-01T00:00:00.000Z',
   total: 40,
   bucketSeconds: 60,
   buckets: [
@@ -108,9 +111,7 @@ beforeEach(() => {
     },
   );
   answer = (route) =>
-    route === 'summary'
-      ? { ok: true, data: { ...SUMMARY, now: '2027-01-01T00:00:00.000Z' } }
-      : ok([event(2), event(1)]);
+    route === 'summary' ? { ok: true, data: SUMMARY } : ok([event(2), event(1)]);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -451,9 +452,208 @@ describe('AuditConsole', () => {
     const pressed = [...container.querySelectorAll('[aria-pressed=true]')].map(
       (b) => b.textContent,
     );
-    expect(pressed).toEqual(['EVE time', 'Signature40', '−Removed999', 'Group bursts']);
+    expect(pressed).toEqual(['EVE time', 'Signature40', '−Removed999', '24h', 'Group bursts']);
     await click('Hide automation0');
     expect(params().get('q')).toBe('type:signature action:removed -source:automation');
+  });
+
+  describe('time controls', () => {
+    const presets = () => [
+      ...container.querySelectorAll<HTMLButtonElement>('[aria-label="Time range"] [aria-pressed]'),
+    ];
+    const pressed = () =>
+      presets()
+        .filter((b) => b.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.textContent);
+    const bars = () => [
+      ...container.querySelectorAll<HTMLButtonElement>('[aria-label="Events over time"] button'),
+    ];
+    const clickBar = (i: number) => act(async () => bars()[i]!.click());
+
+    // The picker is drawn outside the page's own element.
+    const field = (label: string) =>
+      document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const openPicker = () => click('Custom');
+    const fill = (label: string, value: string) =>
+      act(async () => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+        setValue.call(field(label), value);
+        field(label).dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const submitFormOf = (label: string) => act(async () => field(label).form!.requestSubmit());
+    const pickZone = (name: string) =>
+      act(async () =>
+        [...document.body.querySelectorAll<HTMLButtonElement>('[data-slot=popover-content] button')]
+          .find((b) => b.textContent === name)!
+          .click(),
+      );
+    const typed = () => ['From date', 'From time', 'To date', 'To time'].map((l) => field(l).value);
+    const range = () => [params().get('from'), params().get('to')];
+
+    it('round-trips every preset through the URL', async () => {
+      await open();
+      expect(presets()).toHaveLength(9);
+      for (const label of ['15m', '1h', '3h', '6h', '24h', '3d', '7d', '30d', 'All']) {
+        await click(label);
+        expect(params().get('range')).toBe(label === '24h' ? null : label.toLowerCase());
+        expect(pressed()).toEqual([label]);
+      }
+      expect(requests).toContain('events?range=all');
+    });
+
+    it('zooms to what a bar counts, and back to the preset', async () => {
+      await open('?range=7d');
+      expect(text()).toContain('2026-12-31 20:00:00 to 2027-01-01 00:00:00 EVE');
+      expect(bars()[0]!.title).toBe('12-31 20:00:00 to 12-31 20:00:59: 30 events, 2 removals');
+      await clickBar(0);
+      const first = ['2026-12-31T20:00:00.000Z', '2026-12-31T20:00:59.999Z'];
+      expect(range()).toEqual(first);
+      expect(pressed()).toEqual([]);
+      const asked = new URLSearchParams({ from: first[0]!, to: first[1]! });
+      expect(requests.slice(-2).toSorted()).toEqual([`events?${asked}`, `summary?${asked}`]);
+
+      // A zoom within the zoom still resets to the preset.
+      await clickBar(0);
+      await click('Reset zoom');
+      expect(window.location.search).toBe('?range=7d');
+      expect(text()).not.toContain('Reset zoom');
+    });
+
+    it('cuts the last bar off at the end of the range, and resets to a custom range', async () => {
+      const custom = { from: '2026-12-31T20:00:00.000Z', to: '2026-12-31T20:01:10.000Z' };
+      await open(`?${new URLSearchParams(custom)}`);
+      await clickBar(1);
+      expect(range()).toEqual(['2026-12-31T20:01:00.000Z', custom.to]);
+      await click('Reset zoom');
+      expect(range()).toEqual([custom.from, custom.to]);
+      expect(params().has('zoomed')).toBe(false);
+    });
+
+    it('takes a custom range in the selected zone', async () => {
+      vi.stubEnv('TZ', 'Africa/Cairo');
+      await open('?tz=local');
+      await openPicker();
+      expect(typed()).toEqual(['2026-12-31', '22:00:00', '2027-01-01', '02:00:00']);
+      await fill('From time', '21:30:15');
+      await fill('To date', '2026-12-31');
+      await fill('To time', '22:30:00');
+      await pickZone('EVE time');
+      expect(typed()).toEqual(['2026-12-31', '19:30:15', '2026-12-31', '20:30:00']);
+      await pickZone('Local');
+      await submitFormOf('From date');
+      expect(range()).toEqual(['2026-12-31T19:30:15.000Z', '2026-12-31T20:30:00.999Z']);
+      expect(field('From date')).toBeNull();
+      expect(text()).toContain('2026-12-31 21:30:15 to 2026-12-31 22:30:00 local');
+      expect(text()).not.toContain('Reset zoom');
+      await click('EVE time');
+      expect(text()).toContain('2026-12-31 19:30:15 to 2026-12-31 20:30:00 EVE');
+      vi.unstubAllEnvs();
+    });
+
+    it('shows local times of the browser, not of the server that drew the page', async () => {
+      window.history.replaceState(
+        null,
+        '',
+        '/map/7/audit?from=2026-12-31T20:00:00Z&to=2026-12-31T20:10:00Z&tz=local',
+      );
+      const page = <AuditConsole mapId="7" mapName="Home chain" />;
+      vi.stubEnv('TZ', 'UTC');
+      const drawn = document.createElement('div');
+      drawn.innerHTML = renderToString(page);
+      vi.stubEnv('TZ', 'Africa/Cairo');
+      const onRecoverableError = vi.fn();
+      const hydrated = await act(async () => hydrateRoot(drawn, page, { onRecoverableError }));
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(drawn.textContent).toContain('2026-12-31 22:00:00 to 2026-12-31 22:10:00 local');
+      act(() => hydrated.unmount());
+      vi.unstubAllEnvs();
+    });
+
+    it('applies an end that was not edited to the millisecond', async () => {
+      await open('?from=2026-12-31T20:00:00.123Z&to=2026-12-31T20:10:00.456Z');
+      await openPicker();
+      await fill('To time', '20:05:00');
+      await submitFormOf('To time');
+      expect(range()).toEqual(['2026-12-31T20:00:00.123Z', '2026-12-31T20:05:00.999Z']);
+    });
+
+    it('keeps the view while a typed range cannot be used', async () => {
+      await open();
+      await openPicker();
+      await fill('From time', 'noon');
+      await submitFormOf('From time');
+      expect(document.body.textContent).toContain('"From" is not a time this zone has.');
+      await fill('From time', '20:00:00');
+      await fill('From date', '2027-01-02');
+      await submitFormOf('From time');
+      expect(document.body.textContent).toContain('The range ends before it starts.');
+      expect(window.location.search).toBe('');
+    });
+
+    it('shows the minutes around a pasted moment', async () => {
+      await open('?q=system%3AJ1');
+      await openPicker();
+      await fill('Moment', 'soon');
+      await submitFormOf('Moment');
+      expect(document.body.textContent).toContain('No date and time found.');
+      await fill('Moment', '[ 2026.12.31 20:06:41 ]');
+      await submitFormOf('Moment');
+      expect(range()).toEqual(['2026-12-31T20:01:41.000Z', '2026-12-31T20:11:41.000Z']);
+      expect(params().get('q')).toBe('system:J1');
+    });
+
+    it('keeps a moment in a repeated hour when the zone is switched', async () => {
+      vi.stubEnv('TZ', 'Europe/Warsaw');
+      await open();
+      await openPicker();
+      // Warsaw shows 02:30 at 00:30 and again at 01:30 UTC.
+      await fill('Moment', '2026-10-25 01:30:00');
+      await pickZone('Local');
+      expect(field('Moment').value).toBe('2026-10-25 02:30:00');
+      await pickZone('EVE time');
+      expect(field('Moment').value).toBe('2026-10-25 01:30:00');
+      await pickZone('Local');
+      await submitFormOf('Moment');
+      expect(range()).toEqual(['2026-10-25T01:25:00.000Z', '2026-10-25T01:35:00.000Z']);
+      vi.unstubAllEnvs();
+    });
+
+    it('moves its fields to a zone that changes outside the picker', async () => {
+      vi.stubEnv('TZ', 'Africa/Cairo');
+      const ends = 'from=2026-12-31T20:00:00.123Z&to=2026-12-31T20:10:15.456Z';
+      await open(`?${ends}&tz=local`);
+      await openPicker();
+      await fill('Moment', '2026-12-31 22:06:41');
+      // As the browser's Back does.
+      await act(async () => window.history.replaceState(null, '', `/map/7/audit?${ends}`));
+      expect(typed()).toEqual(['2026-12-31', '20:00:00', '2026-12-31', '20:10:15']);
+      expect(field('Moment').value).toBe('2026-12-31 20:06:41');
+      await fill('To time', '20:10:59');
+      await submitFormOf('To time');
+      expect(range()).toEqual(['2026-12-31T20:00:00.123Z', '2026-12-31T20:10:59.999Z']);
+      vi.unstubAllEnvs();
+    });
+
+    it('shows everything around an event from the detail panel', async () => {
+      await open('?q=type%3Anote&range=7d&event=2');
+      await click('Show ±5 min around this');
+      expect(Object.fromEntries(params())).toEqual({
+        q: '',
+        from: '2026-12-31T19:57:00.007Z',
+        to: '2026-12-31T20:07:00.007Z',
+        zoomed: '7d',
+        event: '2',
+      });
+      await click('Reset zoom');
+      expect(params().get('range')).toBe('7d');
+    });
+
+    it('does not pass a default off as a range it cannot read', async () => {
+      await open('?from=soon&to=later');
+      expect(container.querySelector('[aria-label="Time range"]')).toBeNull();
+      await click('Leave out what cannot be read');
+      expect(pressed()).toEqual(['24h']);
+    });
   });
 
   describe('suggestions', () => {

@@ -339,6 +339,20 @@ describe('audit view parameters', () => {
     expect(reversed.view.range).toEqual({ preset: '24h' });
   });
 
+  it('carries the range a zoom started from', () => {
+    const bar = { from: '2026-12-31T19:00:00.000Z', to: '2026-12-31T19:00:59.999Z' };
+    const outer = { from: '2026-12-31T18:00:00.000Z', to: '2026-12-31T20:30:00.999Z' };
+    for (const zoomedFrom of [{ preset: '24h' }, { preset: 'all' }, outer] as const) {
+      const range = { ...bar, zoomedFrom };
+      expect(view(serializeAuditView({ ...DEFAULT_VIEW, range }).toString()).range).toEqual(range);
+    }
+    for (const bad of ['2w', '', `${outer.to}/${outer.from}`, outer.from, `${outer.from}/soon`]) {
+      const result = parseAuditView(new URLSearchParams({ ...bar, zoomed: bad }));
+      expect(result.errors.map((e) => e.token)).toEqual([`zoomed=${bad}`]);
+      expect(result.view.range).toEqual(bar);
+    }
+  });
+
   it('reports other unreadable parameters and falls back to their defaults', () => {
     const result = parseAuditView(
       new URLSearchParams('range=2w&sort=up&tz=utc&group=no&event=abc'),

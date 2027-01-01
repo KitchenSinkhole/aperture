@@ -11,10 +11,11 @@
 | eventId | string | yes | The event to show |
 | loadedRow | AuditLogRow \| null | yes | Its row when the table has it, shown while the rest loads |
 | onEditQuery | EditAuditQuery | yes | Applies a change to the query |
+| onShowAround | (iso: string) => void | yes | "Show ±5 min around this" was clicked, with the event's time |
 | onClose | () => void | yes | The close button was clicked |
 
 ### Renders
-The event in words, its kind and id, its time in both zones, age, actor and source, every change before and after, "Only" and "Exclude this actor", and the stored payload and extras as JSON.
+The event in words, its kind and id, its time in both zones, age, actor and source, every change before and after, "Show ±5 min around this", "Only" and "Exclude this actor", and the stored payload and extras as JSON.
 
 ### Behaviour & Interactions
 - Opens for any event of the map, whether or not the current view contains it.
