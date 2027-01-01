@@ -315,7 +315,7 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 
 ## Stage 18 — History links from the map
 **Mode:** Execute
-**Status:** todo
+**Status:** done — ff0f9e14
 **Goal:** A system or connection on the map opens its lifespan in the audit page.
 **References:** `src/components/map/MapContextMenu.md`, `src/components/map/MapCanvas.md`, `src/lib/map/auditTraceView.md` (`auditTraceHref`)
 **Touches:** `src/components/map/MapContextMenu.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`)
@@ -345,7 +345,7 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 16:** name a note `;=1+1`, export a view that lists it as CSV, and open the file with a double click in an Excel that uses `;` as list separator (Polish or German settings). The text shows as `'=1+1` and no cell shows `2`.
 - **Stage 17:** open a row's menu from its button and by right click, near the bottom and right edges too: it reads like the row menu of `Controls.dc.html` and stays on the screen. Hold `J` past the bottom of the screen: the list scrolls along, loads more, and the selected row is easy to tell from the one whose details are open.
 - **Stage 17:** with details open, open the time picker, then the Export menu, and press `Esc` in each: the popup closes and the details stay; a second `Esc` closes them. The automated tests cannot reproduce the order in which a browser updates the page between two listeners.
-- **Stage 18:** right-click a system and a connection on the map and open History for each.
+- **Stage 18:** right-click a system and a connection on the map and open History for each. The lifespan of that entity opens in a new tab, and in the map tab the menu is closed.
 
 ## Notes
 _(appended by executing sessions; non-obvious findings only)_
@@ -449,3 +449,4 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 16: the CSV is separated by commas. An Excel whose regional settings use `;` for lists (Polish, German) does not split it at the commas on a double click: a line stays in one cell, or breaks at the `;` between two targets or changes or in typed text. So a formula has to be neutralised after a `;`, tab or line break inside a cell too, not only at its start. Importing it through Data > From Text/CSV works.
 - Stage 17: the selection of `J` and `K` is apart from the open event, and the details do not follow it. Following would request an event and rewrite the URL for every repeat of a held key, and browsers limit how often a page may do the latter.
 - Stage 17: the row menu leaves out "Only removed connections" of `Controls.dc.html`, because the `Done when` does not list it. The facets do the same in two clicks.
+- Stage 18: notes can be traced too, but their context menu has no History, because the stage names only systems and connections. Nor does the "Bubbled at" menu of a connection's endpoint dot, which holds only what differs per end.

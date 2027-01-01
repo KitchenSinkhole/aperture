@@ -2151,6 +2151,7 @@ export function MapCanvas({
               target={contextMenu}
               onClose={() => setContextMenu(null)}
               mapId={mapId}
+              canViewHistory={capabilities.includes('audit_view')}
               systems={viewData.systems}
               connections={viewData.connections}
               homeMapSystemId={viewData.map.homeMapSystemId}

@@ -2,7 +2,8 @@
 
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { ContextMenu } from '@base-ui/react/context-menu';
-import { Plus, Radar, Scissors, StickyNote, Trash2, Unlink } from 'lucide-react';
+import Link from 'next/link';
+import { History, Plus, Radar, Scissors, StickyNote, Trash2, Unlink } from 'lucide-react';
 
 import type {
   MapContextMenuTarget,
@@ -15,6 +16,7 @@ import type {
   UpdateConnectionBody,
   UpdateNoteBody,
 } from '@/lib/map/client';
+import { auditTraceHref } from '@/lib/map/auditTraceView';
 import { computeDisconnected, computeSubchain, neighborsOf } from '@/lib/map/subchainGraph';
 import {
   MenuItem,
@@ -106,6 +108,28 @@ function DisabledHintItem({
   );
 }
 
+/** Opens the audit page's lifespan view of an entity in a new tab, so the map stays open. */
+function HistoryItem({
+  mapId,
+  type,
+  id,
+}: {
+  mapId: string;
+  type: 'system' | 'connection';
+  id: string;
+}) {
+  const href = auditTraceHref(mapId, { type, id });
+  if (!href) return null;
+  return (
+    <MenuItem
+      icon={<History className="size-3.5" />}
+      render={<Link href={href} target="_blank" prefetch={false} />}
+    >
+      History
+    </MenuItem>
+  );
+}
+
 /**
  * Controlled, cursor-anchored context menu for the map canvas. Driven entirely
  * by `target`: when non-null the menu opens, anchored to the stored client x/y
@@ -118,6 +142,7 @@ export function MapContextMenu({
   target,
   onClose,
   mapId,
+  canViewHistory,
   systems,
   connections,
   homeMapSystemId,
@@ -139,8 +164,10 @@ export function MapContextMenu({
 }: {
   target: MapContextMenuTarget | null;
   onClose: () => void;
-  /** The open map; the wormhole watch store is keyed by it. */
+  /** The open map; keys the wormhole watch store and the history links. */
   mapId: string;
+  /** Whether the viewer holds `audit_view`, which the history pages require. */
+  canViewHistory: boolean;
   systems: MapSystemNode[];
   connections: MapConnectionEdge[];
   /** `ap_map_system.id` of the designated Home, or null. Drives the subchain anchor. */
@@ -220,6 +247,7 @@ export function MapContextMenu({
               target,
               onClose,
               mapId,
+              canViewHistory,
               systems,
               connections,
               homeMapSystemId,
@@ -250,6 +278,7 @@ function renderItems({
   target,
   onClose,
   mapId,
+  canViewHistory,
   systems,
   connections,
   homeMapSystemId,
@@ -271,8 +300,10 @@ function renderItems({
 }: {
   target: MapContextMenuTarget | null;
   onClose: () => void;
-  /** The open map; the wormhole watch store is keyed by it. */
+  /** The open map; keys the wormhole watch store and the history links. */
   mapId: string;
+  /** Whether the viewer holds `audit_view`, which the history pages require. */
+  canViewHistory: boolean;
   systems: MapSystemNode[];
   connections: MapConnectionEdge[];
   homeMapSystemId: string | null;
@@ -305,6 +336,8 @@ function renderItems({
       return (
         <SystemItems
           system={system}
+          mapId={mapId}
+          canViewHistory={canViewHistory}
           systems={systems}
           connections={connections}
           homeMapSystemId={homeMapSystemId}
@@ -359,6 +392,7 @@ function renderItems({
         <ConnectionItems
           connection={connection}
           mapId={mapId}
+          canViewHistory={canViewHistory}
           onClose={onClose}
           onPatch={(patch) => {
             onConnectionPatch(connection.id, patch);
@@ -449,6 +483,8 @@ function renderItems({
 
 function SystemItems({
   system,
+  mapId,
+  canViewHistory,
   systems,
   connections,
   homeMapSystemId,
@@ -462,6 +498,8 @@ function SystemItems({
   onClose,
 }: {
   system: MapSystemNode;
+  mapId: string;
+  canViewHistory: boolean;
   systems: MapSystemNode[];
   connections: MapConnectionEdge[];
   /** `ap_map_system.id` of the designated Home, or null. */
@@ -545,6 +583,8 @@ function SystemItems({
       </MenuCheckboxItem>
 
       <SystemSoundMuteItem system={system} isHome={isHome} onClose={onClose} />
+
+      {canViewHistory && <HistoryItem mapId={mapId} type="system" id={system.id} />}
 
       <MenuSeparator />
 
@@ -726,12 +766,14 @@ function NoteItems({
 function ConnectionItems({
   connection,
   mapId,
+  canViewHistory,
   onClose,
   onPatch,
   onDelete,
 }: {
   connection: MapConnectionEdge;
   mapId: string;
+  canViewHistory: boolean;
   onClose: () => void;
   onPatch: (patch: UpdateConnectionBody) => void;
   onDelete: () => void;
@@ -838,6 +880,8 @@ function ConnectionItems({
         scope={connection.scope}
         onClose={onClose}
       />
+
+      {canViewHistory && <HistoryItem mapId={mapId} type="connection" id={connection.id} />}
 
       <MenuSeparator />
 

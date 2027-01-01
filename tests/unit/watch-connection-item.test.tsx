@@ -117,6 +117,7 @@ describe('Watch this wormhole (MapContextMenu connection block)', () => {
           target={target}
           onClose={onClose}
           mapId={mapId}
+          canViewHistory={false}
           systems={[]}
           connections={CONNECTIONS}
           homeMapSystemId={null}
