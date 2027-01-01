@@ -263,7 +263,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 13 — Live tail and retiring the dialog
 **Mode:** Execute
-**Status:** todo
+**Status:** blocked — both repair passes used, needs two calls. (1) What the page does when Blackout starts or lifts while it is open: read the whole view again on any change, either way, vs keep mending single orderings; after a lift, a list with an `actor:` filter now skips events while scrolling or on Live. (2) What Live means on a preset range: the counts cover everything the list holds, vs the list drops what leaves the preset; now `range=15m` ends up with fewer events counted than listed
 **Goal:** The page follows new events when asked, and it is the only audit surface.
 **References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`
 **Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/useAuditData.ts` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
