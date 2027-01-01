@@ -4,6 +4,7 @@ import { apCharacter, apMap, apMapNote, mapNoteSeverity } from '@/db/schema';
 import { apertureConfig } from '../../../../aperture.config';
 import { commitMapEvent, type ActionResult, type Tx } from './core';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
+import type { AuditPrev } from '@/types';
 
 /**
  * Note-level map mutations. Each is exactly one `commitMapEvent` call (one
@@ -51,6 +52,37 @@ export type DeleteNoteInput = {
   noteId: bigint;
   characterId: bigint | null;
 };
+
+/**
+ * Current values of the audited fields `patch` is about to replace. Takes the row
+ * lock the update takes anyway, so no concurrent edit can land in between. A drag
+ * replaces none of them and reads nothing.
+ */
+async function readPreviousValues(tx: Tx, input: UpdateNoteInput): Promise<AuditPrev> {
+  const { patch } = input;
+  const prev: AuditPrev = {};
+  if (Object.keys(patch).every((key) => key === 'positionX' || key === 'positionY')) return prev;
+
+  const [cur] = await tx
+    .select({
+      title: apMapNote.title,
+      content: apMapNote.content,
+      severity: apMapNote.severity,
+      locked: apMapNote.locked,
+    })
+    .from(apMapNote)
+    .where(and(eq(apMapNote.id, input.noteId), eq(apMapNote.mapId, input.mapId)))
+    .for('no key update');
+  if (!cur) throw new Error('Note not found on map.');
+
+  // The title rides every `note.updated`, so a recorded previous title is what
+  // tells a reader the note was renamed.
+  if (patch.title !== undefined && patch.title !== cur.title) prev.title = cur.title;
+  if ('content' in patch) prev.body = cur.content;
+  if ('severity' in patch) prev.severity = cur.severity;
+  if ('locked' in patch) prev.locked = cur.locked;
+  return prev;
+}
 
 /** Resolve an acting character's name for the denormalized attribution payload. */
 async function resolveCharacterName(tx: Tx, characterId: bigint | null): Promise<string | null> {
@@ -143,8 +175,10 @@ export function updateNote(input: UpdateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.updated',
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const { patch } = input;
+      audit.prev = await readPreviousValues(tx, input);
+
       const set: Partial<InferInsertModel<typeof apMapNote>> = {
         updatedAt: new Date(),
         lastEditedByCharacterId: input.characterId,

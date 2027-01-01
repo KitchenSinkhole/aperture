@@ -66,7 +66,7 @@ async function markAutoEol(): Promise<AutoEolNotes> {
       mapId,
       characterId: null,
       kind: 'connection.update',
-      mutate: async (tx) => {
+      mutate: async (tx, _eventId, audit) => {
         // Conditional so a scout's write since the candidate select wins.
         // `updated_at` is left alone: it feeds the death snapshot's
         // `lastAliveAt`, and an estimate is not a sighting.
@@ -89,6 +89,8 @@ async function markAutoEol(): Promise<AutoEolNotes> {
             eolAt: apMapConnection.eolAt,
           });
         if (!hit) throw new Error('Connection no longer eligible.');
+        // The update's own condition, so it is the value it replaced.
+        audit.prev = { eol: 'none' };
         const patch: MapEventPatch<'connection.update'> = {
           id: hit.id.toString(),
           source: hit.source.toString(),

@@ -20,7 +20,7 @@ Otherwise selects up to `JOB_DELETE_BATCH_SIZE` connections, oldest first, that 
 - `scope = 'wh'`, `eol_stage = 'none'`, `eol_source IS NULL` (never staged, or a human EOL undone before the hole was due; any other clear reads `observed`), `confirmed_at IS NOT NULL` (not dormant);
 - due an estimate per `autoEolDueSql` (past `created_at + nominal lifetime − WORMHOLE_EOL_NOMINAL_MS`).
 
-Each candidate gets its own `commitMapEvent({ kind: 'connection.update', characterId: null })`. Inside it a conditional `UPDATE` (still `eol_stage = 'none'`, `eol_source IS NULL`, `confirmed_at IS NOT NULL`) sets `('eol', 'auto')` and `eol_at = now()`; a row that no longer qualifies (a scout wrote it since the select) rolls back and counts as `failed`. The payload carries `eolStage: 'eol'`, `eolAt`, `eolSource: 'auto'` and the endpoint `source`/`target` `ap_map_system` ids.
+Each candidate gets its own `commitMapEvent({ kind: 'connection.update', characterId: null })`. Inside it a conditional `UPDATE` (still `eol_stage = 'none'`, `eol_source IS NULL`, `confirmed_at IS NOT NULL`) sets `('eol', 'auto')` and `eol_at = now()`; a row that no longer qualifies (a scout wrote it since the select) rolls back and counts as `failed`. The payload carries `eolStage: 'eol'`, `eolAt`, `eolSource: 'auto'` and the endpoint `source`/`target` `ap_map_system` ids; `audit.prev` records the replaced `none` stage.
 
 Counts land in `ap_job_run.notes`.
 

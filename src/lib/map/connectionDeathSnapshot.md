@@ -1,6 +1,6 @@
 ## connectionDeathSnapshot.ts
 
-**Purpose:** Reads a connection's death snapshot (`ConnectionDeathSnapshot`) for the `connection.delete` payload, on the transaction that deletes it.
+**Purpose:** Reads what a `connection.delete` event keeps of its connection, on the transaction that deletes it: the death snapshot (`ConnectionDeathSnapshot`) for the payload and the logged jumps for `audit.jumps`.
 **File:** `src/lib/map/connectionDeathSnapshot.ts`
 
 No `import 'server-only'`: the graphile-worker reaper and auto-EOL tasks run under bare tsx and share this module.
@@ -25,8 +25,18 @@ Locks the `(connectionId, mapId)` row `FOR UPDATE` and reads its state, its late
 
 ---
 
+### readConnectionJumps(tx: Tx, connectionId: bigint): Promise<AuditJump[]>
+The connection's newest `MAX_AUDIT_JUMPS` (500) `ap_map_connection_log` rows, newest first, as `{ c, s, m, t }` for the delete event's `audit.jumps`; `[]` when none were logged. Stored beside the event and never broadcast, since it names pilots. Must run after `readConnectionDeathSnapshot`, whose row lock keeps a jump from being logged meanwhile, and before the delete.
+
+---
+
 ### boundWormholeCodeSql(code: SQLWrapper): SQL<string | null>
 The bound-signature code rule as a SQL aggregate over `code`, a column of `universe_wormhole.name` values: the single distinct non-K162 code; `K162` when that is the only code; null when there are no rows or the non-K162 codes disagree. Depends only on the distinct set of codes, so duplicate rows don't change it. Used set-wise by the `auto-eol` cron and per-connection by `readConnectionDeathSnapshot`.
+
+---
+
+### MAX_AUDIT_JUMPS
+The most jumps `readConnectionJumps` returns. A stored list of this length may lack older ones.
 
 ---
 

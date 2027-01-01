@@ -4,10 +4,16 @@
 // client could accidentally import) AND by the graphile-worker tasks,
 // which run under plain Node via server.ts and would crash on the bare
 // `server-only/index.js` throw (no React `react-server` export condition).
-import { and, eq, sql } from 'drizzle-orm';
+import { and, DrizzleQueryError, eq, inArray, sql, type InferInsertModel } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { apMapEvent } from '@/db/schema';
+import { apMapEvent, apMapSystem, universeSystem } from '@/db/schema';
 import { getLogger } from '@/lib/log/logger';
+import {
+  auditSearchText,
+  auditSystemIds,
+  describeAuditEvent,
+  type AuditSystem,
+} from '@/lib/map/auditDescribe';
 import { recordMapEvent } from '@/lib/metrics/registry';
 import {
   AUDIT_ONLY_EVENT_KINDS,
@@ -16,6 +22,7 @@ import {
   type MapEventPatch,
   type MapEventPayload,
 } from '@/lib/realtime/protocol';
+import type { AuditExtras, AuditPrev } from '@/types';
 
 const WEBHOOK_DISPATCH_TASK = 'webhook-dispatch';
 const log = getLogger('server');
@@ -53,8 +60,11 @@ export type CommitMapEventArgs<K extends MapEventKind> = {
    * Runs inside the transaction. Performs the row write(s) and returns the patch
    * body for the event payload (everything except `kind`/`eventId`). The
    * pre-allocated `eventId` is passed in for helpers that need it in the patch.
+   * `audit` starts empty: an update sets `audit.prev` to the values it replaced,
+   * read on `tx`, and a connection delete sets `audit.jumps`. It is stored beside
+   * the event and never broadcast.
    */
-  mutate: (tx: Tx, eventId: number) => Promise<MapEventPatch<K>>;
+  mutate: (tx: Tx, eventId: number, audit: AuditExtras) => Promise<MapEventPatch<K>>;
   /**
    * Optional caller-owned transaction. When present, `commitMapEvent` runs the
    * mutate + event insert on `tx` directly and surfaces inner failures by
@@ -88,17 +98,19 @@ export async function commitMapEvent<K extends MapEventKind>(
     ).rows as Array<{ id: string }>;
     const eventId = Number(seq!.id);
 
-    const patch = await mutate(tx, eventId);
+    const extras: AuditExtras = {};
+    const patch = await mutate(tx, eventId, extras);
     const payload = mapEventPayloadSchema.parse({ kind, eventId, ...patch });
     const occurredAt = new Date();
+    const audit = await auditColumns(tx, payload, occurredAt, extras);
 
     await tx
       .insert(apMapEvent)
-      .values({ id: BigInt(eventId), mapId, characterId, occurredAt, kind, payload })
+      .values({ id: BigInt(eventId), mapId, characterId, occurredAt, kind, payload, ...audit })
       .returning({ id: apMapEvent.id });
 
     // The canonical activity signal: one tally per committed mutation, split by
-    // the bounded 17-value event-kind vocabulary.
+    // the bounded event-kind vocabulary.
     recordMapEvent(kind);
 
     return { eventId, payload, occurredAt };
@@ -120,8 +132,94 @@ export async function commitMapEvent<K extends MapEventKind>(
     }
     return { ok: true, data: result.payload, eventId: result.eventId };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Mutation failed.' };
+    return { ok: false, error: mutationError(err, 'Mutation failed.') };
   }
+}
+
+/**
+ * What to tell the client about a failed mutation. A failed query's message lists its
+ * parameters, which can hold the pilot ids of `audit.jumps`, so it is never returned,
+ * and the log gets it without them.
+ */
+export function mutationError(err: unknown, fallback: string): string {
+  if (err instanceof DrizzleQueryError) {
+    const cause = err.cause as (Error & { code?: string }) | undefined;
+    log.error('map mutation query failed', {
+      err: cause?.message,
+      code: cause?.code,
+      query: err.query,
+    });
+    return 'The change could not be saved. Please try again.';
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+type AuditColumns = Pick<
+  InferInsertModel<typeof apMapEvent>,
+  'subjectId' | 'systemIds' | 'changed' | 'searchText' | 'audit'
+>;
+
+/**
+ * The audit log's columns for one event. Empty for a position-only update, which
+ * has no descriptor and keeps the column defaults. Systems are read on `tx` after the
+ * change, so one placed earlier in the same transaction resolves and has its new tag.
+ */
+async function auditColumns(
+  tx: Tx,
+  payload: MapEventPayload,
+  occurredAt: Date,
+  extras: AuditExtras,
+): Promise<AuditColumns> {
+  const prev = extras.prev && Object.keys(extras.prev).length > 0 ? extras.prev : undefined;
+  const systems = await readMapSystems(tx, auditSystemIds(payload, prev));
+  const tagged = [...systems].flatMap(([id, { tag }]) => (tag ? [[id, tag] as const] : []));
+  const tags = tagged.length > 0 ? Object.fromEntries(tagged) : undefined;
+  const columns = eventAuditColumns({ payload, occurredAt, prev, tags, systems });
+  if (!columns) return {};
+  const { jumps } = extras;
+  return { ...columns, audit: prev || tags || jumps ? { prev, tags, jumps } : null };
+}
+
+/** What names a system, and its current tag, by stringified `ap_map_system` id. */
+export async function readMapSystems(
+  exec: Pick<Tx, 'select'>,
+  mapSystemIds: Iterable<string>,
+): Promise<Map<string, AuditSystem & { tag: string | null }>> {
+  const ids = Array.from(mapSystemIds, BigInt);
+  if (ids.length === 0) return new Map();
+  const rows = await exec
+    .select({
+      id: apMapSystem.id,
+      name: universeSystem.name,
+      security: universeSystem.security,
+      tag: apMapSystem.tag,
+    })
+    .from(apMapSystem)
+    .innerJoin(universeSystem, eq(apMapSystem.systemId, universeSystem.id))
+    .where(inArray(apMapSystem.id, ids));
+  return new Map(rows.map(({ id, ...system }) => [id.toString(), system]));
+}
+
+/**
+ * The audit columns derived from an event's descriptor, null for a position-only
+ * update. `systems` names the ids `auditSystemIds` returns for the event.
+ */
+export function eventAuditColumns(event: {
+  payload: MapEventPayload;
+  occurredAt: Date;
+  prev?: AuditPrev;
+  tags?: AuditExtras['tags'];
+  systems: ReadonlyMap<string, AuditSystem>;
+}): { subjectId: bigint | null; systemIds: bigint[]; changed: string[]; searchText: string } | null {
+  const { payload, occurredAt, prev, tags, systems } = event;
+  const descriptor = describeAuditEvent({ payload, occurredAt, prev, tags, names: { systems } });
+  if (!descriptor) return null;
+  return {
+    subjectId: descriptor.subjectId === null ? null : BigInt(descriptor.subjectId),
+    systemIds: descriptor.systemIds.map(BigInt),
+    changed: [...new Set(descriptor.changes.map((change) => change.key))],
+    searchText: auditSearchText(descriptor),
+  };
 }
 
 /**

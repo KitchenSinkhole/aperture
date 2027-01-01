@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Query, time and row controls</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#9cc2ff}a:hover{color:#c3daff}
+button{font:inherit;color:inherit}
+.m{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px}
+.k{color:#9b9ba1}
+.panel{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:12px}
+.pop{background:#161617;border:1px solid #333338;border-radius:8px;box-shadow:0 12px 32px #000000aa}
+.opt{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:baseline;padding:6px 12px;font-size:12px}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 12px;color:#dcdcdc}
+.kbd{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:#dcdcdc;background:#1b1b1d;border:1px solid #333338;border-bottom-width:2px;border-radius:4px;padding:0 5px}
+.in{box-sizing:border-box;height:30px;background:#0b0b0c;border:1px solid #333338;border-radius:6px;color:#f2f2f2;padding:0 9px;font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;min-width:0}
+.chipf{display:inline-flex;align-items:center;gap:5px;background:#1b1b1d;border:1px solid #333338;border-radius:5px;padding:2px 8px;font-size:12px}
+</style>
+</helmet>
+<div style="width: 1440px; height: 720px; box-sizing: border-box; background: #0b0b0c; color: #dcdcdc; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.45; padding: 28px 32px; display: flex; gap: 28px">
+
+<div class="panel">
+<div style="display: flex; flex-direction: column; gap: 3px"><h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #f2f2f2">Query bar, while typing</h2><span class="k" style="font-size: 12px">One box for filters and free text. Suggestions come with counts for the chosen time range.</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #131314; border: 1px solid #9cc2ff; border-radius: 8px; padding: 7px 10px">
+<span class="chipf"><span class="k">system</span><span class="m" style="color: #f2f2f2">J105961</span></span>
+<span class="chipf" style="background: #2b1818; border-color: #5a2a2a"><span style="color: #ffb0b0">not source</span><span class="m" style="color: #f2f2f2">automation</span></span>
+<span class="m" style="color: #f2f2f2; font-size: 13px">actor:sa<span style="display: inline-block; width: 1px; height: 14px; background: #f2f2f2; vertical-align: -2px; margin-left: 1px"></span></span>
+</div>
+<div class="pop" style="padding: 6px 0">
+<div class="k" style="padding: 5px 12px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase">Pilots matching “sa”</div>
+<div class="mi" style="background: #1f2a3d"><span style="color: #f2f2f2">Sable Rourke <span class="k">main, 3 characters</span></span><span class="m k">1,204</span></div>
+<div class="mi"><span>Sasha Venn <span class="k">main, 1 character</span></span><span class="m k">318</span></div>
+<div class="mi"><span>Ket Amaro <span class="k">alt “Samson Kett” matches</span></span><span class="m k">96</span></div>
+<div style="height: 1px; background: #2a2a2d; margin: 6px 0"></div>
+<div class="k" style="padding: 5px 12px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase">Filters</div>
+<div class="opt"><span class="m" style="color: #c3daff">actor:</span><span class="k">Pilot, rolled up to the main. Alts match too.</span></div>
+<div class="opt"><span class="m" style="color: #c3daff">system:</span><span class="k">Any system touched, both ends of a hole.</span></div>
+<div class="opt"><span class="m" style="color: #c3daff">sig:</span><span class="k">Signature ID, whole or partial.</span></div>
+<div class="opt"><span class="m" style="color: #c3daff">type:</span><span class="k">system, connection, signature, note, access, map</span></div>
+<div class="opt"><span class="m" style="color: #c3daff">action:</span><span class="k">added, changed, removed</span></div>
+<div class="opt"><span class="m" style="color: #c3daff">field:</span><span class="k">What changed: mass, EOL, type, status, tag</span></div>
+<div class="opt"><span class="m" style="color: #c3daff">source:</span><span class="k">pilot, automation</span></div>
+<div style="height: 1px; background: #2a2a2d; margin: 6px 0"></div>
+<div class="k" style="padding: 4px 12px 6px; font-size: 12px">Put <span class="kbd">-</span> in front of a filter to exclude it. Plain words search everything shown in a row.</div>
+</div>
+</div>
+
+<div class="panel">
+<div style="display: flex; flex-direction: column; gap: 3px"><h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #f2f2f2">Time range picker</h2><span class="k" style="font-size: 12px">To the second, in EVE time by default. Jump straight to the minutes around an incident.</span></div>
+<div class="pop" style="display: flex">
+<div style="flex: none; width: 150px; padding: 8px 0; border-right: 1px solid #2a2a2d; display: flex; flex-direction: column">
+<div class="mi">Last 15 minutes</div>
+<div class="mi">Last hour</div>
+<div class="mi">Last 3 hours</div>
+<div class="mi">Last 6 hours</div>
+<div class="mi" style="background: #1f2a3d; color: #f2f2f2">Last 24 hours</div>
+<div class="mi">Last 3 days</div>
+<div class="mi">Last 7 days</div>
+<div class="mi">Last 30 days</div>
+<div class="mi">All time</div>
+</div>
+<div style="flex: 1 1 0; min-width: 0; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-weight: 600; color: #f2f2f2">Custom range</span>
+<div style="display: flex; gap: 2px; background: #0b0b0c; border: 1px solid #2a2a2d; border-radius: 6px; padding: 2px"><span style="padding: 2px 9px; border-radius: 4px; background: #ececec; color: #131314; font-size: 12px">EVE</span><span style="padding: 2px 9px; font-size: 12px">Local</span></div></div>
+<div style="display: grid; grid-template-columns: 36px minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; align-items: center">
+<label for="tr-from-d" class="k" style="font-size: 12px">From</label><input id="tr-from-d" class="in" value="2026-12-31" onChange="{{noop}}"><input id="tr-from-t" aria-label="From time" class="in" value="19:00:00" onChange="{{noop}}">
+<label for="tr-to-d" class="k" style="font-size: 12px">To</label><input id="tr-to-d" class="in" value="2026-12-31" onChange="{{noop}}"><input id="tr-to-t" aria-label="To time" class="in" value="20:30:00" onChange="{{noop}}">
+</div>
+<div style="height: 1px; background: #2a2a2d"></div>
+<span style="font-weight: 600; color: #f2f2f2">Around a moment</span>
+<div style="display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 8px">
+<input id="tr-at" aria-label="Moment" class="in" value="2026-12-31 20:06:41" onChange="{{noop}}">
+<div class="in" style="display: flex; align-items: center; justify-content: space-between"><span>± 5 min</span><span class="k">▾</span></div>
+</div>
+<span class="k" style="font-size: 12px">Paste a timestamp from a killmail, Discord or a log line. Both EVE and local formats are read.</span>
+<div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px"><button style="height: 30px; padding: 0 12px; border: 1px solid #333338; border-radius: 6px; background: transparent; font-size: 12px">Cancel</button><button style="height: 30px; padding: 0 14px; border: none; border-radius: 6px; background: #ececec; color: #131314; font-size: 12px; font-weight: 600">Apply</button></div>
+</div>
+</div>
+</div>
+
+<div class="panel">
+<div style="display: flex; flex-direction: column; gap: 3px"><h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #f2f2f2">Row menu and export</h2><span class="k" style="font-size: 12px">Every value in a row is a way to narrow down or to pivot.</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; background: #1a2437; border: 1px solid #2a2a2d; border-radius: 6px; padding: 8px 10px; font-size: 12px"><span class="m">12-31 20:06:41<span class="k">.774</span></span><span style="color: #f2f2f2">Sable Rourke</span><span style="color: #ff9b9b; font-weight: 500">− Removed connection</span><span class="m" style="color: #f2f2f2">J160318 ↔ J105961</span></div>
+<div class="pop" style="padding: 6px 0; width: 320px">
+<div class="mi" style="background: #1f2a3d; color: #f2f2f2"><span>Trace this connection</span><span class="kbd">T</span></div>
+<div class="mi"><span>Show ±5 min around this</span><span class="kbd">A</span></div>
+<div style="height: 1px; background: #2a2a2d; margin: 6px 0"></div>
+<div class="mi"><span>Only Sable Rourke</span><span class="kbd">F</span></div>
+<div class="mi"><span>Exclude Sable Rourke</span><span class="kbd">X</span></div>
+<div class="mi"><span>Only system J105961</span><span></span></div>
+<div class="mi"><span>Only removed connections</span><span></span></div>
+<div style="height: 1px; background: #2a2a2d; margin: 6px 0"></div>
+<div class="mi"><span>Copy link to this event</span><span class="kbd">L</span></div>
+<div class="mi"><span>Copy row as text</span><span class="kbd">C</span></div>
+</div>
+<div class="pop" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 9px">
+<span style="font-weight: 600; color: #f2f2f2">Export 40 matching events</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="chipf">CSV</span><span class="chipf">JSON</span><span class="chipf">Copy link to this view</span></div>
+<span class="k" style="font-size: 12px">Exports the current filters and range, up to 10,000 events. The link reopens the same view for anyone with audit access.</span>
+</div>
+<div class="k" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px"><span><span class="kbd">/</span> search</span><span><span class="kbd">J</span> <span class="kbd">K</span> move</span><span><span class="kbd">Enter</span> details</span><span><span class="kbd">Esc</span> close</span></div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return { noop: function () {} };
+}
+}
+</script>
+</body>
+</html>

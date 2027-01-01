@@ -22,7 +22,7 @@ Every route in this tree obeys these invariants:
 |--------|------|--------|-----------|
 | POST | `/api/map/[mapId]/systems` | `addSystem` | `system.added` |
 | PATCH | `/api/map/[mapId]/systems/[systemId]` | `updateSystem` | `system.updated` |
-| DELETE | `/api/map/[mapId]/systems/[systemId]` | `removeSystem` | `system.removed` |
+| DELETE | `/api/map/[mapId]/systems/[systemId]` | `removeSystem` | `system.removed`, preceded by a `connection.delete` per abyssal link deleted with the system |
 | POST | `/api/map/[mapId]/connections` | `createConnection` | `connection.create` |
 | PATCH | `/api/map/[mapId]/connections/[connId]` | `updateConnection` | `connection.update` |
 | DELETE | `/api/map/[mapId]/connections/[connId]` | `deleteConnection` | `connection.delete` |

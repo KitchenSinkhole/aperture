@@ -1,6 +1,5 @@
-import Link from 'next/link';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { MapCanvas } from '@/components/map/MapCanvas';
+import { MapEmptyState, MapNotFound } from '@/components/map/MapEmptyState';
 import { CurrentMapScopeSync } from '@/components/map/CurrentMapScopeSync';
 import { loadMapForView, loadMapSettings } from '@/lib/map/loadMap';
 import { loadLiveShareBadges } from '@/lib/map/share';
@@ -36,7 +35,7 @@ export default async function MapPage({ params }: { params: Promise<{ slug?: str
 
   if (mapId === null) {
     return (
-      <EmptyState
+      <MapEmptyState
         title="No map selected"
         description="Pick a map from your maps list to view its chain."
       />
@@ -45,9 +44,7 @@ export default async function MapPage({ params }: { params: Promise<{ slug?: str
 
   const data = await loadMapForView(mapId, BigInt(session.characterId), session.userId);
   if (!data) {
-    return (
-      <EmptyState title="Map not found" description="This map doesn't exist or has been deleted." />
-    );
+    return <MapNotFound />;
   }
 
   const systemIds = data.systems.map((s) => s.systemId);
@@ -91,9 +88,7 @@ export default async function MapPage({ params }: { params: Promise<{ slug?: str
 
   // Non-null because `loadMapForView` already succeeded for the same viewer/map.
   if (!settings) {
-    return (
-      <EmptyState title="Map not found" description="This map doesn't exist or has been deleted." />
-    );
+    return <MapNotFound />;
   }
 
   return (
@@ -120,21 +115,5 @@ export default async function MapPage({ params }: { params: Promise<{ slug?: str
         mapLayout={mapLayout}
       />
     </>
-  );
-}
-
-function EmptyState({ title, description }: { title: string; description: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="text-sm">
-        <Link href="/maps" className="text-primary hover:underline">
-          Back to maps
-        </Link>
-      </CardContent>
-    </Card>
   );
 }

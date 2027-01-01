@@ -204,6 +204,8 @@ describe.skipIf(!run)('auto-eol cron (real Postgres)', () => {
 
     const event = await updateEvent(typedDue);
     expect(event.characterId).toBeNull();
+    expect(event.changed).toEqual(['eol']);
+    expect(event.audit).toEqual({ prev: { eol: 'none' } });
     expect(event.payload).toMatchObject({
       kind: 'connection.update',
       id: typedDue.toString(),
@@ -342,6 +344,8 @@ async function updateEvent(connectionId: bigint) {
       occurredAt: apMapEvent.occurredAt,
       characterId: apMapEvent.characterId,
       payload: apMapEvent.payload,
+      changed: apMapEvent.changed,
+      audit: apMapEvent.audit,
     })
     .from(apMapEvent)
     .where(

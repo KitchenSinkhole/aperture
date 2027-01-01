@@ -1,6 +1,6 @@
 ## blackout-attribution.test.ts
 
-**Purpose:** Blackout on attribution against real Postgres: Discord posts from the webhook dispatcher and the in-map audit route.
+**Purpose:** Blackout on attribution against real Postgres: Discord posts from the webhook dispatcher and the audit routes.
 **File:** `tests/integration/blackout-attribution.test.ts`
 
 Gated on `RUN_DB_TESTS=1` (skipped otherwise). Run:
@@ -13,4 +13,4 @@ Snapshots the live `ap_instance` Blackout switch in `beforeAll` and restores it 
 
 ### Covers
 - `runWebhookDispatch` — a history post names the acting character while off, and carries no character name while on.
-- `GET /api/map/[mapId]/audit` — while on, a non-cleared viewer holding `audit_view` (the private map's owner) gets rows without actor fields, no actor list, no drill-down summary and `actorsHidden: true`, and neither an actor filter nor an actor-name search narrows the feed. A cleared viewer (global admin) while on, and the owner once off, get actors, the actor list and the drill-down summary.
+- `GET /api/map/[mapId]/audit/events` and `/summary` — while on, a non-cleared viewer holding `audit_view` (the private map's owner) gets rows without an actor, no pilot count and `actorsHidden: true`; an `actor:` filter does not narrow the feed and a pilot's name finds nothing. A cleared viewer (global admin) while on, and the owner once off, get actors and the pilot count, and can filter and search by them.

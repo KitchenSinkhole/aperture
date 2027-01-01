@@ -1,4 +1,4 @@
-import { and, eq, inArray, max, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, inArray, max, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
   apMapConnection,
   apMapConnectionLog,
@@ -6,9 +6,12 @@ import {
   universeWormhole,
 } from '@/db/schema';
 import type { Tx } from '@/lib/map/mutations/core';
-import type { ConnectionDeathCause, ConnectionDeathSnapshot } from '@/types';
+import type { AuditJump, ConnectionDeathCause, ConnectionDeathSnapshot } from '@/types';
 
 // No `import 'server-only'`: the reaper crons (graphile-worker, bare tsx) share this reader.
+
+/** The most jumps `audit.jumps` keeps. */
+export const MAX_AUDIT_JUMPS = 500;
 
 export type ReadConnectionDeathSnapshotInput = {
   connectionId: bigint;
@@ -109,4 +112,30 @@ export async function readConnectionDeathSnapshot(
     wasDormant: conn.confirmedAt === null,
     wormholeCode: bound?.code ?? null,
   };
+}
+
+/**
+ * The connection's newest 500 logged jumps, newest first, for `audit.jumps` of its
+ * `connection.delete` event. Must run after `readConnectionDeathSnapshot` and before
+ * the delete, on the same transaction: the snapshot's row lock holds off a jump
+ * being logged meanwhile, and the log cascades with the row.
+ */
+export async function readConnectionJumps(tx: Tx, connectionId: bigint): Promise<AuditJump[]> {
+  const rows = await tx
+    .select({
+      characterId: apMapConnectionLog.characterId,
+      shipTypeId: apMapConnectionLog.shipTypeId,
+      mass: apMapConnectionLog.mass,
+      jumpedAt: apMapConnectionLog.jumpedAt,
+    })
+    .from(apMapConnectionLog)
+    .where(eq(apMapConnectionLog.connectionId, connectionId))
+    .orderBy(desc(apMapConnectionLog.jumpedAt), desc(apMapConnectionLog.id))
+    .limit(MAX_AUDIT_JUMPS);
+  return rows.map((row) => ({
+    c: row.characterId === null ? null : row.characterId.toString(),
+    s: row.shipTypeId,
+    m: Number(row.mass),
+    t: row.jumpedAt.toISOString(),
+  }));
 }

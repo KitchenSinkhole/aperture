@@ -23,6 +23,7 @@
     "worker:dev": "tsx scripts/worker-dev.ts",
     "worker:once": "tsx scripts/worker-once.ts",
     "jobs:status": "tsx scripts/jobs-status.ts",
+    "audit:backfill": "tsx scripts/audit-backfill.ts",
     "integrations:mint-token": "tsx scripts/integrations-mint-token.ts"
   },
   "dependencies": {

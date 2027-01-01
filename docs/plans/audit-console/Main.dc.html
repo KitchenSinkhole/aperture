@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audit console</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#9cc2ff}a:hover{color:#c3daff}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #9cc2ff;outline-offset:1px}
+input::placeholder{color:#85858b}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th{border-bottom:1px solid #2a2a2d}
+.t td{border-bottom:1px solid #1e1e21}
+.t tbody tr:last-child td{border-bottom:none}
+.t tbody tr:hover td{background-image:linear-gradient(#ffffff0a,#ffffff0a)}
+.chip:hover{border-color:#6a6a72 !important}
+.bar:hover{background:#ffffff10 !important}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #0b0b0c; color: #dcdcdc; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.4; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 14px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #f2f2f2">Audit log</h1>
+<span style="color: #9b9ba1">Home chain</span>
+<span style="font-size: 11px; color: #e8b65a; border: 1px solid #5c4a22; border-radius: 4px; padding: 1px 6px">Sample data</span>
+<div style="flex: 1 1 0"></div>
+<div style="display: flex; align-items: center; gap: 4px; background: #131314; border: 1px solid #2a2a2d; border-radius: 7px; padding: 2px">
+<sc-for list="{{zones}}" as="z" hint-placeholder-count="2">
+<button onClick="{{z.pick}}" aria-pressed="{{z.on}}" style="height: 26px; padding: 0 10px; border: none; border-radius: 5px; font-size: 12px; background: {{z.bg}}; color: {{z.fg}}">{{z.label}}</button>
+</sc-for>
+</div>
+<button onClick="{{toggleLive}}" aria-pressed="{{live}}" style="display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid {{liveBd}}; background: {{liveBg}}; color: {{liveFg}}; font-size: 12px">
+<span style="width: 7px; height: 7px; border-radius: 50%; background: {{liveDot}}"></span>{{liveLabel}}</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 6px 10px">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9b9ba1" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<sc-for list="{{chips}}" as="chip" hint-placeholder-count="1">
+<span style="display: inline-flex; align-items: center; gap: 5px; background: {{chip.bg}}; border: 1px solid {{chip.bd}}; border-radius: 5px; padding: 2px 3px 2px 8px; font-size: 12px">
+<span style="color: {{chip.kfg}}">{{chip.k}}</span><span style="color: #f2f2f2; font-family: 'Geist Mono', ui-monospace, monospace">{{chip.v}}</span>
+<button onClick="{{chip.remove}}" aria-label="{{chip.aria}}" style="width: 20px; height: 20px; padding: 0; border: none; border-radius: 4px; background: transparent; color: #b5b5bb; font-size: 14px; line-height: 1">×</button>
+</span>
+</sc-for>
+<input id="audit-q" aria-label="Search the audit log" value="{{q}}" onChange="{{onQ}}" placeholder="Search everything shown, or type actor:sable  system:J105961  field:mass  -action:added" style="flex: 1 1 320px; min-width: 0; background: transparent; border: none; color: #f2f2f2; font: inherit; padding: 6px 4px">
+<sc-if value="{{hasQuery}}" hint-placeholder-val="{{true}}">
+<button onClick="{{clearAll}}" style="height: 26px; padding: 0 10px; border: 1px solid #2a2a2d; border-radius: 5px; background: transparent; color: #b5b5bb; font-size: 12px">Clear all</button>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+<span style="color: #9b9ba1; font-size: 12px">Type</span>
+<sc-for list="{{typeFacets}}" as="f" hint-placeholder-count="5">
+<button onClick="{{f.toggle}}" aria-pressed="{{f.on}}" style="display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid {{f.bd}}; background: {{f.bg}}; color: {{f.fg}}; font-size: 12px">{{f.label}}<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: {{f.cfg}}">{{f.count}}</span></button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+<span style="color: #9b9ba1; font-size: 12px">Action</span>
+<sc-for list="{{actFacets}}" as="f" hint-placeholder-count="3">
+<button onClick="{{f.toggle}}" aria-pressed="{{f.on}}" style="display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid {{f.bd}}; background: {{f.bg}}; color: {{f.fg}}; font-size: 12px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; color: {{f.gfg}}">{{f.glyph}}</span>{{f.label}}<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: {{f.cfg}}">{{f.count}}</span></button>
+</sc-for>
+</div>
+<button onClick="{{toggleAuto}}" aria-pressed="{{autoHidden}}" style="display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid {{autoBd}}; background: {{autoBg}}; color: {{autoFg}}; font-size: 12px">
+<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></svg>
+Hide automation<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: {{autoCfg}}">{{autoCount}}</span></button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 12px 14px">
+<div style="display: flex; flex-direction: column; gap: 8px; flex: 0 1 450px; min-width: 0">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px">
+<span style="color: #9b9ba1; font-size: 12px; margin-right: 4px">Last</span>
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+<button onClick="{{p.pick}}" aria-pressed="{{p.on}}" style="height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid {{p.bd}}; background: {{p.bg}}; color: {{p.fg}}; font-size: 12px; font-family: 'Geist Mono', ui-monospace, monospace">{{p.label}}</button>
+</sc-for>
+<sc-if value="{{zoomed}}" hint-placeholder-val="{{false}}">
+<button onClick="{{resetZoom}}" style="height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid #44567a; background: #17202f; color: #c3daff; font-size: 12px">Reset zoom</button>
+</sc-if>
+</div>
+<div style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #f2f2f2">{{rangeFrom}} <span style="color: #9b9ba1">to</span> {{rangeTo}} <span style="color: #9b9ba1">{{tzLabel}}</span></div>
+</div>
+<div style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 5px">
+<div style="display: flex; align-items: flex-end; gap: 2px; height: 54px; border-bottom: 1px solid #2a2a2d">
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="36">
+<button class="bar" onClick="{{b.zoom}}" aria-label="{{b.aria}}" title="{{b.aria}}" style="flex: 1 1 0; min-width: 0; height: 54px; padding: 0; border: none; border-radius: 2px 2px 0 0; background: transparent; display: flex; flex-direction: column; justify-content: flex-end; gap: 1px">
+<span style="display: block; height: {{b.hr}}; background: #ff7a7a; border-radius: 1px"></span>
+<span style="display: block; height: {{b.hn}}; background: #7f8aa3; border-radius: 1px"></span>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #9b9ba1">
+<span>{{axisA}}</span>
+<span style="display: inline-flex; align-items: center; gap: 12px; font-family: 'Geist', system-ui, sans-serif"><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; background: #7f8aa3; border-radius: 1px"></span>events</span><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; background: #ff7a7a; border-radius: 1px"></span>removals</span><span>click a bar to zoom</span></span>
+<span>{{axisB}}</span>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px">
+<div><span style="color: #f2f2f2; font-weight: 600">{{nEvents}}</span> events in <span style="color: #f2f2f2; font-weight: 600">{{nRows}}</span> rows <span style="color: #9b9ba1">· {{nRemovals}} removals, {{nPilotRemovals}} by pilots · {{nPilots}} pilots</span></div>
+<div style="flex: 1 1 0"></div>
+<button onClick="{{toggleGroup}}" aria-pressed="{{group}}" style="display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid {{groupBd}}; background: {{groupBg}}; color: {{groupFg}}; font-size: 12px">Group bursts</button>
+<button onClick="{{toggleSort}}" style="display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid #2a2a2d; background: #131314; color: #dcdcdc; font-size: 12px">
+<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"></path></svg>{{sortLabel}}</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px">
+<div style="flex: 999 1 640px; min-width: 0; overflow-x: auto; border: 1px solid #2a2a2d; border-radius: 8px; background: #101011">
+<table class="t" style="width: 100%; min-width: 860px; font-size: 13px">
+<thead>
+<tr>
+<th scope="col" style="width: 18%; text-align: left; padding: 9px 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1; background: #161617">Time</th>
+<th scope="col" style="width: 19%; text-align: left; padding: 9px 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1; background: #161617">Actor</th>
+<th scope="col" style="width: 19%; text-align: left; padding: 9px 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1; background: #161617">Action</th>
+<th scope="col" style="width: 21%; text-align: left; padding: 9px 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1; background: #161617">Target</th>
+<th scope="col" style="width: 23%; text-align: left; padding: 9px 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1; background: #161617">Change</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{rows}}" as="row" hint-placeholder-count="10">
+<tr onClick="{{row.select}}" style="cursor: pointer">
+<td style="padding: 0; vertical-align: top; background: {{row.bg}}"><div style="display: flex; align-items: center; gap: 6px; padding: {{row.py}} 10px {{row.py}} {{row.pl}}; white-space: nowrap">
+<sc-if value="{{row.isBurst}}" hint-placeholder-val="{{false}}"><button onClick="{{row.toggle}}" aria-label="{{row.toggleAria}}" style="width: 16px; height: 18px; padding: 0; border: none; background: transparent; color: #c3daff; font-size: 11px">{{row.chev}}</button></sc-if>
+<sc-if value="{{row.isPlain}}" hint-placeholder-val="{{true}}"><span style="width: 16px; flex: none"></span></sc-if>
+<button onClick="{{row.select}}" aria-label="{{row.aria}}" style="padding: 0; border: none; background: transparent; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #dcdcdc"><span style="color: #9b9ba1">{{row.date}}</span> {{row.time}}<span style="color: #85858b">{{row.ms}}</span></button>
+</div></td>
+<td style="padding: 0; vertical-align: top; background: {{row.bg}}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: {{row.py}} 10px">
+<sc-if value="{{row.isAuto}}" hint-placeholder-val="{{false}}"><span style="width: 20px; height: 20px; flex: none; border-radius: 50%; background: #232326; color: #b5b5bb; display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></svg></span></sc-if>
+<sc-if value="{{row.isPilot}}" hint-placeholder-val="{{true}}"><span aria-hidden="true" style="width: 20px; height: 20px; flex: none; border-radius: 50%; background: {{row.avBg}}; color: {{row.avFg}}; font-size: 9px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{row.initials}}</span></sc-if>
+<button class="chip" onClick="{{row.pickActor}}" title="Filter to this actor" style="padding: 0; border: none; border-bottom: 1px solid transparent; background: transparent; color: {{row.actorFg}}; font-size: 13px; text-align: left">{{row.actor}}</button>
+<sc-if value="{{row.hasVia}}" hint-placeholder-val="{{false}}"><span style="color: #9b9ba1; font-size: 11px">as {{row.via}}</span></sc-if>
+</div></td>
+<td style="padding: 0; vertical-align: top; background: {{row.bg}}"><div style="display: flex; align-items: center; gap: 7px; padding: {{row.py}} 10px; white-space: nowrap">
+<span style="width: 18px; height: 18px; flex: none; border-radius: 4px; background: {{row.actBg}}; color: {{row.actFg}}; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center">{{row.glyph}}</span>
+<span style="color: {{row.actFg}}; font-weight: 500">{{row.verb}}</span><span style="color: #dcdcdc">{{row.ent}}</span>
+</div></td>
+<td style="padding: 0; vertical-align: top; background: {{row.bg}}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: {{row.py}} 10px">
+<sc-for list="{{row.chips}}" as="c" hint-placeholder-count="2">
+<sc-if value="{{c.isText}}" hint-placeholder-val="{{false}}"><span style="color: #9b9ba1">{{c.label}}</span></sc-if>
+<sc-if value="{{c.isChip}}" hint-placeholder-val="{{true}}"><button class="chip" onClick="{{c.pick}}" title="{{c.title}}" style="height: 20px; padding: 0 6px; border: 1px solid #333338; border-radius: 4px; background: #1b1b1d; color: #f2f2f2; font-family: {{c.font}}; font-size: 12px; line-height: 1">{{c.label}}</button></sc-if>
+</sc-for>
+</div></td>
+<td style="padding: 0; vertical-align: top; background: {{row.bg}}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; padding: {{row.py}} 10px">
+<sc-for list="{{row.changes}}" as="ch" hint-placeholder-count="1">
+<span style="display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 5px"><span style="color: #9b9ba1">{{ch.f}}</span><span style="color: #9b9ba1; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px">{{ch.from}}</span><span style="color: #85858b">→</span><span style="color: #f2f2f2; font-weight: 500; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px">{{ch.to}}</span></span>
+</sc-for>
+<sc-if value="{{row.hasNote}}" hint-placeholder-val="{{false}}"><span style="color: #9b9ba1">{{row.note}}</span></sc-if>
+</div></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+<div style="padding: 36px 16px; text-align: center; color: #9b9ba1">No events match. Widen the time range or remove a filter.</div>
+</sc-if>
+</div>
+
+<sc-if value="{{hasSel}}" hint-placeholder-val="{{true}}">
+<aside aria-label="Event details" style="flex: 1 1 340px; min-width: 0; box-sizing: border-box; background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; gap: 10px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #f2f2f2; text-wrap: balance">{{d.title}}</h2>
+<div style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #9b9ba1">{{d.kind}} · event {{d.id}}</div>
+</div>
+<button onClick="{{closeSel}}" aria-label="Close details" style="width: 26px; height: 26px; padding: 0; border: 1px solid #2a2a2d; border-radius: 5px; background: transparent; color: #b5b5bb; font-size: 15px; line-height: 1">×</button>
+</div>
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 7px 10px; font-size: 12px">
+<span style="color: #9b9ba1">EVE time</span><span style="font-family: 'Geist Mono', ui-monospace, monospace; color: #f2f2f2">{{d.eve}}</span>
+<span style="color: #9b9ba1">Local</span><span style="font-family: 'Geist Mono', ui-monospace, monospace">{{d.local}}</span>
+<span style="color: #9b9ba1">Age</span><span>{{d.rel}}</span>
+<span style="color: #9b9ba1">Actor</span><span style="color: #f2f2f2">{{d.actor}}</span>
+<span style="color: #9b9ba1">Acting as</span><span>{{d.via}}</span>
+<span style="color: #9b9ba1">Source</span><span>{{d.source}}</span>
+</div>
+<sc-if value="{{d.hasChanges}}" hint-placeholder-val="{{true}}">
+<table class="t" style="width: 100%; font-size: 12px; border: 1px solid #2a2a2d; border-radius: 6px">
+<thead><tr>
+<th scope="col" style="width: 34%; text-align: left; padding: 6px 9px; font-weight: 500; color: #9b9ba1; background: #18181a">Field</th>
+<th scope="col" style="width: 33%; text-align: left; padding: 6px 9px; font-weight: 500; color: #9b9ba1; background: #18181a">Before</th>
+<th scope="col" style="width: 33%; text-align: left; padding: 6px 9px; font-weight: 500; color: #9b9ba1; background: #18181a">After</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{d.changes}}" as="ch" hint-placeholder-count="2">
+<tr><th scope="row" style="text-align: left; font-weight: 400; padding: 6px 9px; color: #dcdcdc; border-bottom: 1px solid #1e1e21">{{ch.f}}</th><td style="padding: 6px 9px; font-family: 'Geist Mono', ui-monospace, monospace; color: #9b9ba1">{{ch.from}}</td><td style="padding: 6px 9px; font-family: 'Geist Mono', ui-monospace, monospace; color: #f2f2f2">{{ch.to}}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<a href="Trace.dc.html" style="display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 6px; background: #ececec; color: #131314; font-size: 12px; font-weight: 600; text-decoration: none">Trace lifespan</a>
+<button onClick="{{d.around}}" style="height: 30px; padding: 0 11px; border-radius: 6px; border: 1px solid #333338; background: #1b1b1d; color: #dcdcdc; font-size: 12px">Show ±5 min around this</button>
+<button onClick="{{d.onlyActor}}" style="height: 30px; padding: 0 11px; border-radius: 6px; border: 1px solid #333338; background: #1b1b1d; color: #dcdcdc; font-size: 12px">Only this actor</button>
+<button onClick="{{d.excludeActor}}" style="height: 30px; padding: 0 11px; border-radius: 6px; border: 1px solid #333338; background: #1b1b1d; color: #dcdcdc; font-size: 12px">Exclude this actor</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1">Stored payload</span>
+<pre style="margin: 0; padding: 10px 12px; background: #0b0b0c; border: 1px solid #2a2a2d; border-radius: 6px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; line-height: 1.55; color: #c9c9cf; overflow-x: auto; white-space: pre">{{d.raw}}</pre>
+</div>
+</aside>
+</sc-if>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"density":{"editor":"enum","options":["compact","comfortable"],"default":"compact"},"$preview":{"width":1440,"height":1440}}'>
+class Component extends DCLogic {
+state = { q: '', filters: [{ k: 'source', v: 'automation', neg: true }], preset: '3h', zoom: null, tz: 'eve', group: true, desc: true, sel: null, open: {}, live: false };
+
+now() { return Date.parse('2026-12-31T20:18:00Z'); }
+
+events() {
+if (this._ev) return this._ev;
+var A = 'J114502', B = 'J132207', C = 'J105961', H = 'J160318', X = 'J235410';
+var out = [];
+var at = function (t) { return Date.parse('2026-12-31T' + t + 'Z'); };
+var add = function (t, o) { out.push(Object.assign({ ts: at(t), s: [], c: [], n: '' }, o)); };
+var burst = function (t, step, o, sigs) { sigs.forEach(function (g, i) { var p = g.split('|'); out.push(Object.assign({ ts: at(t) - i * step, c: [] }, o, { g: p[0], n: p[1] || o.n || '' })); }); };
+add('20:17:27.630', { a: 'Ket Amaro', e: 'connection', x: 'changed', s: [B, A], c: [['max ship size', '—', 'large']] });
+burst('20:17:21.515', 1, { a: 'Vael Oskarin', via: "Vael's Prober", e: 'signature', x: 'added', s: [A] }, ['KVD-204', 'MFA-446', 'IJR-480', 'LZU-880', 'SBG-524|combat site', 'NGT-295|combat site', 'SJC-452|combat site']);
+add('20:17:00.582', { a: 'Mira Tennant', e: 'signature', x: 'changed', g: 'YIT-300', s: [C], c: [['type', '—', 'B274'], ['leads to', '—', 'Hek']] });
+add('20:17:00.555', { a: 'Mira Tennant', e: 'connection', x: 'added', s: [C, 'Hek'] });
+add('20:16:33.526', { a: 'Mira Tennant', e: 'system', x: 'added', s: ['Hek'] });
+add('20:15:56.395', { a: 'Dorn Hallix', e: 'system', x: 'changed', s: [C], c: [['status', 'unknown', 'occupied']] });
+burst('20:15:30.743', 2, { a: 'Mira Tennant', e: 'signature', x: 'added', s: [C] }, ['XKA-780|combat site', 'XJJ-192', 'XDY-224|combat site', 'WDC-724|ore site', 'VRZ-693']);
+add('20:14:02.118', { auto: 'Signature reaper', e: 'signature', x: 'removed', g: 'RFC-075', s: [H], n: 'expired' });
+add('20:11:47.902', { a: 'Sable Rourke', e: 'connection', x: 'changed', s: [H, B], c: [['mass', 'stable', 'reduced']] });
+add('20:09:15.330', { auto: 'Signature reaper', e: 'signature', x: 'removed', g: 'PLL-689', s: [H], n: 'expired' });
+add('20:06:41.774', { a: 'Sable Rourke', e: 'connection', x: 'removed', s: [H, C], def: true, n: 'by hand · lived 41m', c: [], death: [['cause', 'manual_removed'], ['lived', '41m 00s'], ['mass at removal', 'stable'], ['EOL at removal', 'none'], ['hole type', 'C247']] });
+burst('20:06:39.920', 320, { a: 'Sable Rourke', e: 'signature', x: 'removed', s: [C] }, ['PSC-249', 'OBO-272', 'NMI-255', 'KKM-160', 'JOV-750', 'ITO-302']);
+add('20:02:10.455', { a: 'Dorn Hallix', e: 'system', x: 'changed', s: [A], c: [['tag', '—', 'D']] });
+add('19:58:44.031', { a: 'Ket Amaro', e: 'note', x: 'changed', title: 'Scout rota', c: [['severity', 'neutral', 'yellow']] });
+add('19:52:03.667', { auto: 'Auto-EOL', e: 'connection', x: 'changed', s: [H, B], c: [['EOL', 'none', '~4h']], n: 'estimated from age' });
+add('19:47:29.240', { a: 'Vael Oskarin', e: 'signature', x: 'changed', g: 'QRV-512', s: [B], c: [['type', '—', 'H296'], ['leads to', '—', A]] });
+add('19:47:11.905', { a: 'Vael Oskarin', e: 'connection', x: 'added', s: [B, A] });
+add('19:47:10.002', { a: 'Vael Oskarin', e: 'system', x: 'added', s: [A] });
+add('19:40:26.577', { auto: 'Signature reaper', e: 'signature', x: 'removed', g: 'UJL-100', s: [B], n: 'expired' });
+add('19:31:08.413', { a: 'Mira Tennant', e: 'system', x: 'changed', s: [H], c: [['locked', 'no', 'yes']] });
+add('19:25:41.774', { a: 'Sable Rourke', e: 'connection', x: 'added', s: [H, C] });
+add('19:25:40.120', { a: 'Sable Rourke', e: 'system', x: 'added', s: [C] });
+add('19:22:51.090', { a: 'Dorn Hallix', e: 'access', x: 'added', verb: 'Granted', ent: 'audit-log access', kind: 'access.granted', title: 'Scout Lead' });
+add('19:15:37.286', { a: 'Dorn Hallix', e: 'system', x: 'removed', s: [X] });
+add('19:15:36.951', { a: 'Dorn Hallix', e: 'connection', x: 'removed', s: [H, X], n: 'rolled · lived 22h 23m', death: [['cause', 'rolled'], ['lived', '22h 23m 22s'], ['mass at removal', 'critical'], ['EOL at removal', '~4h'], ['hole type', 'H296']] });
+burst('19:02:19.664', 1, { auto: 'Signature reaper', e: 'signature', x: 'removed', s: [X], n: 'expired' }, ['FWQ-344', 'FLP-525', 'EGI-481', 'EZZ-352']);
+add('18:44:05.129', { a: 'Ket Amaro', e: 'connection', x: 'changed', s: [H, X], c: [['mass', 'reduced', 'critical'], ['rolling', 'off', 'on']] });
+add('18:20:33.871', { a: 'Mira Tennant', e: 'access', x: 'added', verb: 'Published', ent: 'share link', kind: 'share.created', title: 'Allies view', n: 'pilots hidden · expires 2027-01-07' });
+add('17:58:12.404', { a: 'Sable Rourke', e: 'signature', x: 'changed', g: 'TXB-453', s: [H], c: [['group', '—', 'data'], ['name', '—', 'Unsecured Frontier Database']] });
+add('17:41:50.018', { a: 'Vael Oskarin', e: 'system', x: 'changed', s: [H], c: [['alias', '—', 'Home']] });
+out.sort(function (a, b) { return b.ts - a.ts; });
+var self = this;
+out.forEach(function (e, i) {
+e.id = 2031211 - i;
+e.s = e.s || [];
+e.kind = e.kind || self.kindOf(e);
+e.who = e.auto || e.a;
+e.text = [e.who, e.via, self.verbOf(e), e.ent || e.e, e.g, e.s.join(' '), e.c.map(function (c) { return c.join(' '); }).join(' '), e.n, e.title, e.kind].filter(Boolean).join(' ').toLowerCase();
+});
+this._ev = out;
+return out;
+}
+
+kindOf(e) {
+var m = { system: ['system.added', 'system.updated', 'system.removed'], connection: ['connection.create', 'connection.update', 'connection.delete'], signature: ['signature.create', 'signature.update', 'signature.delete'], note: ['note.created', 'note.updated', 'note.deleted'] }[e.e];
+return m ? m[['added', 'changed', 'removed'].indexOf(e.x)] : 'access.granted';
+}
+verbOf(e) { return e.verb || { added: 'Added', changed: 'Changed', removed: 'Removed' }[e.x]; }
+
+range() {
+if (this.state.zoom) return this.state.zoom;
+var m = { '15m': 15, '1h': 60, '3h': 180, '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, '30d': 43200, 'All': 269280 }[this.state.preset];
+return [this.now() - m * 60000, this.now()];
+}
+
+parsed() {
+var typed = [], words = [];
+this.state.q.trim().split(/\s+/).filter(Boolean).forEach(function (tok) {
+var m = /^(-?)(actor|system|sig|type|action|source|field):(.+)$/i.exec(tok);
+if (m) typed.push({ k: m[2].toLowerCase(), v: m[3], neg: m[1] === '-' }); else words.push(tok.toLowerCase());
+});
+return { fs: this.state.filters.concat(typed), words: words };
+}
+
+test(e, f) {
+var v = String(f.v).toLowerCase();
+var has = function (s) { return String(s || '').toLowerCase().indexOf(v) >= 0; };
+if (f.k === 'actor') return has(e.who) || has(e.via);
+if (f.k === 'system') return e.s.some(has);
+if (f.k === 'sig') return has(e.g);
+if (f.k === 'type') return e.e === v;
+if (f.k === 'action') return e.x === v;
+if (f.k === 'source') return has(e.auto ? 'automation' : 'pilot');
+if (f.k === 'field') return e.c.some(function (c) { return has(c[0]); });
+return e.text.indexOf(v) >= 0;
+}
+
+passes(e, qr, range, skipKey) {
+if (e.ts < range[0] || e.ts > range[1]) return false;
+for (var i = 0; i < qr.words.length; i++) if (e.text.indexOf(qr.words[i]) < 0) return false;
+var pos = {};
+for (var j = 0; j < qr.fs.length; j++) {
+var f = qr.fs[j];
+if (f.k === skipKey) continue;
+var hit = this.test(e, f);
+if (f.neg) { if (hit) return false; } else pos[f.k] = pos[f.k] || hit;
+}
+for (var k in pos) if (!pos[k]) return false;
+return true;
+}
+
+toggleFilter(k, v, neg) {
+var fs = this.state.filters;
+var i = fs.findIndex(function (f) { return f.k === k && f.v === v && !!f.neg === !!neg; });
+this.setState({ filters: i >= 0 ? fs.filter(function (_, j) { return j !== i; }) : fs.concat([{ k: k, v: v, neg: !!neg }]) });
+}
+hasFilter(k, v, neg) { return this.state.filters.some(function (f) { return f.k === k && f.v === v && !!f.neg === !!neg; }); }
+
+fmt(ts, mode, utc) {
+var d = new Date(ts), u = utc === undefined ? this.state.tz === 'eve' : utc;
+var p = function (n, l) { return String(n).padStart(l || 2, '0'); };
+var y = u ? d.getUTCFullYear() : d.getFullYear(), mo = (u ? d.getUTCMonth() : d.getMonth()) + 1, da = u ? d.getUTCDate() : d.getDate();
+var h = u ? d.getUTCHours() : d.getHours(), mi = u ? d.getUTCMinutes() : d.getMinutes(), s = u ? d.getUTCSeconds() : d.getSeconds(), ms = u ? d.getUTCMilliseconds() : d.getMilliseconds();
+if (mode === 'date') return p(mo) + '-' + p(da);
+if (mode === 'time') return p(h) + ':' + p(mi) + ':' + p(s);
+if (mode === 'ms') return '.' + p(ms, 3);
+if (mode === 'full') return y + '-' + p(mo) + '-' + p(da) + ' ' + p(h) + ':' + p(mi) + ':' + p(s) + '.' + p(ms, 3);
+return p(mo) + '-' + p(da) + ' ' + p(h) + ':' + p(mi) + ':' + p(s);
+}
+rel(ts) {
+var s = Math.max(0, Math.round((this.now() - ts) / 1000));
+if (s < 60) return s + 's ago';
+var m = Math.floor(s / 60);
+if (m < 60) return m + 'm ' + (s % 60) + 's ago';
+return Math.floor(m / 60) + 'h ' + (m % 60) + 'm ago';
+}
+
+rowVM(e, child) {
+var self = this, st = this.state, selId = this.selId();
+var sel = selId === e.id;
+var pal = { added: ['+', '#5fd4b4', '#12302a'], changed: ['~', '#e8b65a', '#33290f'], removed: ['−', '#ff9b9b', '#3a1616'] }[e.x];
+var av = { 'Vael Oskarin': ['#1d2f4a', '#a9c8ff'], 'Mira Tennant': ['#3a2440', '#e3b5f0'], 'Dorn Hallix': ['#3a2e14', '#f0d08a'], 'Sable Rourke': ['#14352f', '#8fe0cb'], 'Ket Amaro': ['#3b2020', '#f5b3a8'] }[e.a] || ['#232326', '#b5b5bb'];
+var mono = "'Geist Mono', ui-monospace, monospace", sans = "'Geist', system-ui, sans-serif";
+var stop = function (fn) { return function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); fn(); }; };
+var sysChip = function (s) { return { isChip: true, isText: false, label: s, font: mono, title: 'Filter to system ' + s, pick: stop(function () { self.toggleFilter('system', s); }) }; };
+var txt = function (t) { return { isChip: false, isText: true, label: t }; };
+var chips = [];
+if (e.e === 'signature') { chips = [{ isChip: true, isText: false, label: e.g, font: mono, title: 'Filter to signature ' + e.g, pick: stop(function () { self.toggleFilter('sig', e.g); }) }, txt('in'), sysChip(e.s[0])]; }
+else if (e.e === 'connection') chips = [sysChip(e.s[0]), txt('↔'), sysChip(e.s[1])];
+else if (e.e === 'system') chips = [sysChip(e.s[0])];
+else chips = [{ isChip: true, isText: false, label: e.title, font: sans, title: 'Search for ' + e.title, pick: stop(function () { self.setState({ q: e.title.toLowerCase() }); }) }];
+var py = (this.props.density || 'compact') === 'comfortable' ? '11px' : '8px';
+return {
+isBurst: false, isPlain: true, bg: sel ? '#1a2437' : (child ? '#0c0c0d' : 'transparent'), py: py, pl: child ? '30px' : '10px',
+date: this.fmt(e.ts, 'date'), time: this.fmt(e.ts, 'time'), ms: this.fmt(e.ts, 'ms'), aria: 'Open details for event ' + e.id,
+isAuto: !!e.auto, isPilot: !e.auto, actor: e.who, actorFg: e.auto ? '#b5b5bb' : '#f2f2f2', hasVia: !!e.via, via: e.via || '',
+initials: e.a ? e.a.split(' ').map(function (w) { return w[0]; }).join('') : '', avBg: av[0], avFg: av[1],
+pickActor: stop(function () { self.toggleFilter('actor', e.who); }),
+glyph: pal[0], actFg: pal[1], actBg: pal[2], verb: this.verbOf(e), ent: e.ent || e.e,
+chips: chips, changes: e.c.map(function (c) { return { f: c[0], from: c[1], to: c[2] }; }),
+hasNote: !!e.n, note: e.n,
+select: function () { self.setState({ sel: e.id }); }, toggle: function () {}, toggleAria: '', chev: ''
+};
+}
+
+selId() {
+if (this.state.sel === 'none') return null;
+if (this.state.sel != null) return this.state.sel;
+var d = this.events().find(function (e) { return e.def; });
+return d ? d.id : null;
+}
+
+renderVals() {
+var self = this, st = this.state, all = this.events(), qr = this.parsed(), range = this.range();
+var on = function (b) { return b ? { bg: '#ececec', fg: '#131314', bd: '#ececec', cfg: '#45454a' } : { bg: '#131314', fg: '#dcdcdc', bd: '#2a2a2d', cfg: '#9b9ba1' }; };
+var list = all.filter(function (e) { return self.passes(e, qr, range); });
+if (!st.desc) list = list.slice().reverse();
+
+var rows = [];
+var i = 0;
+while (i < list.length) {
+var e = list[i], j = i + 1;
+if (st.group) while (j < list.length && list[j].who === e.who && list[j].e === e.e && list[j].x === e.x && list[j].s[0] === e.s[0] && Math.abs(list[j].ts - list[j - 1].ts) <= 2000) j++;
+if (j - i >= 3) {
+var grp = list.slice(i, j), key = 'b' + grp[0].id, open = !!st.open[key];
+var head = this.rowVM(e, false);
+var spanMs = Math.abs(grp[0].ts - grp[grp.length - 1].ts);
+head.isBurst = true; head.isPlain = false; head.bg = 'transparent';
+head.ent = grp.length + ' ' + e.e + 's';
+head.chips = head.chips.slice(-1);
+head.changes = [];
+head.note = (e.x === 'added' ? 'one paste' : 'one sweep') + ' · ' + (spanMs < 1000 ? spanMs + ' ms' : (spanMs / 1000).toFixed(1) + ' s');
+head.hasNote = true;
+head.chev = open ? '▾' : '▸';
+head.toggleAria = (open ? 'Collapse ' : 'Expand ') + grp.length + ' events';
+(function (key, open) { head.toggle = function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); var o = Object.assign({}, self.state.open); o[key] = !open; self.setState({ open: o }); }; head.select = head.toggle; })(key, open);
+rows.push(head);
+if (open) grp.forEach(function (g) { rows.push(self.rowVM(g, true)); });
+} else {
+for (var k = i; k < j; k++) rows.push(this.rowVM(list[k], false));
+}
+i = j;
+}
+
+var count = function (skip, pred) { return all.filter(function (e) { return self.passes(e, qr, range, skip) && pred(e); }).length; };
+var typeFacets = [['system', 'System'], ['connection', 'Connection'], ['signature', 'Signature'], ['note', 'Note'], ['access', 'Access']].map(function (t) {
+var o = on(self.hasFilter('type', t[0]));
+return { label: t[1], count: count('type', function (e) { return e.e === t[0]; }), on: self.hasFilter('type', t[0]), bg: o.bg, fg: o.fg, bd: o.bd, cfg: o.cfg, toggle: function () { self.toggleFilter('type', t[0]); } };
+});
+var actFacets = [['added', 'Added', '+', '#5fd4b4'], ['changed', 'Changed', '~', '#e8b65a'], ['removed', 'Removed', '−', '#ff9b9b']].map(function (t) {
+var active = self.hasFilter('action', t[0]), o = on(active);
+return { label: t[1], glyph: t[2], gfg: active ? '#131314' : t[3], count: count('action', function (e) { return e.x === t[0]; }), on: active, bg: o.bg, fg: o.fg, bd: o.bd, cfg: o.cfg, toggle: function () { self.toggleFilter('action', t[0]); } };
+});
+var autoHidden = this.hasFilter('source', 'automation', true), ao = on(autoHidden);
+
+var n = 36, step = (range[1] - range[0]) / n, buckets = [];
+for (var b = 0; b < n; b++) buckets.push({ t: 0, r: 0 });
+list.forEach(function (e) { var ix = Math.min(n - 1, Math.max(0, Math.floor((e.ts - range[0]) / step))); buckets[ix].t++; if (e.x === 'removed') buckets[ix].r++; });
+var max = Math.max.apply(null, buckets.map(function (x) { return x.t; }).concat([1]));
+var bars = buckets.map(function (x, ix) {
+var from = range[0] + ix * step, to = from + step, hr = Math.round(x.r / max * 46), ht = Math.round(x.t / max * 46);
+return { hr: hr + 'px', hn: Math.max(ht - hr, x.t ? 2 : 0) + 'px', aria: self.fmt(from, 'time') + ' to ' + self.fmt(to, 'time') + ': ' + x.t + ' events, ' + x.r + ' removals', zoom: function () { self.setState({ zoom: [from, to] }); } };
+});
+
+var sel = all.find(function (e) { return e.id === self.selId(); });
+var d = {};
+if (sel) {
+var target = sel.e === 'signature' ? sel.g + ' in ' + sel.s[0] : sel.e === 'connection' ? sel.s[0] + ' ↔ ' + sel.s[1] : sel.e === 'system' ? sel.s[0] : '“' + sel.title + '”';
+var raw = { kind: sel.kind, eventId: sel.id };
+if (sel.g) raw.sigId = sel.g;
+if (sel.e === 'connection') { raw.source = sel.s[0]; raw.target = sel.s[1]; } else if (sel.s[0]) raw.system = sel.s[0];
+if (sel.title) raw.label = sel.title;
+sel.c.forEach(function (c) { raw[c[0].replace(/ (\w)/g, function (_, ch) { return ch.toUpperCase(); })] = c[2]; });
+(sel.death || []).forEach(function (c) { raw[c[0].replace(/ (\w)/g, function (_, ch) { return ch.toUpperCase(); })] = c[1]; });
+var off = -new Date(sel.ts).getTimezoneOffset() / 60;
+var changes = sel.c.map(function (c) { return { f: c[0], from: c[1], to: c[2] }; }).concat((sel.death || []).map(function (c) { return { f: c[0], from: '', to: c[1] }; }));
+d = {
+title: this.verbOf(sel) + ' ' + (sel.ent || sel.e) + ' ' + target, kind: sel.kind, id: '#' + sel.id,
+eve: this.fmt(sel.ts, 'full', true), local: this.fmt(sel.ts, 'full', false) + ' (UTC' + (off >= 0 ? '+' : '') + off + ')', rel: this.rel(sel.ts),
+actor: sel.auto ? 'Automation' : sel.a + ' (main)', via: sel.auto ? sel.auto + ' job' : (sel.via || sel.a), source: sel.auto ? 'Background job' : 'Pilot, in the map UI',
+hasChanges: changes.length > 0, changes: changes, raw: JSON.stringify(raw, null, 2),
+around: function () { self.setState({ zoom: [sel.ts - 300000, sel.ts + 300000], filters: [], q: '' }); },
+onlyActor: function () { self.setState({ filters: self.state.filters.filter(function (f) { return f.k !== 'actor' && f.k !== 'source'; }).concat([{ k: 'actor', v: sel.who, neg: false }]) }); },
+excludeActor: function () { self.setState({ filters: self.state.filters.filter(function (f) { return f.k !== 'actor'; }).concat([{ k: 'actor', v: sel.who, neg: true }]) }); }
+};
+}
+
+var pilots = {}; list.forEach(function (e) { if (!e.auto) pilots[e.a] = 1; });
+var removals = list.filter(function (e) { return e.x === 'removed'; });
+return {
+q: st.q, onQ: function (ev) { self.setState({ q: ev.target.value }); },
+hasQuery: st.filters.length > 0 || st.q.trim() !== '', clearAll: function () { self.setState({ filters: [], q: '' }); },
+chips: st.filters.map(function (f, ix) { return { k: (f.neg ? 'not ' : '') + f.k, v: f.v, bg: f.neg ? '#2b1818' : '#1b1b1d', bd: f.neg ? '#5a2a2a' : '#333338', kfg: f.neg ? '#ffb0b0' : '#9b9ba1', aria: 'Remove filter ' + f.k + ' ' + f.v, remove: function () { self.setState({ filters: self.state.filters.filter(function (_, jx) { return jx !== ix; }) }); } }; }),
+typeFacets: typeFacets, actFacets: actFacets,
+autoHidden: autoHidden, autoBg: ao.bg, autoFg: ao.fg, autoBd: ao.bd, autoCfg: ao.cfg, autoCount: count('source', function (e) { return !!e.auto; }), toggleAuto: function () { self.toggleFilter('source', 'automation', true); },
+zones: [['eve', 'EVE time'], ['local', 'Local']].map(function (z) { var o = on(st.tz === z[0]); return { label: z[1], on: st.tz === z[0], bg: st.tz === z[0] ? '#ececec' : 'transparent', fg: o.fg, pick: function () { self.setState({ tz: z[0] }); } }; }),
+live: st.live, toggleLive: function () { self.setState({ live: !st.live }); }, liveLabel: st.live ? 'Live: following new events' : 'Live tail off', liveBg: st.live ? '#12302a' : '#131314', liveBd: st.live ? '#2a6a59' : '#2a2a2d', liveFg: st.live ? '#a8ecd8' : '#dcdcdc', liveDot: st.live ? '#5fd4b4' : '#6a6a72',
+presets: ['15m', '1h', '3h', '6h', '24h', '3d', '7d', '30d', 'All'].map(function (p) { var act = !st.zoom && st.preset === p, o = on(act); return { label: p, on: act, bg: o.bg, fg: o.fg, bd: o.bd, pick: function () { self.setState({ preset: p, zoom: null }); } }; }),
+zoomed: !!st.zoom, resetZoom: function () { self.setState({ zoom: null }); },
+rangeFrom: this.fmt(range[0]), rangeTo: this.fmt(range[1]), tzLabel: st.tz === 'eve' ? 'EVE' : 'local', axisA: this.fmt(range[0], range[1] - range[0] > 43200000 ? undefined : 'time'), axisB: this.fmt(range[1], range[1] - range[0] > 43200000 ? undefined : 'time'),
+bars: bars, rows: rows, empty: rows.length === 0,
+nEvents: list.length, nRows: rows.length, nRemovals: removals.length, nPilotRemovals: removals.filter(function (e) { return !e.auto; }).length, nPilots: Object.keys(pilots).length,
+group: st.group, toggleGroup: function () { self.setState({ group: !st.group }); }, groupBg: on(st.group).bg, groupFg: on(st.group).fg, groupBd: on(st.group).bd,
+toggleSort: function () { self.setState({ desc: !st.desc }); }, sortLabel: st.desc ? 'Newest first' : 'Oldest first',
+hasSel: !!sel, d: d, closeSel: function () { self.setState({ sel: 'none' }); }
+};
+}
+}
+</script>
+</body>
+</html>

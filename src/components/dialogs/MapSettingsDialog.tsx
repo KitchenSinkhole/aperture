@@ -38,7 +38,7 @@ import type { ApiScope, MapCapability, MapEventPayload, MapSettings } from '@/ty
  * re-checked server-side. The API tab shows to every viewer while the map's API
  * is on, and to a holder of `api_manage` always. The Roles & Permissions tab
  * (delegating features to titles) is manager-only (`canManage`) and
- * corp-map-only. The audit log lives in its own dialog (`MapAuditDialog`).
+ * corp-map-only. The audit log is its own page (`/map/<id>/audit`).
  */
 export function MapSettingsDialog({
   open,

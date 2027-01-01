@@ -59,8 +59,7 @@ export function formatHistoryMessage(
     return { content: `**${mapName}**: ${line.charAt(0).toUpperCase()}${line.slice(1)}.` };
   }
   const who = ctx.characterName ?? 'Aperture';
-  // Discord has no actor column, so the name leads the sentence here. The audit
-  // console (its own actor column) renders `describeMapEvent` without this prefix.
+  // Discord has no actor column, so the name leads the sentence here.
   return { content: `**${mapName}**: ${who} ${line}.` };
 }
 
@@ -95,15 +94,13 @@ const JUMP_MASS_LABEL: Record<string, string> = {
 /**
  * The single human-readable, one-line description of a map event — the *action*
  * only, with no leading actor name (e.g. `"set **Jita** status to \`friendly\`"`).
- * Shared by the Discord history formatter (which prepends the acting character)
- * and the in-map audit console (`src/lib/map/audit.ts`, which has its own actor
- * column and capitalizes the first letter). Returns `null` when the event has
- * nothing worth saying — notably a position-only `system.updated` (a canvas
- * drag) or an update whose only changed fields are unrecognized — which both
- * callers drop.
+ * The Discord history formatter prepends the acting character. Returns `null`
+ * when the event has nothing worth saying — notably a position-only
+ * `system.updated` (a canvas drag) or a system or connection update whose only
+ * changed fields are unrecognized — which the caller drops.
  *
  * The `*.update` branches enumerate every changed field (`field → value`) rather
- * than reporting only the first, so the audit trail shows exactly what a commit
+ * than reporting only the first, so the channel shows exactly what a commit
  * altered — the difference between "made a change" and "set max ship size →
  * large", which is what identifies a mis-classification.
  */

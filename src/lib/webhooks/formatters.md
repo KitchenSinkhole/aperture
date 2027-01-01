@@ -1,12 +1,12 @@
 ## formatters.ts
 
-**Purpose:** Pure functions that turn a `MapEventPayload` + a pre-resolved naming context into a Discord webhook payload (and the shared one-line audit description). No DB access — the caller owns the joins.
+**Purpose:** Pure functions that turn a `MapEventPayload` + a pre-resolved naming context into a Discord webhook payload (and the one-line event description in it). No DB access — the caller owns the joins.
 **File:** `src/lib/webhooks/formatters.ts`
 
 ---
 
 ### describeMapEvent(event, ctx): string | null
-The single human-readable description of a map event — **the action only, with no leading actor** (`"set **Jita** status to \`friendly\`"`, no trailing period). Shared by `formatHistoryMessage` (Discord, which prepends the acting character + a period) and the in-map audit console (`src/lib/map/audit.ts`, which has its own actor column and sentence-cases the phrase) so both surfaces phrase a commit identically without duplicating the name. Returns `null` when the event has nothing worth saying — a position-only `system.updated` (a canvas drag) **or** an `*.update` whose only fields are unrecognized/descriptor-only — which both callers drop. Does not handle `map.restore` / `map.purge` (returns `null`); the audit layer supplies its own fallback.
+The single human-readable description of a map event — **the action only, with no leading actor** (`"set **Jita** status to \`friendly\`"`, no trailing period). `formatHistoryMessage` prepends the acting character and adds a period. The audit page does not use it; its rows come from `src/lib/map/auditDescribe.ts`. Returns `null` when the event has nothing worth saying — a position-only `system.updated` (a canvas drag) **or** a `system.updated` or `connection.update` whose only fields are unrecognized/descriptor-only — which the caller drops. Does not handle `map.restore` / `map.purge` (returns `null`).
 
 `*.update` lines **enumerate every changed field** as a `field → value` clause list in parentheses, so the trail shows exactly what changed rather than "made a change": `connection.update` → `"updated **A** ↔ **B** (max ship size → large, mass → \`critical\`)"` (covers `scope`/`massStatus`/`jumpMassClass`/`eolStage` — an `eol` with `eolSource: 'auto'` reads `EOL estimated from age → ~4h`, never the `EOL → ~4h` a scout's flag gets —/`isRolling`/`preserveMass`/`isStatic`/`sourceBubbled`/`targetBubbled`; `jumpMassClass` maps `s`/`m`/`l`/`xl` → small/medium/large/x-large via `JUMP_MASS_LABEL`; a bubbled-flag change names the end it happened at — `"bubbled at **Jita**"` / `"bubble cleared at **Jita**"` — from `ctx.sourceSystemName`/`targetSystemName`); `signature.update` → `"updated signature \`AUQ\` in **Jita** (type → \`B274\`)"`. `describeSignatureChanges` **suppresses the housekeeping field-resets** the client folds into a primary edit — picking a WH type clears `name` (the code-mirror), and changing the group clears `typeId`+`name` — so the line reports intent, not noise. A `mapConnectionId` change reads `"leads to **<dest>**"` / `"unlinked from **<dest>**"`, where `<dest>` is `ctx.targetSystemName` (resolved from the payload's `leadsToMapSystemId`). `sigId`/`mapSystemId` are descriptor-only and never counted as changes. `describeSignatureCreate` summarizes a new sig as `"(wormhole \`C008\`, leads to **<dest>**)"` (WH) or `"(relic site)"` (cosmic) via `signatureClassification`. Destructive lines name their target from descriptors embedded in the payload: `connection.delete` reads `ctx.sourceSystemName`/`targetSystemName`, `signature.delete` reads `event.sigId` + `ctx.systemName`. Pre-fix historical events lacking the descriptors fall back to generic placeholders.
 
@@ -21,7 +21,6 @@ The single human-readable description of a map event — **the action only, with
 **Parameters:**
 - `event` — the validated `MapEventPayload`.
 - `ctx` — pre-resolved `WebhookEventContext` names.
-- `who` — acting character name; callers pass `ctx.characterName ?? 'Aperture'`.
 
 ---
 
@@ -56,4 +55,4 @@ The embed is red, titled `"Rally point set in <system>"`, described as `"Set by 
 
 ### Types
 
-- `WebhookEventContext` — `{ mapName, characterName, systemName, sourceSystemName, targetSystemName, tokenOwnerName?, hideActor? }`. `tokenOwnerName` is the current main of the account owning a token event's token, resolved by the audit read. `hideActor` (Blackout restricts the reader) makes both Discord formatters name no actor and the token lines name no owner. Every name field is `string | null`; the dispatcher fills what it can resolve and the formatter falls back to generic placeholders ("a system", "Aperture", …) for missing pieces. For connection events `source`/`targetSystemName` are the two endpoints; for signature events `systemName` is the sig's own system and `targetSystemName` doubles as the sig's leads-to destination (resolved from `leadsToMapSystemId`).
+- `WebhookEventContext` — `{ mapName, characterName, systemName, sourceSystemName, targetSystemName, tokenOwnerName?, hideActor? }`. `tokenOwnerName` is the current main of the account owning a token event's token; the dispatcher, which posts no token events, does not resolve it. `hideActor` (Blackout restricts the reader) makes both Discord formatters name no actor and the token lines name no owner. Every name field is `string | null`; the dispatcher fills what it can resolve and the formatter falls back to generic placeholders ("a system", "Aperture", …) for missing pieces. For connection events `source`/`targetSystemName` are the two endpoints; for signature events `systemName` is the sig's own system and `targetSystemName` doubles as the sig's leads-to destination (resolved from `leadsToMapSystemId`).
