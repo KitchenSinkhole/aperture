@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { ACTION_STYLE, targetSeparator } from '@/components/audit/AuditTable';
 import { jumpRunText } from '@/components/audit/AuditTraceTimeline';
-import { AUDIT_EOL_LABELS, duration } from '@/lib/map/auditDescribe';
+import { AUDIT_EOL_LABELS, auditTargetText, duration } from '@/lib/map/auditDescribe';
 import { auditClock } from '@/lib/map/auditTime';
 import type { AuditJumpRun } from '@/lib/map/auditTraceView';
 import { cn } from '@/lib/utils';
@@ -155,7 +155,7 @@ export function AuditTraceLanes({ connection, runs, events, tz }: AuditTraceLane
             .filter((event) => event.relation !== 'nearby' && isWithin(event.occurredAt))
             .map((event) => {
               const names = event.targets
-                .map(({ label }) => label)
+                .map(auditTargetText)
                 .join(` ${targetSeparator(event.subjectType)} `);
               return (
                 <span

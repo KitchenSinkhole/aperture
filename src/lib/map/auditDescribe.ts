@@ -5,6 +5,7 @@ import type {
   AuditAction,
   AuditChange,
   AuditDescriptor,
+  AuditExtras,
   AuditFieldKey,
   AuditMapSetting,
   AuditPrev,
@@ -13,6 +14,7 @@ import type {
   ConnectionDeathCause,
   MapCapability,
   SharePresenceMode,
+  TagScheme,
   WhJumpMass,
 } from '@/types';
 
@@ -21,9 +23,20 @@ import type {
 
 type EventOf<K extends MapEventPayload['kind']> = Extract<MapEventPayload, { kind: K }>;
 
+export interface AuditSystem {
+  name: string;
+  /** `universe_system.security`: its class label. */
+  security: string | null;
+}
+
 export interface AuditNames {
-  /** System name by stringified `ap_map_system` id. Resolve the ids `auditSystemIds` returns. */
-  systems: ReadonlyMap<string, string>;
+  /** System by stringified `ap_map_system` id. Resolve the ids `auditSystemIds` returns. */
+  systems: ReadonlyMap<string, AuditSystem>;
+  /**
+   * The map's scheme, which decides how a tag reads. Leave it out when building
+   * `search_text`: tags then carry the class, which holds the bare tag too.
+   */
+  tagScheme?: TagScheme | null;
   /**
    * Main character of the account owning the token an `api.token_revoked` /
    * `api.token_suspended` event names; null when it cannot be resolved. Leave it
@@ -38,8 +51,13 @@ export interface AuditDescribeInput {
   /** When the event committed. A removed connection's lifetime is measured to it. */
   occurredAt: Date;
   prev?: AuditPrev | null;
+  /** Tags of the systems at the time, as in `AuditExtras`. */
+  tags?: AuditExtras['tags'] | null;
   names: AuditNames;
 }
+
+/** What the helpers below need to name a system as it was when the event happened. */
+type Names = AuditNames & { tags: NonNullable<AuditExtras['tags']> };
 
 /** How a known-empty value renders. */
 const EMPTY = '—';
@@ -141,17 +159,18 @@ const REVOKE_REASON_LABEL: Record<ApiTokenRevokeReason, string> = {
  * `system.updated` or `note.updated` (a canvas drag), which the log never shows.
  */
 export function describeAuditEvent(input: AuditDescribeInput): AuditDescriptor | null {
-  const { payload: ev, occurredAt, names } = input;
+  const { payload: ev, occurredAt } = input;
   const prev = input.prev ?? {};
+  const names: Names = { ...input.names, tags: input.tags ?? {} };
   const base = { systemIds: auditSystemIds(ev, prev) };
 
   switch (ev.kind) {
     case 'system.added':
-      return row(base, 'system', ev.id, 'added', { targets: [system(ev.name)] });
+      return row(base, 'system', ev.id, 'added', { targets: [systemById(ev.id, names, ev.name)] });
     case 'system.removed':
       return row(base, 'system', ev.id, 'removed', { targets: [systemById(ev.id, names)] });
     case 'system.updated': {
-      const changes = systemChanges(ev, prev);
+      const changes = systemChanges(ev, prev, names);
       if (changes.length === 0 && isMove(ev)) return null;
       return row(base, 'system', ev.id, 'changed', {
         targets: [systemById(ev.id, names)],
@@ -311,7 +330,7 @@ export function auditSearchText(descriptor: AuditDescriptor): string {
   return [
     verb,
     noun,
-    ...targets.map((t) => t.label),
+    ...targets.map(auditTargetText),
     ...changes.flatMap((c) => [c.label, c.from, c.to]),
     note,
   ]
@@ -379,19 +398,50 @@ function row(
   };
 }
 
-function system(label: string): AuditTarget {
-  return { kind: 'system', label };
+/** A target as plain text: its label, and a system's code after it. */
+export function auditTargetText({ label, code }: AuditTarget): string {
+  return code ? `${label} ${code}` : label;
 }
 
-function systemById(id: string | undefined, names: AuditNames): AuditTarget {
-  return system(systemName(id, names));
+/** The chip of a system that had this tag. */
+export function auditSystemTarget(
+  { name, security }: AuditSystem,
+  tag: string | null | undefined,
+  scheme?: TagScheme | null,
+): AuditTarget {
+  const code = systemCode(security, tag, scheme);
+  return { kind: 'system', label: name, security, ...(code && { code }) };
 }
 
-function systemName(id: string | null | undefined, names: AuditNames): string {
-  return (id && names.systems.get(id)) || UNKNOWN_SYSTEM;
+/**
+ * How a system is called beside its name. ABC letters repeat in every class, so there the
+ * class belongs to the code: `C6A`. Tags of other schemes stand alone.
+ */
+function systemCode(
+  security: string | null,
+  tag: string | null | undefined,
+  scheme: TagScheme | null | undefined,
+): string {
+  if (!security || (scheme && scheme !== 'abc')) return tag ?? '';
+  if (!tag) return security;
+  // `C6A` and `C6B2`, but `C6 Static`.
+  return tag.length > 2 ? `${security} ${tag}` : `${security}${tag}`;
 }
 
-function endpoints(ev: { source?: string; target?: string }, names: AuditNames): AuditTarget[] {
+/** `name` is what the event itself calls the system. */
+function systemById(id: string | undefined, names: Names, name?: string): AuditTarget {
+  const known = id === undefined ? undefined : names.systems.get(id);
+  if (!known) return { kind: 'system', label: name ?? UNKNOWN_SYSTEM };
+  return auditSystemTarget(
+    { name: name ?? known.name, security: known.security },
+    names.tags[id!],
+    names.tagScheme,
+  );
+}
+
+const systemText = (id: string, names: Names): string => auditTargetText(systemById(id, names));
+
+function endpoints(ev: { source?: string; target?: string }, names: Names): AuditTarget[] {
   return [systemById(ev.source, names), systemById(ev.target, names)];
 }
 
@@ -437,11 +487,22 @@ function flagFrom(value: boolean | undefined, render: (v: boolean) => string): s
   return value === undefined ? null : render(value);
 }
 
-function systemChanges(ev: EventOf<'system.updated'>, prev: AuditPrev): AuditChange[] {
+function systemChanges(
+  ev: EventOf<'system.updated'>,
+  prev: AuditPrev,
+  names: Names,
+): AuditChange[] {
   const changes: AuditChange[] = [];
   if (ev.status !== undefined) changes.push(change(prev, 'status', ev.status));
   if (ev.alias !== undefined) changes.push(change(prev, 'alias', ev.alias));
-  if (ev.tag !== undefined) changes.push(change(prev, 'tag', ev.tag));
+  if (ev.tag !== undefined) {
+    const security = names.systems.get(ev.id)?.security ?? null;
+    changes.push({
+      ...change(prev, 'tag', ev.tag, (tag) => tag && systemCode(security, tag, names.tagScheme)),
+      ...(prev.tag && { fromSecurity: security }),
+      ...(ev.tag && { toSecurity: security }),
+    });
+  }
   if (ev.intelNotes !== undefined) changes.push(change(prev, 'intel', ev.intelNotes, oneLine));
   if (ev.locked !== undefined) changes.push(change(prev, 'locked', ev.locked, yesNo));
   if (ev.rallyAt !== undefined) {
@@ -458,7 +519,7 @@ function systemChanges(ev: EventOf<'system.updated'>, prev: AuditPrev): AuditCha
 function connectionChanges(
   ev: EventOf<'connection.update'>,
   prev: AuditPrev,
-  names: AuditNames,
+  names: Names,
 ): AuditChange[] {
   const changes: AuditChange[] = [];
   if (ev.scope !== undefined) changes.push(change(prev, 'scope', ev.scope, (v) => SCOPE_LABEL[v]));
@@ -478,7 +539,7 @@ function connectionChanges(
     if (bubbled === undefined) continue;
     changes.push({
       key: 'bubble',
-      label: `${AUDIT_FIELD_LABELS.bubble} at ${systemName(ev[end], names)}`,
+      label: `${AUDIT_FIELD_LABELS.bubble} at ${systemById(ev[end], names).label}`,
       from: flagFrom(prev.bubble?.[end], yesNo),
       to: yesNo(bubbled),
     });
@@ -495,7 +556,7 @@ function connectionChanges(
 function signatureChanges(
   ev: EventOf<'signature.update'>,
   prev: AuditPrev,
-  names: AuditNames,
+  names: Names,
 ): AuditChange[] {
   const changes: AuditChange[] = [];
   const groupChanged = ev.groupKey !== undefined;
@@ -512,19 +573,20 @@ function signatureChanges(
     prev.leads_to === undefined ? ev.leadsToMapSystemId === null : prev.leads_to === null;
   const isLinkReset = groupChanged && ev.mapConnectionId === null && hadNoLink;
   if (ev.mapConnectionId !== undefined && !isLinkReset) {
-    const far = systemName(ev.leadsToMapSystemId, names);
+    const far = ev.leadsToMapSystemId ?? undefined;
     const linked = ev.mapConnectionId !== null;
     // An unlink's payload names the end it was unlinked from, so its previous
     // value is known even without `prev`.
-    const unlinkedFrom = !linked && ev.leadsToMapSystemId ? far : null;
+    const before = prev.leads_to === undefined && !linked ? far : prev.leads_to;
+    const from = before ? systemById(before, names) : null;
+    const to = linked ? systemById(far, names) : null;
     changes.push({
       key: 'leads_to',
       label: AUDIT_FIELD_LABELS.leads_to,
-      from:
-        prev.leads_to === undefined
-          ? unlinkedFrom
-          : show(prev.leads_to, (id) => systemName(id, names)),
-      to: linked ? far : EMPTY,
+      from: from ? auditTargetText(from) : before === undefined ? null : EMPTY,
+      to: to ? auditTargetText(to) : EMPTY,
+      ...(from?.security && { fromSecurity: from.security }),
+      ...(to?.security && { toSecurity: to.security }),
     });
   }
   if (ev.eolStage !== undefined)
@@ -542,14 +604,14 @@ function signatureUpdateNote(ev: EventOf<'signature.update'>): string | null {
   ]);
 }
 
-function signatureFacts(ev: EventOf<'signature.create'>, names: AuditNames): string | null {
+function signatureFacts(ev: EventOf<'signature.create'>, names: Names): string | null {
   const isWormhole = ev.groupKey === 'wormhole' || !!ev.wormholeCode;
   return joinFacts([
     isWormhole
       ? ['wormhole', ev.wormholeCode].filter(Boolean).join(' ')
       : ev.groupKey && `${ev.groupKey} site`,
     ev.name !== ev.wormholeCode && ev.name,
-    ev.leadsToMapSystemId && `leads to ${systemName(ev.leadsToMapSystemId, names)}`,
+    ev.leadsToMapSystemId && `leads to ${systemText(ev.leadsToMapSystemId, names)}`,
   ]);
 }
 

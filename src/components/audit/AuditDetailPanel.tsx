@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import { auditActorEdits } from '@/components/audit/AuditRowMenu';
-import { eventTitle, type EditAuditQuery } from '@/components/audit/AuditTable';
+import { targetSeparator, type EditAuditQuery } from '@/components/audit/AuditTable';
+import { AuditTargetList, systemTextStyle } from '@/components/audit/AuditTargetLabel';
 import { useAuditEvent, type useAuditReading } from '@/components/audit/useAuditData';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { duration } from '@/lib/map/auditDescribe';
@@ -56,7 +57,18 @@ export function AuditDetailPanel({
       <div className="flex items-start gap-2.5">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <h2 className="text-[15px] font-semibold text-balance break-words text-foreground">
-            {row ? eventTitle(row) : 'Event details'}
+            {row ? (
+              <>
+                {[row.verb, row.noun].filter(Boolean).join(' ')}{' '}
+                <AuditTargetList
+                  targets={row.targets}
+                  separator={targetSeparator(row.subjectType)}
+                  quoteTitles
+                />
+              </>
+            ) : (
+              'Event details'
+            )}
           </h2>
           <p className="font-mono text-[11px] break-words text-muted-foreground">
             {row && `${row.kind} · `}event #{eventId}
@@ -191,10 +203,18 @@ function Changes({ changes }: { changes: AuditLogRow['changes'] }) {
             <th scope="row" className="px-2 py-1.5 font-normal break-words">
               {change.label}
             </th>
-            <td className="px-2 py-1.5 font-mono break-words text-muted-foreground">
+            <td
+              className="px-2 py-1.5 font-mono break-words text-muted-foreground"
+              style={systemTextStyle(change.fromSecurity)}
+            >
               {change.from ?? <span title="Not recorded">unknown</span>}
             </td>
-            <td className="px-2 py-1.5 font-mono break-words text-foreground">{change.to}</td>
+            <td
+              className="px-2 py-1.5 font-mono break-words text-foreground"
+              style={systemTextStyle(change.toSecurity)}
+            >
+              {change.to}
+            </td>
           </tr>
         ))}
       </tbody>

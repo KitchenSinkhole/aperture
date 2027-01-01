@@ -33,12 +33,12 @@ A table with Time (`MM-DD HH:MM:SS.mmm`, full date on hover), Actor, Action, Tar
 - Automation filters to `source:automation`. A pilot reads "Hidden" while the row carries no actor. A deleted pilot reads "Deleted pilot" and is not clickable.
 - A burst shows the number of different things it touched, its system and its time span. Clicking it opens or closes it. While closed it is highlighted if it contains the open event.
 - A burst stays open while more of it loads. Remount the table (a new `key`) to close all bursts.
+- A system and its tag have the colour of its class, as on the map, and so do the values of a tag or destination change.
 - Change values are cut to one line and notes to two. The detail panel shows them whole.
 - An unknown previous value is left out, so only the new one shows.
 
 ### Exports
 - `AuditSelection`: `{ id, occurredAt, isBurst }`, a row by one of its events and its place in the log.
-- `eventTitle(row)`: an event in words, such as "Added signature KVD-204 in J105961".
 - `EditAuditQuery`: `(edit: (query: AuditQuery) => AuditQuery) => void`.
 - `ACTION_STYLE`: the glyph and colours of each action.
 - `targetSeparator(type)`: what stands between an event's targets, by subject type.
@@ -48,4 +48,4 @@ A table with Time (`MM-DD HH:MM:SS.mmm`, full date on hover), Actor, Action, Tar
 - `menu`: the rows the menu is for, where it was asked for and whether it is open.
 
 ### Depends On
-- `AuditRowMenu`, `useAuditShortcuts`, `auditFeedState` (`isNewer`), `@/lib/map/auditQuery`, `@/lib/map/auditTime`, `next/navigation` (`useRouter`)
+- `AuditRowMenu`, `AuditTargetLabel`, `useAuditShortcuts`, `auditFeedState` (`isNewer`), `@/lib/map/auditQuery`, `@/lib/map/auditTime`, `next/navigation` (`useRouter`)

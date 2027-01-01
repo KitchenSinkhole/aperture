@@ -227,6 +227,39 @@ describe('AuditConsole', () => {
     expect(text()).toContain('Counts are unavailable');
   });
 
+  it('shows a system and its tag in the colour of its class, and filters by its name', async () => {
+    const row = event(1, {
+      subjectType: 'system',
+      noun: 'system',
+      kind: 'system.updated',
+      targets: [{ kind: 'system', label: 'J153217', security: 'C6', code: 'C6 Static' }],
+      changes: [
+        {
+          key: 'tag',
+          label: 'tag',
+          from: 'C6A',
+          to: 'C6 Static',
+          fromSecurity: 'C6',
+          toSecurity: 'C6',
+        },
+        { key: 'status', label: 'status', from: 'empty', to: 'hostile' },
+      ],
+    });
+    answer = (route) => (route === 'summary' ? { ok: true, data: SUMMARY } : ok([row]));
+    await open();
+    const colourOf = (label: string) =>
+      [...bodyRows()[0]!.querySelectorAll<HTMLElement>('span')].findLast(
+        (span) => span.textContent === label,
+      )!.style.color;
+    const ofClass = colourOf('J153217 C6 Static');
+    expect(ofClass).not.toBe('');
+    expect(colourOf('C6A')).toBe(ofClass);
+    expect(colourOf('hostile')).toBe('');
+
+    await click('J153217 C6 Static');
+    expect(params().get('q')).toContain('system:J153217');
+  });
+
   it('counts removals from the view, and pilots only without an actor filter', async () => {
     await open();
     expect(text()).toContain('40 events · 3 removals · 5 pilots · 2 loaded in 2 rows');

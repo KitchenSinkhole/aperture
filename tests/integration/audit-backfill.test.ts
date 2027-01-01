@@ -246,20 +246,20 @@ describe.skipIf(!run)('audit backfill (real Postgres)', () => {
       subjectId: BigInt(a),
       systemIds: [BigInt(a)],
       changed: [],
-      searchText: `added system ${NAME_A.toLowerCase()}`,
-      audit: null,
+      searchText: `added system ${NAME_A.toLowerCase()} c4b1`,
+      audit: { tags: { [a]: 'B1' } },
     });
     expect(await columnsOf(tagged)).toEqual({
       subjectId: BigInt(a),
       systemIds: [BigInt(a)],
       changed: ['tag'],
-      searchText: `changed system ${NAME_A.toLowerCase()} tag b1 c2`,
-      audit: { prev: { tag: 'B1' } },
+      searchText: `changed system ${NAME_A.toLowerCase()} c4c2 tag c4b1 c4c2`,
+      audit: { prev: { tag: 'B1' }, tags: { [a]: 'C2' } },
     });
     expect(await columnsOf(created)).toMatchObject({
       subjectId: 501n,
       systemIds: [BigInt(a), BigInt(b)],
-      audit: null,
+      audit: { tags: { [a]: 'C2' } },
     });
     const massRow = await columnsOf(massed);
     expect(massRow).toMatchObject({
@@ -479,7 +479,10 @@ describe.skipIf(!run)('audit backfill (real Postgres)', () => {
     const cleared = await seed('system.updated', { id: a, rallyAt: null });
     const reset = await seed('system.updated', { id: a, rallyAt: '2026-06-01T11:00:00.000Z' });
     await backfill();
-    expect(await columnsOf(edit)).toMatchObject({ changed: ['tag'], audit: null });
+    expect(await columnsOf(edit)).toMatchObject({
+      changed: ['tag'],
+      audit: { tags: { [a]: 'C2' } },
+    });
     const clearedRow = await columnsOf(cleared);
     expect(clearedRow).toMatchObject({ changed: ['rally'], audit: { prev: { rally: rallyAt } } });
     expect(clearedRow.searchText).toContain('rally on off');
@@ -516,6 +519,31 @@ describe.skipIf(!run)('audit backfill (real Postgres)', () => {
     `);
     expect(await backfill(2)).toEqual({ scanned: 5, updated: 5, rejected: {} });
     for (const id of ids) expect((await columnsOf(id)).subjectId).toBe(BigInt(a));
+  });
+
+  it('gives events the tag their systems had then, and keeps one recorded with them', async () => {
+    const connection = { id: '541', source: a, target: b };
+    await seed('system.added', { ...SYSTEM_BODY, id: a, systemId: SYSTEM_A, name: NAME_A });
+    const drawn = await seed('connection.create', { ...CONNECTION_BODY, ...connection });
+    await seed('system.updated', { id: a, tag: null });
+    const untagged = await seed('connection.update', { ...connection, massStatus: 'reduced' });
+    await seed('system.updated', { id: b, tag: 'Static' });
+    const edited = await seed('connection.update', { ...connection, massStatus: 'critical' });
+    await db
+      .update(apMapEvent)
+      .set({ audit: { tags: { [a]: 'Z' } } })
+      .where(eq(apMapEvent.id, edited));
+    const removed = await seed('system.removed', { id: b });
+    await backfill();
+
+    const tagsOf = async (id: bigint) => ((await columnsOf(id)).audit as AuditExtras | null)?.tags;
+    expect(await tagsOf(drawn)).toEqual({ [a]: 'B1' });
+    expect(await tagsOf(untagged)).toBeUndefined();
+    expect(await tagsOf(edited)).toEqual({ [a]: 'Z' });
+    expect((await columnsOf(edited)).audit).toMatchObject({ prev: { mass: 'reduced' } });
+    expect(await tagsOf(removed)).toEqual({ [b]: 'Static' });
+    expect((await columnsOf(removed)).searchText).toContain('c5 static');
+    expect((await backfill()).updated).toBe(0);
   });
 
   it('changes nothing on a second run, and never the event itself', async () => {

@@ -8,7 +8,12 @@ import { and, DrizzleQueryError, eq, inArray, sql, type InferInsertModel } from 
 import { db } from '@/db/client';
 import { apMapEvent, apMapSystem, universeSystem } from '@/db/schema';
 import { getLogger } from '@/lib/log/logger';
-import { auditSearchText, auditSystemIds, describeAuditEvent } from '@/lib/map/auditDescribe';
+import {
+  auditSearchText,
+  auditSystemIds,
+  describeAuditEvent,
+  type AuditSystem,
+} from '@/lib/map/auditDescribe';
 import { recordMapEvent } from '@/lib/metrics/registry';
 import {
   AUDIT_ONLY_EVENT_KINDS,
@@ -156,8 +161,8 @@ type AuditColumns = Pick<
 
 /**
  * The audit log's columns for one event. Empty for a position-only update, which
- * has no descriptor and keeps the column defaults. System names are read on `tx`,
- * so a system placed earlier in the same transaction resolves.
+ * has no descriptor and keeps the column defaults. Systems are read on `tx` after the
+ * change, so one placed earlier in the same transaction resolves and has its new tag.
  */
 async function auditColumns(
   tx: Tx,
@@ -166,25 +171,33 @@ async function auditColumns(
   extras: AuditExtras,
 ): Promise<AuditColumns> {
   const prev = extras.prev && Object.keys(extras.prev).length > 0 ? extras.prev : undefined;
-  const systems = await mapSystemNames(tx, auditSystemIds(payload, prev));
-  const columns = eventAuditColumns({ payload, occurredAt, prev, systems });
+  const systems = await readMapSystems(tx, auditSystemIds(payload, prev));
+  const tagged = [...systems].flatMap(([id, { tag }]) => (tag ? [[id, tag] as const] : []));
+  const tags = tagged.length > 0 ? Object.fromEntries(tagged) : undefined;
+  const columns = eventAuditColumns({ payload, occurredAt, prev, tags, systems });
   if (!columns) return {};
-  return { ...columns, audit: prev || extras.jumps ? { prev, jumps: extras.jumps } : null };
+  const { jumps } = extras;
+  return { ...columns, audit: prev || tags || jumps ? { prev, tags, jumps } : null };
 }
 
-/** System name by stringified `ap_map_system` id, for the ids that exist. */
-export async function mapSystemNames(
+/** What names a system, and its current tag, by stringified `ap_map_system` id. */
+export async function readMapSystems(
   exec: Pick<Tx, 'select'>,
   mapSystemIds: Iterable<string>,
-): Promise<Map<string, string>> {
+): Promise<Map<string, AuditSystem & { tag: string | null }>> {
   const ids = Array.from(mapSystemIds, BigInt);
   if (ids.length === 0) return new Map();
   const rows = await exec
-    .select({ id: apMapSystem.id, name: universeSystem.name })
+    .select({
+      id: apMapSystem.id,
+      name: universeSystem.name,
+      security: universeSystem.security,
+      tag: apMapSystem.tag,
+    })
     .from(apMapSystem)
     .innerJoin(universeSystem, eq(apMapSystem.systemId, universeSystem.id))
     .where(inArray(apMapSystem.id, ids));
-  return new Map(rows.map((row) => [row.id.toString(), row.name]));
+  return new Map(rows.map(({ id, ...system }) => [id.toString(), system]));
 }
 
 /**
@@ -195,10 +208,11 @@ export function eventAuditColumns(event: {
   payload: MapEventPayload;
   occurredAt: Date;
   prev?: AuditPrev;
-  systems: ReadonlyMap<string, string>;
+  tags?: AuditExtras['tags'];
+  systems: ReadonlyMap<string, AuditSystem>;
 }): { subjectId: bigint | null; systemIds: bigint[]; changed: string[]; searchText: string } | null {
-  const { payload, occurredAt, prev, systems } = event;
-  const descriptor = describeAuditEvent({ payload, occurredAt, prev, names: { systems } });
+  const { payload, occurredAt, prev, tags, systems } = event;
+  const descriptor = describeAuditEvent({ payload, occurredAt, prev, tags, names: { systems } });
   if (!descriptor) return null;
   return {
     subjectId: descriptor.subjectId === null ? null : BigInt(descriptor.subjectId),

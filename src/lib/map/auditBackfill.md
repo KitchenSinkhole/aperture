@@ -1,6 +1,6 @@
 ## auditBackfill.ts
 
-**Purpose:** Brings the audit columns of stored map events (`subject_id`, `system_ids`, `changed`, `search_text`, `audit.prev`) in line with their payloads and their subjects' history.
+**Purpose:** Brings the audit columns of stored map events (`subject_id`, `system_ids`, `changed`, `search_text`, `audit.prev`, `audit.tags`) in line with their payloads and their subjects' history.
 **File:** `src/lib/map/auditBackfill.ts`
 
 Carries no `server-only`: `scripts/audit-backfill.ts` runs it under bare tsx.
@@ -10,8 +10,9 @@ Carries no `server-only`: `scripts/audit-backfill.ts` runs it under bare tsx.
 ### runAuditBackfill(options?: AuditBackfillOptions): Promise<AuditBackfillTotals>
 Walks each map's events oldest first in keyset batches, folds what is known of every subject, and rewrites the rows whose columns differ, one `UPDATE` per batch, each its own transaction. Safe to run while the map is in use, and to interrupt and run again: every run reads all events except drags and writes only what is missing or renders differently, so it also applies a changed field label to old rows.
 
-- Writes only the five audit columns, never the event itself. An `audit` that already holds previous values or jumps keeps them.
+- Writes only the five audit columns, never the event itself. Previous values, tags and jumps that `audit` already holds are kept.
 - `audit.prev` is filled only from what the subject's earlier events state. A field no earlier event states has no key.
+- `audit.tags` is filled with the tags the systems of an event had once it happened, as far as their earlier events state them.
 - A note's previous title is recorded only where the title changed. A previous `trackAbyssalJumps` of true is never recorded, because migration 0069 cleared the toggle without an event.
 - A `system.added` that carries no `intelNotes` makes the system's intel note unknown until an event states it again, because such an event can stand for a map import that overwrote the note.
 - A payload that cannot be read gets its kind as search text, unless it already has some, and makes everything known about its subject unknown again.
@@ -26,4 +27,4 @@ Walks each map's events oldest first in keyset batches, folds what is known of e
 
 ### Depends On
 - `parseStoredMapEvent`, `isPositionOnlyEvent` (`storedMapEvent.ts`)
-- `eventAuditColumns`, `mapSystemNames` (`mutations/core.ts`), the mapping new events are written with
+- `eventAuditColumns`, `readMapSystems` (`mutations/core.ts`), the mapping new events are written with

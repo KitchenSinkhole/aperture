@@ -94,9 +94,9 @@ function rendered(row: Awaited<ReturnType<typeof stored>>) {
     prev: row.audit?.prev,
     names: {
       systems: new Map([
-        [systemA.toString(), NAME_A],
-        [systemB.toString(), NAME_B],
-        [systemC.toString(), NAME_C],
+        [systemA.toString(), { name: NAME_A, security: null }],
+        [systemB.toString(), { name: NAME_B, security: null }],
+        [systemC.toString(), { name: NAME_C, security: null }],
       ]),
     },
   });
@@ -385,7 +385,7 @@ describe.skipIf(!run)('audit.prev on update events (real Postgres)', () => {
         alias: 'After',
       });
       expect(row.payload).toEqual(message);
-      expect(row.audit).toEqual({ prev: { alias: 'Before' } });
+      expect(row.audit).toMatchObject({ prev: { alias: 'Before' } });
     } finally {
       await listener.end();
     }

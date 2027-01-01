@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { AuditZoneSwitch } from '@/components/audit/AuditRangePicker';
 import { targetSeparator } from '@/components/audit/AuditTable';
+import { AuditTargetList } from '@/components/audit/AuditTargetLabel';
 import { AuditTraceLanes, eolText, jumpsMissing } from '@/components/audit/AuditTraceLanes';
 import { AuditTraceTimeline } from '@/components/audit/AuditTraceTimeline';
 import { useAuditTrace } from '@/components/audit/useAuditData';
@@ -82,7 +83,11 @@ export function AuditTrace({ mapId, mapName, type, subjectId }: AuditTraceProps)
           </Link>
         </span>
         <h1 className="min-w-0 text-lg font-semibold break-words text-foreground">
-          {(data && nameOf(data)) || `${type} #${subjectId}`}
+          {data && data.subject.targets.length > 0 ? (
+            <AuditTargetList targets={data.subject.targets} separator={targetSeparator(type)} />
+          ) : (
+            `${type} #${subjectId}`
+          )}
         </h1>
         {connection?.wormholeCode && (
           <Badge className="font-mono text-foreground">{connection.wormholeCode}</Badge>
@@ -208,9 +213,6 @@ export function AuditTrace({ mapId, mapName, type, subjectId }: AuditTraceProps)
     </div>
   );
 }
-
-const nameOf = ({ subject: { type, targets } }: Trace): string =>
-  targets.map(({ label }) => label).join(` ${targetSeparator(type)} `);
 
 function StatusBadge({ trace: { summary } }: { trace: Trace }) {
   if (summary.status === 'lost') return <Badge className="text-red-400">Gone</Badge>;

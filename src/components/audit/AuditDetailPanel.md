@@ -23,6 +23,7 @@ The event in words, its kind and id, its time in both zones, age, actor and sour
 ### Behaviour & Interactions
 - Opens for any event of the map, whether or not the current view contains it. It keeps the last `loadedRow` once the table loses it.
 - Must be keyed by reading and event, or it keeps showing the one before.
+- Systems and their tags have the colour of their class.
 - Values are shown whole. A previous value that was never recorded reads "unknown".
 - The age starts from the server's clock and counts on while the panel is open.
 - "Trace lifespan" links to the trace of the event's subject. It is absent for map and access events.
@@ -31,4 +32,4 @@ The event in words, its kind and id, its time in both zones, age, actor and sour
 - While actors are hidden the actor reads "Hidden", the actor buttons are absent, and a removed connection says that its jumps are hidden during Blackout.
 
 ### Depends On
-- `useAuditData` (`useAuditEvent`), `AuditTable` (`eventTitle`), `AuditRowMenu` (`auditActorEdits`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`), `@/lib/map/auditTraceView` (`auditTraceHref`)
+- `useAuditData` (`useAuditEvent`), `AuditTable` (`targetSeparator`), `AuditTargetLabel`, `AuditRowMenu` (`auditActorEdits`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`), `@/lib/map/auditTraceView` (`auditTraceHref`)

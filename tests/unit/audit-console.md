@@ -7,6 +7,7 @@
 - Rows show while the counts are pending and when they fail. Removals come from the buckets, and pilots are left out under an `actor:` filter.
 - Loading on scroll in both sort directions, the stop after a failed page, and the row limit.
 - Zone, sort, grouping and the open event round-trip through the URL.
+- A system, its tag and a tag change in the colour of the class.
 - Filters from actor, system and signature clicks, and from the detail panel's actor buttons.
 - The detail panel links to the trace of its event's subject, and not for a map event.
 - The detail panel says when Blackout hides a connection's jumps.

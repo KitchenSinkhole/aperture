@@ -2,6 +2,7 @@ import 'server-only';
 import { type NextRequest } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getBlackoutStatus, isBlackedOut } from '@/lib/auth/blackout';
+import { auditTargetText } from '@/lib/map/auditDescribe';
 import { queryAuditLog, readAuditRequest } from '@/lib/map/auditFeed';
 import { AUDIT_EXPORT_LIMIT, auditActorName } from '@/lib/map/auditQuery';
 import { auditClock } from '@/lib/map/auditTime';
@@ -82,7 +83,7 @@ function toCsv(rows: AuditLogRow[], hideActors: boolean): string {
     ...(hideActors ? [] : ACTOR_COLUMNS),
     ['Source', ({ source }) => source],
     ['Action', ({ verb, noun }) => [verb, noun].filter(Boolean).join(' ')],
-    ['Target', ({ targets }) => targets.map(({ label }) => label).join('; ')],
+    ['Target', ({ targets }) => targets.map(auditTargetText).join('; ')],
     [
       'Changes',
       ({ changes }) =>

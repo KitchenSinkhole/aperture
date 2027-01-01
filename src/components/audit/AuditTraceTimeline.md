@@ -23,6 +23,7 @@ Day headings, events, runs of jumps, and long pauses as one line with their dura
 - The time of an event opens the log around it, with its details.
 - A change of the subject itself shows only what changed. Other events also name their action and targets, and those that are not the subject's own carry a tag saying why they are here.
 - A run of jumps names each pilot with a count, and the ship where one pilot used only one.
+- Systems and their tags have the colour of their class.
 - Change values are cut to one line and notes to two.
 - A pilot reads "Hidden" while the events carry no actor, and "Deleted pilot" once their character is gone.
 
@@ -30,4 +31,4 @@ Day headings, events, runs of jumps, and long pauses as one line with their dura
 - `jumpRunText(run)`: the number of jumps and their mass, as a minimum when the run is partial.
 
 ### Depends On
-- `@/lib/map/auditTraceView` (`auditTimeline`, `auditEventHref`), `AuditTable` (`ACTION_STYLE`, `targetSeparator`), `@/lib/eve/wormholeFormat`
+- `@/lib/map/auditTraceView` (`auditTimeline`, `auditEventHref`), `AuditTable` (`ACTION_STYLE`, `targetSeparator`), `AuditTargetLabel`, `@/lib/eve/wormholeFormat`

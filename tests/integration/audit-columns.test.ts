@@ -13,12 +13,14 @@ import {
   universeSystem,
 } from '@/db/schema';
 import { env } from '@/lib/env';
+import { queryAuditLog } from '@/lib/map/auditFeed';
+import { parseAuditQuery } from '@/lib/map/auditQuery';
 import { pasteSignatures } from '@/lib/map/mutations/bulkSignatures';
 import { createConnection, updateConnection } from '@/lib/map/mutations/connections';
 import { commitMapEvent, type ActionResult } from '@/lib/map/mutations/core';
 import { createNote, updateNote } from '@/lib/map/mutations/notes';
 import { createSignature } from '@/lib/map/mutations/signatures';
-import { addSystem, updateSystem } from '@/lib/map/mutations/systems';
+import { addSystem, removeSystem, updateSystem } from '@/lib/map/mutations/systems';
 import type { MapEventPayload } from '@/lib/realtime/protocol';
 
 /**
@@ -60,6 +62,7 @@ async function columnsOf(payload: MapEventPayload) {
       systemIds: apMapEvent.systemIds,
       changed: apMapEvent.changed,
       searchText: apMapEvent.searchText,
+      audit: apMapEvent.audit,
     })
     .from(apMapEvent)
     .where(and(eq(apMapEvent.mapId, mapId), eq(apMapEvent.id, BigInt(payload.eventId))));
@@ -109,6 +112,49 @@ describe.skipIf(!run)('audit columns on ap_map_event (real Postgres)', () => {
     expect(row.searchText).toContain(NAME_A.toLowerCase());
     expect(row.searchText).toContain('hostile');
     expect(row.searchText).toContain('q7');
+  });
+
+  it('records the tags of the time, which later changes and the removal leave alone', async () => {
+    const edit = async (mapSystemId: bigint, patch: { tag?: string | null; status?: 'hostile' | 'empty' }) =>
+      committed(await updateSystem({ mapId, mapSystemId, characterId: null, patch }));
+    await edit(systemA, { tag: 'A' });
+    const whileA = await edit(systemA, { status: 'empty' });
+    const retagged = await edit(systemA, { tag: 'Static' });
+    const gone = committed(await removeSystem({ mapId, mapSystemId: systemA, characterId: null }));
+    const back = committed(await addSystem({ mapId, systemId: SYSTEM_A, characterId: null }));
+    const untagged = await edit(systemA, { tag: null });
+
+    const id = systemA.toString();
+    const request = async (scheme: 'none' | 'abc' | '0121') => {
+      await db.update(apMap).set({ tagScheme: scheme }).where(eq(apMap.id, mapId));
+      const { rows } = await queryAuditLog({
+        mapId,
+        query: parseAuditQuery(`system:${NAME_A} "c4a"`).query,
+        from: null,
+        to: null,
+        sort: 'asc',
+        limit: 50,
+        hideActors: false,
+      });
+      return rows;
+    };
+    expect((await columnsOf(whileA)).audit).toEqual({ prev: { status: 'hostile' }, tags: { [id]: 'A' } });
+    expect((await columnsOf(retagged)).audit).toEqual({ prev: { tag: 'A' }, tags: { [id]: 'Static' } });
+    expect((await columnsOf(gone)).audit).toEqual({ tags: { [id]: 'Static' } });
+    expect((await columnsOf(back)).audit).toEqual({ tags: { [id]: 'Static' } });
+    expect((await columnsOf(untagged)).audit).toEqual({ prev: { tag: 'Static' } });
+    for (const payload of [whileA, retagged, gone]) expect(payload).not.toHaveProperty('tags');
+
+    // Found by its code under any scheme, shown with its class on an ABC map only.
+    const codes = async (scheme: 'none' | 'abc' | '0121') =>
+      (await request(scheme)).map(({ targets }) => targets[0]!.code);
+    try {
+      expect(await codes('abc')).toEqual(['C4A', 'C4A', 'C4 Static']);
+      expect(await codes('0121')).toEqual(['A', 'A', 'Static']);
+      expect(await codes('none')).toEqual(['A', 'A', 'Static']);
+    } finally {
+      await db.update(apMap).set({ tagScheme: 'none' }).where(eq(apMap.id, mapId));
+    }
   });
 
   it('fills them for connection events, naming both ends', async () => {
@@ -193,7 +239,7 @@ describe.skipIf(!run)('audit columns on ap_map_event (real Postgres)', () => {
     expect(row.searchText).toContain('staging rules');
     expect(row.searchText).toContain('keep the static clear');
 
-    const empty = { subjectId: null, systemIds: [], changed: [], searchText: null };
+    const empty = { subjectId: null, systemIds: [], changed: [], searchText: null, audit: null };
     const noteDrag = committed(
       await updateNote({ mapId, noteId, characterId: null, patch: { positionX: 9, positionY: 9 } }),
     );

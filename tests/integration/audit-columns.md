@@ -7,6 +7,7 @@ Gated on `RUN_DB_TESTS=1`. Seeds a synthetic region, constellation and two syste
 
 ### Covers
 - System, connection, signature and note events carry the four columns, with system names resolved in `search_text` and each changed key listed once.
+- The tags of the time are stored with an event, stay through a retag, removal and re-add, and are found by class and tag and shown as each tag scheme has it.
 - A map event has search text and no subject.
 - A system or note drag keeps the column defaults.
 - A system placed earlier in the same uncommitted transaction resolves by name.

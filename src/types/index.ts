@@ -1300,6 +1300,11 @@ export type AuditPrev = {
 export type AuditExtras = {
   prev?: AuditPrev;
   /**
+   * Map tag of each system the event touches, as the event left it, by `ap_map_system`
+   * id. A system without one had no tag, or its tag is unknown.
+   */
+  tags?: Record<string, string>;
+  /**
    * On `connection.delete`: the jumps logged on the connection, newest first and
    * capped to the newest 500. Empty when none were logged; absent means unknown.
    */
@@ -1325,6 +1330,10 @@ export type AuditFieldKey = keyof AuditPrev;
 export type AuditTarget = {
   kind: 'signature' | 'system' | 'title';
   label: string;
+  /** Class label of a system (`universe_system.security`), for its colour. */
+  security?: string | null;
+  /** What stands beside a system's name: its tag, with its class on an ABC map. */
+  code?: string;
 };
 
 export type AuditChange = {
@@ -1333,6 +1342,9 @@ export type AuditChange = {
   /** Null when the previous value is unknown; a known-empty one renders as a dash. */
   from: string | null;
   to: string;
+  /** Class label of the system a value names or tags, for its colour. */
+  fromSecurity?: string | null;
+  toSecurity?: string | null;
 };
 
 /** One audit event as separately renderable, clickable and searchable parts. */

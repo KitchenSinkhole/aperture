@@ -4,6 +4,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/db/client';
 import {
   apCharacter,
+  apMap,
   apMapConnection,
   apMapConnectionLog,
   apMapEvent,
@@ -11,11 +12,10 @@ import {
   apMapSignature,
   apMapSystem,
   apUser,
-  universeSystem,
   universeType,
   universeWormhole,
 } from '@/db/schema';
-import { UNKNOWN_SIGNATURE, UNKNOWN_SYSTEM } from '@/lib/map/auditDescribe';
+import { auditSystemTarget, UNKNOWN_SIGNATURE, UNKNOWN_SYSTEM } from '@/lib/map/auditDescribe';
 import {
   isOneOf,
   KIND_CLASS,
@@ -25,7 +25,7 @@ import {
 } from '@/lib/map/auditFeed';
 import { isAuditEventId } from '@/lib/map/auditQuery';
 import { boundWormholeCodeSql, MAX_AUDIT_JUMPS } from '@/lib/map/connectionDeathSnapshot';
-import { mapSystemNames, type Tx } from '@/lib/map/mutations/core';
+import { readMapSystems, type Tx } from '@/lib/map/mutations/core';
 import { isPositionOnlyEvent, parseStoredMapEvent } from '@/lib/map/storedMapEvent';
 import type { MapEventKind, MapEventPayload } from '@/lib/realtime/protocol';
 import type {
@@ -247,14 +247,12 @@ async function readCurrent(
         .select({
           createdAt: apMapSystem.firstAddedAt,
           isOnMap: apMapSystem.visible,
-          name: universeSystem.name,
         })
         .from(apMapSystem)
-        .innerJoin(universeSystem, eq(universeSystem.id, apMapSystem.systemId))
         .where(and(eq(apMapSystem.id, id), eq(apMapSystem.mapId, mapId)));
       if (!row) return null;
-      const { name, ...rest } = row;
-      return { ...rest, targets: [{ kind: 'system', label: name }], systemIds: [id.toString()] };
+      const systemIds = [id.toString()];
+      return { ...row, targets: await systemTargets(tx, mapId, systemIds), systemIds };
     }
     case 'connection': {
       const sourceEnd = alias(apMapSystem, 'audit_trace_source');
@@ -280,7 +278,6 @@ async function readCurrent(
         .innerJoin(universeWormhole, eq(universeWormhole.typeId, apMapSignature.typeId))
         .where(eq(apMapSignature.mapConnectionId, id));
       const systemIds = [row.source.toString(), row.target.toString()];
-      const names = await mapSystemNames(tx, systemIds);
       return {
         createdAt: row.createdAt,
         // As the map loads it: removing an end unconfirms only a wormhole.
@@ -288,10 +285,7 @@ async function readCurrent(
         isStatic: row.isStatic,
         wormholeCode: bound?.code ?? null,
         systemIds,
-        targets: systemIds.map((end) => ({
-          kind: 'system',
-          label: names.get(end) ?? UNKNOWN_SYSTEM,
-        })),
+        targets: await systemTargets(tx, mapId, systemIds),
       };
     }
     case 'signature': {
@@ -301,20 +295,19 @@ async function readCurrent(
           sigId: apMapSignature.sigId,
           mapSystemId: apMapSignature.mapSystemId,
           isOnMap: apMapSystem.visible,
-          systemName: universeSystem.name,
         })
         .from(apMapSignature)
         .innerJoin(apMapSystem, eq(apMapSystem.id, apMapSignature.mapSystemId))
-        .innerJoin(universeSystem, eq(universeSystem.id, apMapSystem.systemId))
         .where(and(eq(apMapSignature.id, id), eq(apMapSystem.mapId, mapId)));
       if (!row) return null;
+      const systemIds = [row.mapSystemId.toString()];
       return {
         createdAt: row.createdAt,
         isOnMap: row.isOnMap,
-        systemIds: [row.mapSystemId.toString()],
+        systemIds,
         targets: [
           { kind: 'signature', label: row.sigId },
-          { kind: 'system', label: row.systemName },
+          ...(await systemTargets(tx, mapId, systemIds)),
         ],
       };
     }
@@ -334,6 +327,21 @@ async function readCurrent(
     default:
       return type satisfies never;
   }
+}
+
+/** The chips of systems as they are tagged now. */
+async function systemTargets(tx: Tx, mapId: bigint, ids: string[]): Promise<AuditTarget[]> {
+  const [map] = await tx
+    .select({ tagScheme: apMap.tagScheme })
+    .from(apMap)
+    .where(eq(apMap.id, mapId));
+  const systems = await readMapSystems(tx, ids);
+  return ids.map((id) => {
+    const system = systems.get(id);
+    return system
+      ? auditSystemTarget(system, system.tag, map?.tagScheme)
+      : { kind: 'system', label: UNKNOWN_SYSTEM };
+  });
 }
 
 const kindsOf = (type: AuditTraceType): MapEventKind[] =>

@@ -6,9 +6,9 @@
 ---
 
 ### commitMapEvent<K extends MapEventKind>(args: CommitMapEventArgs<K>): Promise<ActionResult<MapEventPayload>>
-Opens a `db.transaction` (or joins `args.tx` if passed), pre-allocates the next `ap_map_event.id` from the table sequence (via `pg_get_serial_sequence`), runs `args.mutate(tx, eventId, audit)` for the row write(s), builds `{ kind, eventId, ...patch }`, validates it against `mapEventPayloadSchema`, resolves the names of the systems the event touches on the same transaction, and inserts exactly one `ap_map_event` row with that explicit id. The pre-allocated `eventId` is embedded in the payload *before* the insert so the trigger's notify carries it (the client dedupe key).
+Opens a `db.transaction` (or joins `args.tx` if passed), pre-allocates the next `ap_map_event.id` from the table sequence (via `pg_get_serial_sequence`), runs `args.mutate(tx, eventId, audit)` for the row write(s), builds `{ kind, eventId, ...patch }`, validates it against `mapEventPayloadSchema`, reads the names, classes and tags of the systems the event touches on the same transaction, after the change, and inserts exactly one `ap_map_event` row with that explicit id. The pre-allocated `eventId` is embedded in the payload *before* the insert so the trigger's notify carries it (the client dedupe key).
 
-The same insert fills the audit columns `subject_id`, `system_ids`, `changed` (distinct canonical field keys) and `search_text` from the event's audit descriptor (`src/lib/map/auditDescribe.ts`). A position-only update has no descriptor and leaves them at their defaults. The `audit` column stores what `mutate` recorded in its `audit` argument, `{ prev?, jumps? }`, or null when it recorded nothing; `system_ids`, `search_text` and the change list cover the previous values too, but not the jumps. None of the five is part of the broadcast payload.
+The same insert fills the audit columns `subject_id`, `system_ids`, `changed` (distinct canonical field keys) and `search_text` from the event's audit descriptor (`src/lib/map/auditDescribe.ts`). A position-only update has no descriptor and leaves them at their defaults. The `audit` column stores what `mutate` recorded in its `audit` argument, `{ prev?, jumps? }`, and `tags`, the tags of those systems by id when any has one, or null when there is none of these; `system_ids`, `search_text` and the change list cover the previous values too, but not the jumps. None of the five is part of the broadcast payload.
 
 Side effects: one event-row insert (the trigger fires `pg_notify`); nothing else — no app-level `pg_notify`, no dual-write. After the insert succeeds it calls `recordMapEvent(kind)` (`map_events_total{task=kind}`, the canonical activity signal). A throwing `mutate` or a payload that fails validation rolls back the active transaction; in standalone mode it surfaces as `{ ok: false }`, in joined-tx mode the error re-throws so the caller's outer transaction aborts.
 
@@ -28,13 +28,13 @@ The text a client gets for a failed mutation: the error's own message, `fallback
 
 ---
 
-### eventAuditColumns({ payload, occurredAt, prev?, systems }): { subjectId, systemIds, changed, searchText } | null
-The audit columns derived from an event's descriptor, null for a position-only update. `systems` names the ids `auditSystemIds` returns for the event. `commitMapEvent` and the audit backfill both write this mapping.
+### eventAuditColumns({ payload, occurredAt, prev?, tags?, systems }): { subjectId, systemIds, changed, searchText } | null
+The audit columns derived from an event's descriptor, null for a position-only update. `systems` holds the ids `auditSystemIds` returns for the event, and `tags` the tags they had. `commitMapEvent` and the audit backfill both write this mapping.
 
 ---
 
-### mapSystemNames(exec, mapSystemIds: Iterable<string>): Promise<Map<string, string>>
-System name by stringified `ap_map_system` id, read on `exec` (the pool handle or an open transaction). Ids with no row are absent.
+### readMapSystems(exec, mapSystemIds: Iterable<string>): Promise<Map<string, AuditSystem & { tag: string | null }>>
+Name, class label and current tag by stringified `ap_map_system` id, read on `exec` (the pool handle or an open transaction). Ids with no row are absent.
 
 ---
 

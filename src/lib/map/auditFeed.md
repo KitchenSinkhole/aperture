@@ -48,7 +48,7 @@ One event as a row, with its payload as stored and its `audit` extras. Null when
 ---
 
 ### selectAuditEvents(exec = db)
-A Drizzle query over stored events that selects what `toAuditRows` needs of each, its stored payload and `audit.prev` included but not its jumps. It has no conditions of its own: the caller scopes it to a map. `exec` can be a transaction. `StoredAuditEvent` is one result.
+A Drizzle query over stored events that selects what `toAuditRows` needs of each, its stored payload, `audit.prev` and `audit.tags` included but not its jumps. It has no conditions of its own: the caller scopes it to a map. `exec` can be a transaction. `StoredAuditEvent` is one result.
 
 ---
 
@@ -69,5 +69,5 @@ Shared with `auditSummary.ts` and `auditTrace.ts`:
 
 ### Rows
 - The actor is the main of the acting character's account as of now, with the acting character beside it. It is null for automation, and for a deleted pilot, whose events keep the source `pilot`.
-- System names and a token owner's name are resolved at read time, in one query each per page.
+- System names and classes and a token owner's name are resolved at read time, in one query each per page. Tags are those stored with the event, written as the map's present scheme has it.
 - A payload no known schema reads is shown with its kind as `verb`, an empty `noun`, and no subject id, targets or changes.

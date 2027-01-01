@@ -14,7 +14,7 @@ import {
   type AuditSelection,
 } from '@/lib/map/auditFeed';
 import { AUDIT_SUGGEST_KEYS, auditRangeBounds, parseAuditView } from '@/lib/map/auditQuery';
-import { mapSystemNames } from '@/lib/map/mutations/core';
+import { readMapSystems } from '@/lib/map/mutations/core';
 import type { MapEventKind } from '@/lib/realtime/protocol';
 import type {
   AuditAction,
@@ -422,10 +422,10 @@ async function suggestSignatures(
         ),
       ),
     );
-  const names = await mapSystemNames(db, new Set(places.map((place) => place.mapSystemId!)));
+  const systems = await readMapSystems(db, new Set(places.map((place) => place.mapSystemId!)));
   return offered.map((suggestion) => {
     const [first, ...others] = places.filter(({ id }) => id === suggestion.value.toLowerCase());
-    const name = first && names.get(first.mapSystemId!);
+    const name = first && systems.get(first.mapSystemId!)?.name;
     const inOne = name === undefined ? null : `in ${name}`;
     return { ...suggestion, hint: others.length > 0 ? `in ${others.length + 1} systems` : inOne };
   });

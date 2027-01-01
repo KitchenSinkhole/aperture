@@ -7,13 +7,14 @@ Imports neither `server-only` nor the DB client, so the job runner and the brows
 
 ---
 
-### describeAuditEvent({ payload, occurredAt, prev?, names }: AuditDescribeInput): AuditDescriptor | null
+### describeAuditEvent({ payload, occurredAt, prev?, tags?, names }: AuditDescribeInput): AuditDescriptor | null
 Builds the descriptor (`src/types/index.ts`) for any `MapEventKind`. Returns `null` only for a position-only `system.updated` / `note.updated`. Rendered values are plain text and never truncated.
 
 **Parameters:**
 - `payload` — the event payload, already validated by `mapEventPayloadSchema`.
 - `occurredAt` — when the event committed; a removed connection's time lived is measured to it.
 - `prev` — `AuditPrev`, raw previous values by canonical field key. An absent key gives `from: null` (unknown); a present `null` renders as a dash.
+- `tags` — tags of the systems at the time, by `ap_map_system` id (`AuditExtras['tags']`).
 - `names` — `AuditNames`, below.
 
 **Behaviour:**
@@ -25,13 +26,24 @@ Builds the descriptor (`src/types/index.ts`) for any `MapEventKind`. Returns `nu
 - A signature's `classKind` and `activityOverride` have no canonical key and are reported in `note`.
 - `note` also carries the death facts of a removed connection (cause, time lived, mass, EOL, hole type), a new signature's classification and destination, a share link's redaction profile, and API scopes, expiry and revocation facts.
 - Note bodies lose their markdown and colour tags; a link keeps its address.
+- A system target has its class label in `security`, and in `code` what stands beside its name: class and tag on an ABC map (`C6A`, `C6 Static`, or `C6` when untagged), the tag alone under any other scheme. The values of a `tag` change read the same way. Those of a `leads_to` change are the system's name with its code. `fromSecurity` and `toSecurity` give the class of either.
 - Unresolved names render as `unknown system` / `unknown signature`.
 - Never renders a pilot name a payload carries. The one pilot it can name is `names.tokenOwner`.
 
 ---
 
 ### auditSearchText(descriptor: AuditDescriptor): string
-Lower-cased join of everything the descriptor renders: verb, noun, target labels, change labels and values, note. Lower-case a query the same way before matching.
+Lower-cased join of everything the descriptor renders: verb, noun, targets with their codes, change labels and values, note. Lower-case a query the same way before matching.
+
+---
+
+### auditTargetText(target: AuditTarget): string
+A target as plain text: its label, with a system's code after it.
+
+---
+
+### auditSystemTarget(system: AuditSystem, tag, scheme?): AuditTarget
+The target that names a system which has this tag.
 
 ---
 
@@ -58,5 +70,6 @@ A number with its noun, plural where needed: `1 event`, `2,000 events`. With `is
 Labels of a target whose name is unknown. No filter finds them.
 
 ### Types
-- `AuditNames` — `{ systems: ReadonlyMap<string, string>; tokenOwner?: string | null }`. `systems` maps `ap_map_system` id to system name. `tokenOwner` is the main of the account owning a token event's token, null when unresolvable. Omit it while actors are hidden and when building stored search text, which is searched with actors hidden too.
+- `AuditSystem` — `{ name: string; security: string | null }`.
+- `AuditNames` — `{ systems: ReadonlyMap<string, AuditSystem>; tagScheme?: TagScheme | null; tokenOwner?: string | null }`. `systems` is keyed by `ap_map_system` id. `tagScheme` is the map's; omit it when building stored search text, whose tags then carry the class and so match with and without it. `tokenOwner` is the main of the account owning a token event's token, null when unresolvable. Omit it while actors are hidden and when building stored search text, which is searched with actors hidden too.
 - `AuditDescribeInput` — the argument of `describeAuditEvent`.

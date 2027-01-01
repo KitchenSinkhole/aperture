@@ -9,9 +9,10 @@ import {
   auditRowPivots,
   type AuditRowActions,
 } from '@/components/audit/AuditRowMenu';
+import { AuditTargetLabel, systemTextStyle } from '@/components/audit/AuditTargetLabel';
 import { useAuditShortcuts } from '@/components/audit/useAuditShortcuts';
 import { ccpImageUrl } from '@/lib/integrations/links';
-import { UNKNOWN_SIGNATURE, UNKNOWN_SYSTEM } from '@/lib/map/auditDescribe';
+import { auditTargetText, UNKNOWN_SIGNATURE, UNKNOWN_SYSTEM } from '@/lib/map/auditDescribe';
 import {
   auditActorFilter,
   auditActorName,
@@ -281,9 +282,9 @@ function findLine(lines: Line[], { id, isBurst }: AuditSelection): number {
 }
 
 /** An event in words: what was done to what. */
-export function eventTitle({ verb, noun, subjectType, targets }: AuditLogRow): string {
+function eventTitle({ verb, noun, subjectType, targets }: AuditLogRow): string {
   const named = targets
-    .map(({ kind, label }) => (kind === 'title' ? `“${label}”` : label))
+    .map((target) => (target.kind === 'title' ? `“${target.label}”` : auditTargetText(target)))
     .join(` ${targetSeparator(subjectType)} `);
   return [verb, noun, named].filter(Boolean).join(' ');
 }
@@ -299,10 +300,11 @@ function auditRowText(rows: AuditLogRow[], tz: AuditView['tz']): string {
   const changes = first.changes.map(({ label, from, to }) =>
     from === null ? `${label} ${to}` : `${label} ${from} → ${to}`,
   );
+  const system = burstSystem(rows);
   const what =
     rows.length === 1
       ? [eventTitle(first), changes.join(', '), first.note]
-      : [`${first.verb} ${burstNoun(rows)}`, burstSystem(rows)?.label, burstFacts(rows)];
+      : [`${first.verb} ${burstNoun(rows)}`, system && auditTargetText(system), burstFacts(rows)];
   return [`${date} ${time}.${ms} ${zone}`, who, ...what]
     .filter(Boolean)
     .join(' · ')
@@ -364,13 +366,19 @@ const EventRow = memo(function EventRow({
             <span className="shrink-0 text-muted-foreground">{change.label}</span>
             {change.from !== null && (
               <>
-                <span className="max-w-[20ch] truncate font-mono text-xs text-muted-foreground">
+                <span
+                  className="max-w-[20ch] truncate font-mono text-xs text-muted-foreground"
+                  style={systemTextStyle(change.fromSecurity)}
+                >
                   {change.from}
                 </span>
                 <span className="text-muted-foreground">→</span>
               </>
             )}
-            <span className="max-w-[28ch] truncate font-mono text-xs font-medium text-foreground">
+            <span
+              className="max-w-[28ch] truncate font-mono text-xs font-medium text-foreground"
+              style={systemTextStyle(change.toSecurity)}
+            >
               {change.to}
             </span>
           </span>
@@ -627,7 +635,7 @@ function Target({ target, onEditQuery }: { target: AuditTarget; onEditQuery: Edi
       }}
       className={cn(style, 'hover:border-muted-foreground')}
     >
-      {label}
+      <AuditTargetLabel target={target} />
     </button>
   );
 }

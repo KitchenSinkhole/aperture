@@ -581,7 +581,7 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
         action: 'changed',
         verb: 'Changed',
         noun: 'system',
-        targets: [{ kind: 'system', label: NAME_A }],
+        targets: [{ kind: 'system', label: NAME_A, security: 'C4' }],
         changes: [{ key: 'status', label: 'status', from: 'friendly', to: 'hostile' }],
         note: null,
         systemIds: [a],

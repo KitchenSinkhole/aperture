@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   auditSearchText,
   auditSystemIds,
+  auditTargetText,
   describeAuditEvent,
   type AuditNames,
 } from '@/lib/map/auditDescribe';
@@ -19,9 +20,9 @@ const OTHER = '12';
 
 const names: AuditNames = {
   systems: new Map([
-    [HOME, 'J160318'],
-    [CHAIN, 'J235410'],
-    [OTHER, 'Hek'],
+    [HOME, { name: 'J160318', security: null }],
+    [CHAIN, { name: 'J235410', security: null }],
+    [OTHER, { name: 'Hek', security: null }],
   ]),
 };
 
@@ -385,6 +386,92 @@ describe('describeAuditEvent, every kind', () => {
   it('treats a map.delete without a deletion time as a restore', () => {
     const d = render({ kind: 'map.delete', eventId: 1, id: '1', deletedAt: null });
     expect([d.action, d.verb, d.note]).toEqual(['changed', 'Restored', null]);
+  });
+});
+
+describe('system classes and tags', () => {
+  const placed: AuditNames['systems'] = new Map([
+    [HOME, { name: 'J160318', security: 'C6' }],
+    [CHAIN, { name: 'J235410', security: 'C3' }],
+    [OTHER, { name: 'Hek', security: 'L' }],
+  ]);
+  const describeWith = (
+    payload: MapEventPayload,
+    tagScheme: AuditNames['tagScheme'],
+    tags?: Record<string, string>,
+    prev?: AuditPrev,
+  ) =>
+    describeAuditEvent({
+      payload,
+      occurredAt: OCCURRED_AT,
+      prev,
+      tags,
+      names: { systems: placed, tagScheme },
+    })!;
+  const mass = connectionUpdate({ massStatus: 'critical' });
+
+  it('puts the class before the tag on an ABC map only', () => {
+    const codes = (scheme: AuditNames['tagScheme'], tags?: Record<string, string>) =>
+      describeWith(mass, scheme, tags).targets.map(({ code }) => code);
+    const tags = { [HOME]: 'A', [CHAIN]: '1121' };
+    expect(codes('abc', tags)).toEqual(['C6A', 'C3 1121']);
+    expect(codes('0121', tags)).toEqual(['A', '1121']);
+    expect(codes('none', tags)).toEqual(['A', '1121']);
+    expect(codes('abc', { [HOME]: 'Static' })).toEqual(['C6 Static', 'C3']);
+    expect(codes('0121', {})).toEqual([undefined, undefined]);
+  });
+
+  it('gives every system its class, whatever the scheme', () => {
+    for (const scheme of ['none', 'abc', '0121'] as const) {
+      expect(describeWith(mass, scheme).targets.map(({ security }) => security)).toEqual([
+        'C6',
+        'C3',
+      ]);
+    }
+  });
+
+  it('shows both sides of a tag change as the map reads them', () => {
+    const retag = systemUpdate({ tag: 'Static' });
+    const after = { [HOME]: 'Static' };
+    expect(describeWith(retag, 'abc', after, { tag: 'A' }).changes).toEqual([
+      {
+        key: 'tag',
+        label: 'tag',
+        from: 'C6A',
+        to: 'C6 Static',
+        fromSecurity: 'C6',
+        toSecurity: 'C6',
+      },
+    ]);
+    expect(describeWith(retag, '0121', after, { tag: null }).changes).toEqual([
+      { key: 'tag', label: 'tag', from: '—', to: 'Static', toSecurity: 'C6' },
+    ]);
+    expect(describeWith(systemUpdate({ tag: null }), 'abc', {}, { tag: 'A' }).changes).toEqual([
+      { key: 'tag', label: 'tag', from: 'C6A', to: '—', fromSecurity: 'C6' },
+    ]);
+  });
+
+  it('names the systems a signature led to with their tags', () => {
+    const relink = signatureUpdate({ mapConnectionId: '7', leadsToMapSystemId: CHAIN });
+    const [change] = describeWith(relink, 'abc', { [CHAIN]: 'B', [OTHER]: 'X' }, {
+      leads_to: OTHER,
+    }).changes;
+    expect(change).toMatchObject({
+      from: 'Hek LX',
+      to: 'J235410 C3B',
+      fromSecurity: 'L',
+      toSecurity: 'C3',
+    });
+  });
+
+  it('finds a system by class and tag, and by the tag alone', () => {
+    const text = auditSearchText(describeWith(mass, undefined, { [HOME]: 'A', [CHAIN]: '12' }));
+    expect(text).toContain('j160318 c6a j235410 c312');
+  });
+
+  it('writes a target with its code', () => {
+    expect(auditTargetText({ kind: 'system', label: 'J1', code: 'C6A' })).toBe('J1 C6A');
+    expect(auditTargetText({ kind: 'title', label: 'Scout rota' })).toBe('Scout rota');
   });
 });
 

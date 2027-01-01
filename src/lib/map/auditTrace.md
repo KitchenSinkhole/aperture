@@ -26,6 +26,8 @@ The lifespan of one entity. Null when this map has neither the entity nor an eve
 - `signature` (with `includeSignatures`): events of each signature that was linked to the connection, from its scan until it was last unlinked.
 - `nearby` (with `includeNearby`): everything else in the connection's end systems while it lived, or ever in the system. Only the newest 2,000 are returned, and `isNearbyCapped` says when there are more. The other two are not capped.
 
+**Subject:** its `targets` name systems with the tag they have now while the row exists, else with that of the last event that names them all.
+
 **Summary**
 - `born` is the first create event; later ones only put an entity back on the map. It is the row's creation time, without an event, when the row is over a minute older than that event or there is none.
 - `status` is `lost` when the row is gone and no event says when. A connection deleted with its system before such links had a delete event is one. Its lanes and nearby events run to the last event of its own or of a signature linked to it, also when those signatures are left out.

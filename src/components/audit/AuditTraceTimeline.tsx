@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ACTION_STYLE, targetSeparator } from '@/components/audit/AuditTable';
+import { AuditTargetLabel, systemTextStyle } from '@/components/audit/AuditTargetLabel';
 import { formatWormholeMass } from '@/lib/eve/wormholeFormat';
 import { count, duration } from '@/lib/map/auditDescribe';
 import { auditActorName } from '@/lib/map/auditQuery';
@@ -186,7 +187,7 @@ function Event({
           <span className={cn('font-medium', text)}>
             {event.verb} {event.noun}
           </span>
-          {event.targets.map(({ kind, label }, i) => (
+          {event.targets.map((target, i) => (
             <span key={i} className="inline-flex max-w-full items-center gap-2">
               {i > 0 && (
                 <span className="text-muted-foreground">{targetSeparator(event.subjectType)}</span>
@@ -194,27 +195,35 @@ function Event({
               <span
                 className={cn(
                   'truncate rounded border border-border bg-muted/50 px-1.5 text-xs leading-5 text-foreground',
-                  kind !== 'title' && 'font-mono',
+                  target.kind !== 'title' && 'font-mono',
                 )}
               >
-                {label}
+                <AuditTargetLabel target={target} />
               </span>
             </span>
           ))}
         </>
       )}
-      {event.changes.map(({ label, from, to }, i) => (
+      {event.changes.map(({ label, from, to, fromSecurity, toSecurity }, i) => (
         <span key={i} className="inline-flex max-w-full items-baseline gap-1.5">
           <span className="shrink-0 text-muted-foreground">{label}</span>
           {from !== null && (
             <>
-              <span className="max-w-[40ch] truncate font-mono text-xs text-muted-foreground">
+              <span
+                className="max-w-[40ch] truncate font-mono text-xs text-muted-foreground"
+                style={systemTextStyle(fromSecurity)}
+              >
                 {from}
               </span>
               <span className="text-muted-foreground">→</span>
             </>
           )}
-          <span className="max-w-[60ch] truncate font-mono text-xs text-foreground">{to}</span>
+          <span
+            className="max-w-[60ch] truncate font-mono text-xs text-foreground"
+            style={systemTextStyle(toSecurity)}
+          >
+            {to}
+          </span>
         </span>
       ))}
       {event.note && <span className="line-clamp-2 text-muted-foreground">{event.note}</span>}

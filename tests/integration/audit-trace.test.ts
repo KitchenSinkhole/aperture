@@ -344,8 +344,8 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
       type: 'connection',
       id: id.toString(),
       targets: [
-        { kind: 'system', label: NAME_A },
-        { kind: 'system', label: NAME_B },
+        { kind: 'system', label: NAME_A, security: 'C4' },
+        { kind: 'system', label: NAME_B, security: 'C4' },
       ],
     });
     expect(alive.summary).toMatchObject({ status: 'alive', died: null, changes: 7 });
@@ -415,7 +415,7 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     const signature = await trace('signature', signatureId);
     expect(signature.subject.targets).toEqual([
       { kind: 'signature', label: 'TRC-100' },
-      { kind: 'system', label: NAME_A },
+      { kind: 'system', label: NAME_A, security: 'C4' },
     ]);
     expect(signature.summary).toMatchObject({
       status: 'ended',
@@ -738,7 +738,9 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     );
     const alive = await trace('system', id);
     const at = alive.events.map((event) => event.occurredAt);
-    expect(alive.subject.targets).toEqual([{ kind: 'system', label: 'J811403' }]);
+    expect(alive.subject.targets).toEqual([
+      { kind: 'system', label: 'J811403', security: 'C4', code: 'T' },
+    ]);
     expect(alive.stints).toEqual([
       { from: at[0], to: at[2] },
       { from: at[3], to: null },

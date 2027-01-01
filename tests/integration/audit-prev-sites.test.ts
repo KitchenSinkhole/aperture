@@ -203,7 +203,7 @@ describe.skipIf(!run)('audit.prev outside the mutation wrappers (real Postgres)'
     expect(fold.connectionCreated).toBe(true);
     const row = await lastEvent('system.updated');
     expect(row.payload).toMatchObject({ id: placed.get(CHILD_A)!.toString() });
-    expect(row.audit).toEqual({ prev: { tag: null } });
+    expect(row.audit).toMatchObject({ prev: { tag: null } });
     expect(row.rendered).toEqual([{ label: 'tag', from: '—', to: expect.any(String) }]);
   });
 
@@ -213,7 +213,7 @@ describe.skipIf(!run)('audit.prev outside the mutation wrappers (real Postgres)'
     expect(payloads).toHaveLength(1);
     const row = await lastEvent('system.updated');
     expect(row.id).toBe(BigInt(payloads[0]!.eventId));
-    expect(row.audit).toEqual({ prev: { tag: null } });
+    expect(row.audit).toMatchObject({ prev: { tag: null } });
     expect(payloads[0]).toEqual({
       kind: 'system.updated',
       eventId: Number(row.id),
@@ -230,7 +230,7 @@ describe.skipIf(!run)('audit.prev outside the mutation wrappers (real Postgres)'
     try {
       hooks.beforeTagCommit = type('typed 1');
       await tagOnConnect(mapId, placed.get(HOME)!, childC, OWNER, []);
-      expect((await lastEvent('system.updated')).audit).toEqual({ prev: { tag: 'typed 1' } });
+      expect((await lastEvent('system.updated')).audit).toMatchObject({ prev: { tag: 'typed 1' } });
 
       await type(null)();
       hooks.beforeTagCommit = type('typed 2');
@@ -242,7 +242,7 @@ describe.skipIf(!run)('audit.prev outside the mutation wrappers (real Postgres)'
         addNewSystems: false,
         scope: 'wh',
       });
-      expect((await lastEvent('system.updated')).audit).toEqual({ prev: { tag: 'typed 2' } });
+      expect((await lastEvent('system.updated')).audit).toMatchObject({ prev: { tag: 'typed 2' } });
     } finally {
       hooks.beforeTagCommit = null;
     }

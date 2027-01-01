@@ -3,7 +3,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apMap, apMapEvent } from '@/db/schema';
 import { auditSystemIds } from '@/lib/map/auditDescribe';
-import { eventAuditColumns, mapSystemNames } from '@/lib/map/mutations/core';
+import { eventAuditColumns, readMapSystems } from '@/lib/map/mutations/core';
 import { isPositionOnlyEvent, parseStoredMapEvent } from '@/lib/map/storedMapEvent';
 import type { MapEventPayload } from '@/lib/realtime/protocol';
 import type { AuditExtras, AuditPrev } from '@/types';
@@ -35,8 +35,7 @@ export type AuditBackfillOptions = {
  * the rows that differ, one statement per batch. An interrupted run is resumed by
  * running it again.
  *
- * Writes only the five audit columns, and keeps an `audit` that already holds
- * previous values or jumps.
+ * Writes only the five audit columns, and keeps whatever `audit` already holds.
  */
 export async function runAuditBackfill(
   options: AuditBackfillOptions = {},
@@ -105,7 +104,8 @@ type FilledRow = {
   system_ids: string[];
   changed: string[];
   search_text: string;
-  prev: AuditPrev | null;
+  /** What to add to `audit`. */
+  extras: Pick<AuditExtras, 'prev' | 'tags'> | null;
 };
 
 /** Write the batch's rows whose columns differ. Returns how many there were. */
@@ -116,25 +116,27 @@ async function fillBatch(
   rejected: Record<string, number>,
 ): Promise<number> {
   const readable = events.map((event) => {
-    const recorded = (event.audit as AuditExtras | null)?.prev;
+    const { prev: recorded, tags: recordedTags } = (event.audit ?? {}) as AuditExtras;
     const payload = parseStoredMapEvent(event.payload, recorded);
     if (!payload) {
       history.forget(event.kind, event.payload);
-      return { event, payload, prev: undefined, foldedPrev: undefined };
+      return { event, payload };
     }
     // Previous values recorded at commit time were read from the row itself.
     const folded = history.advance(payload, event.payload as MapEventPayload);
     const foldedPrev = !recorded && Object.keys(folded).length > 0 ? folded : undefined;
-    return { event, payload, prev: recorded ?? foldedPrev, foldedPrev };
+    const prev = recorded ?? foldedPrev;
+    const foldedTags = recordedTags ? undefined : history.tagsOf(auditSystemIds(payload, prev));
+    return { event, payload, prev, tags: recordedTags ?? foldedTags, foldedPrev, foldedTags };
   });
 
-  const systems = await mapSystemNames(
+  const systems = await readMapSystems(
     db,
     new Set(readable.flatMap(({ payload, prev }) => (payload ? auditSystemIds(payload, prev) : []))),
   );
 
   const rows: FilledRow[] = [];
-  for (const { event, payload, prev, foldedPrev } of readable) {
+  for (const { event, payload, prev, tags, foldedPrev, foldedTags } of readable) {
     const key = { id: event.id.toString(), occurred_at: event.at };
     if (!payload) {
       rejected[event.kind] = (rejected[event.kind] ?? 0) + 1;
@@ -146,15 +148,17 @@ async function fillBatch(
           system_ids: [],
           changed: [],
           search_text: event.kind,
-          prev: null,
+          extras: null,
         });
       }
       continue;
     }
-    const columns = eventAuditColumns({ payload, occurredAt: event.occurredAt, prev, systems });
+    const { occurredAt } = event;
+    const columns = eventAuditColumns({ payload, occurredAt, prev, tags, systems });
     if (!columns) continue;
     const isCurrent =
       !foldedPrev &&
+      !foldedTags &&
       event.subjectId === columns.subjectId &&
       event.searchText === columns.searchText &&
       event.systemIds.join() === columns.systemIds.join() &&
@@ -166,7 +170,7 @@ async function fillBatch(
       system_ids: columns.systemIds.map(String),
       changed: columns.changed,
       search_text: columns.searchText,
-      prev: foldedPrev ?? null,
+      extras: foldedPrev || foldedTags ? { prev: foldedPrev, tags: foldedTags } : null,
     });
   }
   if (rows.length === 0) return 0;
@@ -179,12 +183,12 @@ async function fillBatch(
         changed = v.changed,
         search_text = v.search_text,
         audit = CASE
-          WHEN v.prev IS NULL THEN e.audit
-          ELSE coalesce(e.audit, '{}'::jsonb) || jsonb_build_object('prev', v.prev)
+          WHEN v.extras IS NULL THEN e.audit
+          ELSE coalesce(e.audit, '{}'::jsonb) || v.extras
         END
     FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS v(
       id bigint, occurred_at timestamptz, subject_id bigint, system_ids bigint[],
-      changed text[], search_text text, prev jsonb
+      changed text[], search_text text, extras jsonb
     )
     WHERE e.id = v.id
       AND e.occurred_at = v.occurred_at
@@ -237,6 +241,15 @@ class SubjectHistory {
     }
     if (Object.keys(stated).length > 0) this.subjects.set(subject, merge(known, stated));
     return prev;
+  }
+
+  /** The known tags of these systems by id, undefined when there are none. */
+  tagsOf(mapSystemIds: string[]): AuditExtras['tags'] {
+    const tagged = mapSystemIds.flatMap((id) => {
+      const tag = this.subjects.get(`system:${id}`)?.tag;
+      return tag ? [[id, tag] as const] : [];
+    });
+    return tagged.length > 0 ? Object.fromEntries(tagged) : undefined;
   }
 
   /** An unreadable event may have changed anything about its subject. */

@@ -16,6 +16,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/db/client';
 import {
   apCharacter,
+  apMap,
   apMapApiToken,
   apMapEvent,
   apMapSystem,
@@ -29,7 +30,7 @@ import {
   parseAuditQuery,
   parseAuditView,
 } from '@/lib/map/auditQuery';
-import { mapSystemNames, type Tx } from '@/lib/map/mutations/core';
+import { readMapSystems, type Tx } from '@/lib/map/mutations/core';
 import { isPositionOnlyEvent, parseStoredMapEvent } from '@/lib/map/storedMapEvent';
 import type { MapEventKind } from '@/lib/realtime/protocol';
 import type {
@@ -443,7 +444,7 @@ export async function readAuditEvent(params: {
   return {
     row,
     payload: redactPayload(event.payload),
-    audit: audit?.prev ? { prev: audit.prev } : null,
+    audit: audit?.prev || audit?.tags ? { prev: audit.prev, tags: audit.tags } : null,
     // Said of every delete, or its absence would tell that no jumps were stored.
     ...(event.kind === 'connection.delete' && { jumpsHidden: true }),
   };
@@ -476,6 +477,8 @@ export function selectAuditEvents(exec: Pick<Tx, 'select'> = db) {
       payload: apMapEvent.payload,
       // Not the whole column: it can hold hundreds of jumps.
       prev: sql<AuditPrev | null>`${apMapEvent.audit} -> 'prev'`,
+      tags: sql<AuditExtras['tags'] | null>`${apMapEvent.audit} -> 'tags'`,
+      tagScheme: apMap.tagScheme,
       characterId: apMapEvent.characterId,
       isAutomated: isAutomatedEvent,
       characterName: apCharacter.name,
@@ -483,6 +486,7 @@ export function selectAuditEvents(exec: Pick<Tx, 'select'> = db) {
       mainName: mainCharacter.name,
     })
     .from(apMapEvent)
+    .leftJoin(apMap, eq(apMap.id, apMapEvent.mapId))
     .leftJoin(apCharacter, eq(apCharacter.id, apMapEvent.characterId))
     .leftJoin(apUser, eq(apUser.id, apCharacter.userId))
     .leftJoin(mainCharacter, eq(mainCharacter.id, apUser.mainCharacterId))
@@ -499,7 +503,7 @@ export async function toAuditRows(
     payload: parseStoredMapEvent(event.payload, event.prev),
   }));
   const [systems, tokenOwners] = await Promise.all([
-    mapSystemNames(
+    readMapSystems(
       db,
       new Set(
         parsed.flatMap(({ event, payload }) =>
@@ -519,13 +523,19 @@ export async function toAuditRows(
   ]);
 
   return parsed.flatMap(({ event, payload }) => {
-    const { occurredAt, prev } = event;
+    const { occurredAt, prev, tags, tagScheme } = event;
     const tokenOwner =
       !hideActors && payload && 'tokenId' in payload
         ? (tokenOwners.get(payload.tokenId) ?? null)
         : undefined;
     const descriptor = payload
-      ? describeAuditEvent({ payload, occurredAt, prev, names: { systems, tokenOwner } })
+      ? describeAuditEvent({
+          payload,
+          occurredAt,
+          prev,
+          tags,
+          names: { systems, tagScheme, tokenOwner },
+        })
       : describeUnreadable(event);
     if (!descriptor) return [];
     return [

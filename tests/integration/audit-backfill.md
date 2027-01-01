@@ -9,6 +9,7 @@ Gated on `RUN_DB_TESTS=1`. Seeds a synthetic region, constellation and three sys
 - System, connection, signature and note events get all four columns and the previous values folded from earlier events, across batch boundaries.
 - An update with no create before it, a field an old create did not carry, and a type with no wormhole code yield no previous value.
 - A `system.added` without an intel note makes the earlier note unknown; one that carries it makes it known again.
+- Events get the tags their systems had at the time; tags already recorded are kept.
 - A signature update's snapshot informs later events without being reported as its edit.
 - `prev.title` is recorded only on a real rename. A settings save records only what earlier saves determine.
 - An unreadable or missing payload gets kind-only search text, and later events do not trust what it may have changed.
