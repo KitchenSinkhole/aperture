@@ -27,8 +27,8 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const SIG_TTL = 48 * HOUR;
 const WH_MAX_LIFE = 53 * HOUR;
-const EOL_REAP = 276 * MIN;
-const CRITICAL_REAP = 75 * MIN;
+const EOL_REAP = 5 * HOUR;
+const CRITICAL_REAP = 2 * HOUR;
 
 function numberArg(name: string, fallback: number): number {
   const raw = process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];

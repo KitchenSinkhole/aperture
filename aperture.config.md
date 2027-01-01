@@ -71,8 +71,8 @@ A frozen `as const` object exposed as a named export. Grouped by concern:
 
 **Wormhole / signature lifetimes**
 - `WORMHOLE_EOL_NOMINAL_MS` (4h), `WORMHOLE_EOL_CRITICAL_NOMINAL_MS` (1h) — in-game nominal EOL lifetimes; drive the displayed canvas countdown.
-- `WORMHOLE_EOL_LIFETIME_MS` (4h + 15% / 36m buffer), `WORMHOLE_EOL_CRITICAL_LIFETIME_MS` (1h + 15m) — nominal + grace-buffer reap-job purge thresholds. `WORMHOLE_DEFAULT_LIFETIME_MS` (48h) covers the non-EOL default.
-- `WORMHOLE_EXPIRED_LIFETIME_MS` (4h) — reap threshold for a manually-marked `expired` wormhole, measured from `eol_at`; safely longer than the worst-case post-"imminent" in-game lifetime.
+- `WORMHOLE_EOL_LIFETIME_MS` (5h: 4h + 1h buffer), `WORMHOLE_EOL_CRITICAL_LIFETIME_MS` (2h: 1h + 1h buffer) — nominal + grace-buffer reap-job purge thresholds. `WORMHOLE_DEFAULT_LIFETIME_MS` (48h) covers the non-EOL default.
+- `WORMHOLE_EXPIRED_LIFETIME_MS` (1h) — reap threshold for a manually-marked `expired` wormhole, measured from `eol_at`: the same 1h buffer with no guaranteed time left.
 - `SIGNATURE_DEFAULT_TTL_MS` — default `expires_at` offset for new signatures (48 hours).
 
 **Job runtime / instrumentation**

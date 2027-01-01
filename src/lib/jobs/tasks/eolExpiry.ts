@@ -13,9 +13,9 @@ import type { JobModule } from '../registry';
 /**
  * EOL-expiry cron: delete `ap_map_connection` rows that have been
  * end-of-life (`eol_stage <> 'none'`) for longer than the lifetime of their
- * *current* stage — `WORMHOLE_EOL_LIFETIME_MS` (4h 36m) for the `eol` stage,
- * `WORMHOLE_EOL_CRITICAL_LIFETIME_MS` (1h 15m) for the `critical` stage,
- * `WORMHOLE_EXPIRED_LIFETIME_MS` (4h) for the manual `expired` stage (measured
+ * *current* stage — `WORMHOLE_EOL_LIFETIME_MS` (5h) for the `eol` stage,
+ * `WORMHOLE_EOL_CRITICAL_LIFETIME_MS` (2h) for the `critical` stage,
+ * `WORMHOLE_EXPIRED_LIFETIME_MS` (1h) for the manual `expired` stage (measured
  * from `eol_at`, the moment a scout flagged it) — but only on maps where
  * `ap_map.delete_eol_connections = true`. An age-based estimate
  * (`eol_source = 'auto'`) is never reaped: a wrong guess would delete a hole
@@ -27,7 +27,7 @@ import type { JobModule } from '../registry';
  * "expires in X" hint and the actual reap threshold can never drift apart; the
  * SQL `make_interval(secs => …)` site converts ms → seconds and picks the
  * per-stage constant with a `CASE` so a hole escalated to `critical` is reaped
- * on the 1h clock that started at its critical observation.
+ * on the `critical` clock that started at its critical observation.
  *
  * Connections are hard-deleted (CLAUDE.md: wormholes don't come back); attached
  * `ap_map_signature` rows cascade.
