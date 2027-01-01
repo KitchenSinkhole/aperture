@@ -44,7 +44,8 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & { showCloseButton?: boolean }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      {/* Base UI leaves out the backdrop of a dialog opened from another one. */}
+      <DialogOverlay forceRender />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

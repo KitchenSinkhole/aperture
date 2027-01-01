@@ -12,4 +12,5 @@ A backdrop + centered popup card (`max-w-md`) with fade/scale enter-exit transit
 ### Behaviour & Interactions
 - `Dialog` is controllable via base-ui's `open` / `onOpenChange`, or uncontrolled with `defaultOpen`.
 - `DialogContent` takes `showCloseButton` (default `true`).
+- The backdrop also covers the sheet or dialog that a dialog was opened from.
 - Built on the same primitive as `Sheet`; prefer `Sheet` for side panels, `Dialog` for focused confirm/create flows.
