@@ -5,7 +5,7 @@ import { apMapConnection, apMapSignature } from '@/db/schema';
 import type { MapEventPayload } from '@/lib/realtime/protocol';
 import type { ResolvedSigRow } from '@/lib/map/signatureReader';
 import type { SignatureClassKind, SignatureGroupKey } from '@/types';
-import type { ActionResult } from './core';
+import { mutationError, type ActionResult } from './core';
 import { createSignature, updateSignature, deleteSignature } from './signatures';
 import { deleteConnection } from './connections';
 import { assertSystemOnMap } from './tenancy';
@@ -268,6 +268,6 @@ export async function pasteSignatures(
 
     return { ok: true, data: result, eventId: 0 };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Bulk paste failed.' };
+    return { ok: false, error: mutationError(err, 'Bulk paste failed.') };
   }
 }

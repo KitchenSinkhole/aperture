@@ -4,7 +4,7 @@
 // client could accidentally import) AND by the graphile-worker tasks,
 // which run under plain Node via server.ts and would crash on the bare
 // `server-only/index.js` throw (no React `react-server` export condition).
-import { and, eq, inArray, sql, type InferInsertModel } from 'drizzle-orm';
+import { and, DrizzleQueryError, eq, inArray, sql, type InferInsertModel } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apMapEvent, apMapSystem, universeSystem } from '@/db/schema';
 import { getLogger } from '@/lib/log/logger';
@@ -127,8 +127,26 @@ export async function commitMapEvent<K extends MapEventKind>(
     }
     return { ok: true, data: result.payload, eventId: result.eventId };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Mutation failed.' };
+    return { ok: false, error: mutationError(err, 'Mutation failed.') };
   }
+}
+
+/**
+ * What to tell the client about a failed mutation. A failed query's message lists its
+ * parameters, which can hold the pilot ids of `audit.jumps`, so it is never returned,
+ * and the log gets it without them.
+ */
+export function mutationError(err: unknown, fallback: string): string {
+  if (err instanceof DrizzleQueryError) {
+    const cause = err.cause as (Error & { code?: string }) | undefined;
+    log.error('map mutation query failed', {
+      err: cause?.message,
+      code: cause?.code,
+      query: err.query,
+    });
+    return 'The change could not be saved. Please try again.';
+  }
+  return err instanceof Error ? err.message : fallback;
 }
 
 type AuditColumns = Pick<
