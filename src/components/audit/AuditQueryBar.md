@@ -23,10 +23,11 @@ One chip per filter and per free-text phrase, excluded filters in red as "not <k
 - Ending the text with `actor:`, `system:` or `sig:` suggests values from the view's range, requested after a pause in typing. The heading says which text they match, because those for a shorter text stay until the next ones are asked for. While one is chosen the list does not change.
 - The arrow keys choose a suggestion and Enter or a click adds it, with the exclusion typed in front. Other typed text stays in the field. Without a chosen suggestion, Enter takes the text as typed, so partial values can be searched for.
 - The panel opens on typing, a click in the field or an arrow key. It closes on Escape, on Enter and when the field loses focus.
+- `/` pressed elsewhere on the page moves the focus to the field.
 - While actors are hidden, a notice says that actor filters are unavailable, their chips are dimmed, and no actor suggestions are requested. If `actorsHidden` is null, the bar finds out with a request of its own once `actor:` is typed, and holds actor suggestions back until the answer.
 
 ### Depends On
-- `useAuditData` (`useAuditSuggestions`, `useAuditActorsHidden`), `AuditTable` (`EditAuditQuery`), `@/lib/map/auditQuery`, `@/components/ui/button`
+- `useAuditData` (`useAuditSuggestions`, `useAuditActorsHidden`), `useAuditShortcuts`, `AuditTable` (`EditAuditQuery`), `@/lib/map/auditQuery`, `@/components/ui/button`
 
 ### Local State
 - `draft`: typed text that is not in the query yet.

@@ -5,6 +5,8 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLogRow, AuditSummary } from '@/types';
 
+const routerPush = vi.hoisted(() => vi.fn<(href: string) => void>());
+
 // Next.js makes `useSearchParams` follow `history` calls; so does this stand-in.
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react');
@@ -19,7 +21,9 @@ vi.mock('next/navigation', async () => {
     });
     return () => methods.forEach((name, i) => (window.history[name] = originals[i]!));
   };
+  const router = { push: routerPush };
   return {
+    useRouter: () => router,
     useSearchParams: () => {
       const read = () => window.location.search;
       const search = useSyncExternalStore(subscribe, read, read);
@@ -30,8 +34,7 @@ vi.mock('next/navigation', async () => {
 vi.mock('next/link', async () => {
   const { createElement } = await import('react');
   return {
-    default: ({ href, children }: { href: string; children?: React.ReactNode }) =>
-      createElement('a', { href }, children),
+    default: (props: React.ComponentProps<'a'>) => createElement('a', props),
   };
 });
 
@@ -501,9 +504,9 @@ describe('AuditConsole', () => {
     await open('?event=2');
     expect(bodyRows()).toHaveLength(1);
     expect(bodyRows()[0]!.textContent).toContain('3 signatures');
-    expect(bodyRows()[0]!.hasAttribute('data-selected')).toBe(true);
+    expect(bodyRows()[0]!.hasAttribute('data-open')).toBe(true);
     await click('Expand 3 events');
-    expect(bodyRows().map((tr) => tr.hasAttribute('data-selected'))).toEqual([
+    expect(bodyRows().map((tr) => tr.hasAttribute('data-open'))).toEqual([
       false,
       false,
       true,
@@ -511,6 +514,430 @@ describe('AuditConsole', () => {
     ]);
     await click('Collapse 3 events');
     expect(bodyRows()).toHaveLength(1);
+  });
+
+  describe('row menu and keyboard', () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    beforeEach(() => {
+      writeText.mockClear();
+      routerPush.mockClear();
+      vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
+      answer = serveRows([event(3), event(2), event(1)]);
+    });
+
+    /** Answers with these rows, and with the details of each. */
+    const serveRows =
+      (rows: AuditLogRow[], extra: object = {}): typeof answer =>
+      (route) => {
+        if (route === 'summary') return { ok: true, data: { ...SUMMARY, ...extra } };
+        const page = { ...ok(rows).data, ...extra };
+        if (!route.startsWith('events/')) return { ok: true, data: page };
+        const row = rows.find(({ id }) => route === `events/${id}`)!;
+        return { ok: true, data: { row, payload: {}, audit: null, now: page.now, ...extra } };
+      };
+
+    /** Press a key where the focus is. jsdom does not click a focused button on Enter. */
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      act(async () => {
+        const target = document.activeElement as HTMLElement;
+        const down = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        if (target.dispatchEvent(down) && key === 'Enter' && target !== document.body) {
+          target.click();
+        }
+      });
+    const selected = () => {
+      const marked = bodyRows().filter((tr) => tr.hasAttribute('data-selected'));
+      expect(marked.length).toBeLessThanOrEqual(1);
+      return marked[0]?.querySelector('button')!.getAttribute('aria-label') ?? null;
+    };
+    const details = (id: number) => `Open details of event ${id}`;
+    const menu = () => document.body.querySelector<HTMLElement>('[role=menu]:not([data-closed])');
+    const items = () =>
+      [...(menu()?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])].map(
+        (item) => item.firstElementChild!.textContent,
+      );
+    const pick = (label: string) =>
+      act(async () =>
+        [...menu()!.querySelectorAll<HTMLElement>('[role=menuitem]')]
+          .find((item) => item.firstElementChild!.textContent === label)!
+          .click(),
+      );
+    const copied = () => writeText.mock.calls.at(-1)![0];
+
+    it('moves with J and K, opens with Enter and closes with Esc', async () => {
+      await open();
+      expect(selected()).toBeNull();
+      await press('j');
+      expect(selected()).toBe(details(3));
+      await press('k');
+      expect(selected()).toBe(details(3));
+      await press('J');
+      await press('j');
+      await press('j');
+      expect(selected()).toBe(details(1));
+      expect(scrollIntoView).toHaveBeenCalledTimes(5);
+      expect(params().has('event')).toBe(false);
+
+      await press('Enter');
+      expect(params().get('event')).toBe('1');
+      await press('k');
+      expect(params().get('event')).toBe('1');
+      await press('Enter');
+      expect(params().get('event')).toBe('2');
+      await press('Escape');
+      expect(params().has('event')).toBe(false);
+      expect(selected()).toBe(details(2));
+      // The focus can be lost with what had it. The selection is not.
+      (document.activeElement as HTMLElement).blur();
+      await press('Enter');
+      expect(params().get('event')).toBe('2');
+    });
+
+    it('presses the selected row with Enter, not what was clicked before', async () => {
+      await open();
+      const sort = [...container.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Newest first',
+      )!;
+      sort.focus();
+      await press('j');
+      await press('Enter');
+      expect(Object.fromEntries(params())).toEqual({ event: '3' });
+      // A control that has the focus keeps its Enter.
+      sort.focus();
+      await press('Enter');
+      expect(Object.fromEntries(params())).toEqual({ event: '3', sort: 'asc' });
+      await press('Escape');
+      sort.focus();
+      await press('Enter');
+      expect(window.location.search).toBe('');
+    });
+
+    it('goes on from a clicked row, and from the event in the URL', async () => {
+      await open('?event=2');
+      await press('j');
+      expect(selected()).toBe(details(1));
+      await click(details(3));
+      await press('j');
+      expect(selected()).toBe(details(2));
+    });
+
+    it('steps through bursts, and opens them with Enter', async () => {
+      const at = '2026-12-31T20:00:00.000Z';
+      const burst = [3, 2, 1].map((id) => event(id, { occurredAt: at }));
+      answer = serveRows([event(4), ...burst]);
+      await open('?event=2');
+      expect(selected()).toBe('Expand 3 events');
+      await press('k');
+      await press('j');
+      await press('Enter');
+      expect(selected()).toBe('Collapse 3 events');
+      await press('j');
+      expect(selected()).toBe(details(3));
+      await press('c');
+      expect(copied()).toContain('Added signature SIG-3 in J105961');
+      await press('k');
+      await press('Enter');
+      expect(selected()).toBe('Expand 3 events');
+
+      // A burst is no single event to link to, and here no single thing to trace.
+      await press('l');
+      await press('t');
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(routerPush).not.toHaveBeenCalled();
+      await press('c');
+      expect(copied()).toBe(
+        '2026-12-31 20:00:00.000 EVE · Sable Rourke as Sable Alt · Added 3 signatures · J105961 · one paste · 0 ms',
+      );
+      await click('Actions for 3 events');
+      expect(items()).toEqual([
+        'Show ±5 min around this',
+        'Only Sable Rourke',
+        'Exclude Sable Rourke',
+        'Only system J105961',
+        'Copy row as text',
+      ]);
+    });
+
+    it('offers the pivots of a row, without opening its details', async () => {
+      await open('?tz=local');
+      await click('Actions for event 2');
+      expect(items()).toEqual([
+        'Trace this signature',
+        'Show ±5 min around this',
+        'Only Sable Rourke',
+        'Exclude Sable Rourke',
+        'Only system J105961',
+        'Copy link to this event',
+        'Copy row as text',
+      ]);
+      expect(menu()!.querySelector('a')!.getAttribute('href')).toBe(
+        '/map/7/audit/trace/signature/92?tz=local',
+      );
+      expect(selected()).toBe(details(2));
+      expect(params().has('event')).toBe(false);
+      await pick('Copy link to this event');
+      expect(menu()).toBeNull();
+      expect(new URL(copied()).search).toBe('?tz=local&event=2');
+      expect(params().has('event')).toBe(false);
+    });
+
+    const rightClick = (row: number) =>
+      act(async () => {
+        // The browser takes the focus away when the press lands on plain text.
+        (document.activeElement as HTMLElement).blur();
+        bodyRows()[row]!.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+        );
+      });
+    /** Click a button as a mouse does, which gives it the focus first. */
+    const mouseClick = async (label: string) => {
+      const button = [...container.querySelectorAll('button')].find(
+        (b) => b.textContent === label || b.getAttribute('aria-label') === label,
+      )!;
+      button.focus();
+      await click(label);
+    };
+    /** Long enough for a menu to take the focus, or to be gone and give it back. */
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    it('opens the menu on a right click', async () => {
+      await open();
+      await rightClick(1);
+      expect(items()).toHaveLength(7);
+      expect(selected()).toBe(details(2));
+    });
+
+    it.each([
+      ['its button', () => mouseClick('Actions for event 2')],
+      ['a right click', () => rightClick(1)],
+    ])(
+      'opens the details with Enter after a menu from %s',
+      async (_, openMenu) => {
+        const closings = [
+          () => press('Escape'),
+          () => press('c'),
+          () => pick('Copy row as text'),
+          () =>
+            act(async () => {
+              const init = { bubbles: true, pointerType: 'mouse' };
+              document.body.dispatchEvent(new PointerEvent('pointerdown', init));
+            }),
+        ];
+        for (const close of closings) {
+          await open();
+          // Popups used before, whose buttons are still there to take the focus.
+          await mouseClick('Actions for event 3');
+          await settle();
+          await pick('Copy row as text');
+          await mouseClick('Custom');
+          await settle();
+          await press('Escape');
+          await settle();
+
+          await openMenu();
+          // A context menu takes no press outside it for its first half second.
+          await act(() => new Promise((resolve) => setTimeout(resolve, 550)));
+          expect(menu()!.contains(document.activeElement)).toBe(true);
+          await close();
+          expect(menu()).toBeNull();
+          // At once, and when the menu has faded out.
+          await press('Enter');
+          expect(params().get('event')).toBe('2');
+          await press('Escape');
+          await settle();
+          await press('Enter');
+          expect(params().get('event')).toBe('2');
+          expect(menu()).toBeNull();
+          await press('Escape');
+        }
+      },
+      20_000,
+    );
+
+    it('leaves the focus where it went while the menu faded out', async () => {
+      await open();
+      await rightClick(1);
+      await settle();
+      await press('Escape');
+      await press('/');
+      await settle();
+      expect(document.activeElement).toBe(bar());
+    });
+
+    it('offers only what applies to the row', async () => {
+      const unknown = { kind: 'system' as const, label: 'unknown system' };
+      answer = serveRows([
+        event(3, { source: 'automation', actor: null, targets: [unknown] }),
+        event(2, { subjectType: 'map', subjectId: null, kind: 'map.update', targets: [] }),
+        event(1, {
+          subjectType: 'connection',
+          kind: 'connection.create',
+          targets: [
+            { kind: 'system', label: 'J160318' },
+            { kind: 'system', label: 'J105961' },
+          ],
+        }),
+      ]);
+      await open('?q=');
+      await click('Actions for event 3');
+      expect(items().slice(2)).toEqual([
+        'Only automation',
+        'Exclude automation',
+        'Copy link to this event',
+        'Copy row as text',
+      ]);
+      await pick('Copy row as text');
+      await click('Actions for event 2');
+      expect(items()[0]).toBe('Show ±5 min around this');
+      expect(items()).toHaveLength(5);
+      await pick('Copy row as text');
+      await click('Actions for event 1');
+      expect(items()[0]).toBe('Trace this connection');
+      expect(items().filter((label) => label!.startsWith('Only system'))).toEqual([
+        'Only system J160318',
+        'Only system J105961',
+      ]);
+    });
+
+    it('names no pilot while Blackout hides them', async () => {
+      answer = serveRows([event(1, { actor: undefined })], { actorsHidden: true });
+      await open();
+      await press('j');
+      await press('f');
+      await press('x');
+      expect(window.location.search).toBe('');
+      await press('c');
+      expect(copied()).toBe(
+        '2026-12-31 20:01:00.007 EVE · Hidden · Added signature SIG-1 in J105961',
+      );
+      await click('Actions for event 1');
+      expect(items()).toEqual([
+        'Trace this signature',
+        'Show ±5 min around this',
+        'Only system J105961',
+        'Copy link to this event',
+        'Copy row as text',
+      ]);
+    });
+
+    it('acts on the selected row with the keys of the menu', async () => {
+      await open('?q=actor%3AKet+system%3Ahek');
+      await press('j');
+      await press('j');
+      await press('t');
+      expect(routerPush.mock.calls).toEqual([['/map/7/audit/trace/signature/92']]);
+      await press('l');
+      expect(new URL(copied()).searchParams.get('event')).toBe('2');
+      await press('f');
+      expect(params().get('q')).toBe('system:hek actor:"Sable Rourke"');
+      // The list was read anew, and the selection went along.
+      expect(selected()).toBe(details(2));
+      await press('x');
+      expect(params().get('q')).toBe('system:hek -actor:"Sable Rourke"');
+      await press('a');
+      expect(Object.fromEntries(params())).toMatchObject({
+        q: '',
+        from: '2026-12-31T19:57:00.007Z',
+        to: '2026-12-31T20:07:00.007Z',
+      });
+    });
+
+    it('acts on the row of an open menu with its keys', async () => {
+      await open();
+      await press('j');
+      await click('Actions for event 1');
+      await act(async () =>
+        menu()!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 't', bubbles: true, cancelable: true }),
+        ),
+      );
+      expect(routerPush.mock.calls).toEqual([['/map/7/audit/trace/signature/91']]);
+      expect(menu()).toBeNull();
+    });
+
+    it('narrows to one system in place of others', async () => {
+      await open('?q=system%3Ahek+-system%3Ajita+rota');
+      await click('Actions for event 2');
+      await pick('Only system J105961');
+      expect(params().get('q')).toBe('system:J105961 rota');
+    });
+
+    it('copies changes and notes, on one line', async () => {
+      answer = serveRows([
+        event(1, {
+          subjectType: 'connection',
+          action: 'changed',
+          verb: 'Changed',
+          noun: 'connection',
+          targets: [
+            { kind: 'system', label: 'J160318' },
+            { kind: 'system', label: 'J105961' },
+          ],
+          changes: [
+            { key: 'mass', label: 'mass', from: 'stable', to: 'critical' },
+            { key: 'eol', label: 'EOL', from: null, to: 'yes' },
+          ],
+          note: 'seen\ntwice',
+        }),
+      ]);
+      await open();
+      await press('j');
+      await press('c');
+      expect(copied()).toBe(
+        '2026-12-31 20:01:00.007 EVE · Sable Rourke as Sable Alt · Changed connection J160318 ↔ J105961 · mass stable → critical, EOL yes · seen twice',
+      );
+    });
+
+    it('focuses the query bar with /, where keys only type', async () => {
+      await open('?event=2');
+      await press('/');
+      expect(document.activeElement).toBe(bar());
+      for (const key of ['j', 'x', '/', 'Escape']) await press(key);
+      expect(selected()).toBe(details(2));
+      expect(Object.fromEntries(params())).toEqual({ event: '2' });
+      expect(document.activeElement).toBe(bar());
+    });
+
+    it('leaves key combinations and held-down keys alone', async () => {
+      await open('?event=2');
+      await press('c', { ctrlKey: true });
+      await press('x', { metaKey: true });
+      await press('f', { altKey: true });
+      await press('c', { repeat: true });
+      expect(writeText).not.toHaveBeenCalled();
+      expect(window.location.search).toBe('?event=2');
+      await press('j', { repeat: true });
+      expect(selected()).toBe(details(1));
+    });
+
+    it.each(['Export', 'Custom', 'Actions for event 1'])(
+      'does nothing while "%s" is open, whose Esc leaves the details open',
+      async (label) => {
+        const isPopupOpen = () =>
+          !!document.body.querySelector(
+            '[role=dialog]:not([data-closed]), [role=menu]:not([data-closed])',
+          );
+        await open('?event=2');
+        await click(label);
+        expect(isPopupOpen()).toBe(true);
+        const before = selected();
+        (document.activeElement as HTMLElement).blur();
+        for (const key of ['j', 'x', '/']) await press(key);
+        expect(selected()).toBe(before);
+        expect(window.location.search).toBe('?event=2');
+
+        await press('Escape');
+        expect(isPopupOpen()).toBe(false);
+        expect(params().get('event')).toBe('2');
+        await press('Escape');
+        expect(params().has('event')).toBe(false);
+      },
+    );
   });
 
   it('names no pilot while actors are hidden', async () => {
@@ -1005,6 +1432,32 @@ describe('AuditConsole', () => {
       expect(text()).not.toContain('1 new event');
     });
 
+    it.each([
+      ['desc', 'k'],
+      ['asc', 'j'],
+    ])(
+      'scrolls to where new events join on reaching the newest row, sorted %s',
+      async (sort, key) => {
+        await open(`?sort=${sort}`);
+        await goLive();
+        await scrollAway();
+        const press = () =>
+          act(async () =>
+            window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })),
+          );
+        await click('Open details of event 1');
+        if (sort === 'asc') await click('Open details of event 2');
+        scrollIntoView.mockClear();
+        await press();
+        const scrolledTo = scrollIntoView.mock.contexts as Element[];
+        // The row, and then the mark that decides whether new events may join.
+        expect(scrolledTo).toHaveLength(2);
+        expect(scrolledTo[0]!.textContent).toContain('SIG-2');
+        expect(scrolledTo[1]!.closest('table')).toBeNull();
+        expect(scrolledTo[1]!.hasAttribute('aria-hidden')).toBe(true);
+      },
+    );
+
     it('adds rows at the end of a list sorted oldest first', async () => {
       await open('?sort=asc');
       await goLive();
@@ -1184,6 +1637,36 @@ describe('AuditConsole', () => {
         await wait(0.5 * MINUTE);
         expect(shown()).toEqual(['17', '8', '3']);
         expect(totals()).toEqual([3, 3]);
+      });
+
+      it.each([
+        ['', ['8', '3'], '3'],
+        ['&sort=asc', ['3', '8'], '3'],
+      ])('moves on from an open event that left the list (%s)', async (sort, left, next) => {
+        await open(`?range=15m${sort}`);
+        await reachEnd();
+        await goLive();
+        await reachEnd();
+        await click('Open details of event 1');
+        await wait(6.5 * MINUTE);
+        expect(shown()).toEqual(left);
+        expect(params().get('event')).toBe('1');
+        const selected = () =>
+          bodyRows()
+            .filter((tr) => tr.hasAttribute('data-selected'))
+            .map((tr) => /SIG-(\d+)/.exec(tr.textContent ?? '')?.[1]);
+        expect(selected()).toEqual([]);
+        const press = (key: string) =>
+          act(async () => {
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+          });
+        // Nothing is selected to act on.
+        await press('x');
+        expect(params().has('q')).toBe(false);
+        await press(sort ? 'j' : 'k');
+        expect(selected()).toEqual([next]);
+        await press(sort ? 'j' : 'k');
+        expect(selected()).toEqual(['8']);
       });
 
       it('holds the window while the list is scrolled away', async () => {

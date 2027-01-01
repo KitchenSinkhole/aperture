@@ -30,4 +30,4 @@ The event in words, its kind and id, its time in both zones, age, actor and sour
 - While actors are hidden the actor reads "Hidden", the actor buttons are absent, and a removed connection says that its jumps are hidden during Blackout.
 
 ### Depends On
-- `useAuditData` (`useAuditEvent`), `AuditTable` (`targetSeparator`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`), `@/lib/map/auditTraceView` (`auditTraceHref`)
+- `useAuditData` (`useAuditEvent`), `AuditTable` (`eventTitle`), `AuditRowMenu` (`auditActorEdits`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`), `@/lib/map/auditTraceView` (`auditTraceHref`)

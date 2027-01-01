@@ -65,6 +65,11 @@ Keeps rows and window, and forgets `waiting`. `readUpTo` goes back to the end of
 
 ---
 
+### isNewer(a, b): boolean
+Whether `a` comes after `b` in the log, by `occurredAt` and then `id`.
+
+---
+
 ### withAnswer(reading: AuditReading, id: number, actorsHidden: boolean): AuditReading
 Records what an answer to reading `id` says about hidden actors. If it disagrees with an earlier one, the next reading begins. Returns the same object for an older `id` or when nothing changes.
 

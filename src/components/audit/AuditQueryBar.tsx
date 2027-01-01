@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { Search, X } from 'lucide-react';
 import type { EditAuditQuery } from '@/components/audit/AuditTable';
+import { useAuditShortcuts } from '@/components/audit/useAuditShortcuts';
 import { useAuditActorsHidden, useAuditSuggestions } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import {
@@ -95,6 +96,11 @@ export function AuditQueryBar({
 
   const problems = [...errors, ...draftErrors];
   const hasQuery = query.filters.length > 0 || query.text.length > 0 || errors.length > 0;
+
+  useAuditShortcuts((key) => {
+    if (key === '/') inputRef.current?.focus();
+    return key === '/';
+  });
 
   const type = (text: string) => {
     setDraft(text);

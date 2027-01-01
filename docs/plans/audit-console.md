@@ -307,7 +307,7 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 
 ## Stage 17 — Row menu and keyboard
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 735d6cca
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
 **References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`, `src/lib/map/auditTraceView.md` (`auditTraceHref` gives the address of a trace, or null where there is none)
 **Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far; its "Copy link to this event" goes through `onCopyLink`, which the row menu can share: `copyLink({ event })` in `AuditConsole.tsx` links to any event in the current view), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
@@ -343,6 +343,8 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 13 and 15:** under Blackout as a restricted viewer, no pilot name appears in the log, the detail panel, the trace or an export, and no jump appears in the trace or the detail panel.
 - **Stage 16:** export a view as CSV and as JSON from the browser. Both save as files while the page stays, and the CSV opens in the spreadsheet you use with its columns apart and `→` and accented names intact. "Copy link to this view" and "Copy link to this event", pasted into a new tab, open the same view.
 - **Stage 16:** name a note `;=1+1`, export a view that lists it as CSV, and open the file with a double click in an Excel that uses `;` as list separator (Polish or German settings). The text shows as `'=1+1` and no cell shows `2`.
+- **Stage 17:** open a row's menu from its button and by right click, near the bottom and right edges too: it reads like the row menu of `Controls.dc.html` and stays on the screen. Hold `J` past the bottom of the screen: the list scrolls along, loads more, and the selected row is easy to tell from the one whose details are open.
+- **Stage 17:** with details open, open the time picker, then the Export menu, and press `Esc` in each: the popup closes and the details stay; a second `Esc` closes them. The automated tests cannot reproduce the order in which a browser updates the page between two listeners.
 - **Stage 18:** right-click a system and a connection on the map and open History for each.
 
 ## Notes
@@ -445,3 +447,5 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 16: a copied link carries a preset as a preset, as the address bar does, so opened a day later it shows another window; the menu says so. The event's details open regardless. Pinning the preset to two instants was rejected, because the link would then not reopen the same view (another range selected, no Live). A custom range or a zoom gives a fixed link.
 - Stage 16: the export menu asks for its own count when it opens, because while Live is on the page's counts can trail the list by half a minute or a histogram bar.
 - Stage 16: the CSV is separated by commas. An Excel whose regional settings use `;` for lists (Polish, German) does not split it at the commas on a double click: a line stays in one cell, or breaks at the `;` between two targets or changes or in typed text. So a formula has to be neutralised after a `;`, tab or line break inside a cell too, not only at its start. Importing it through Data > From Text/CSV works.
+- Stage 17: the selection of `J` and `K` is apart from the open event, and the details do not follow it. Following would request an event and rewrite the URL for every repeat of a held key, and browsers limit how often a page may do the latter.
+- Stage 17: the row menu leaves out "Only removed connections" of `Controls.dc.html`, because the `Done when` does not list it. The facets do the same in two clicks.

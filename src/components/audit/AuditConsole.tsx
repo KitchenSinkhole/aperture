@@ -19,8 +19,14 @@ import { MAX_LOADED_ROWS } from '@/components/audit/auditFeedState';
 import { AuditFacets } from '@/components/audit/AuditFacets';
 import { AuditQueryBar } from '@/components/audit/AuditQueryBar';
 import { AuditZoneSwitch } from '@/components/audit/AuditRangePicker';
-import { AuditTable, type EditAuditQuery } from '@/components/audit/AuditTable';
+import { Kbd } from '@/components/audit/AuditRowMenu';
+import {
+  AuditTable,
+  type AuditSelection,
+  type EditAuditQuery,
+} from '@/components/audit/AuditTable';
 import { AuditTimeControls } from '@/components/audit/AuditTimeControls';
+import { useAuditShortcuts } from '@/components/audit/useAuditShortcuts';
 import { useAuditFeed, useAuditReading, useAuditSummary } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import { groupAuditBursts } from '@/lib/map/auditBursts';
@@ -86,15 +92,20 @@ function showAround(iso: string) {
   updateView({ q: '', range: { ...auditSpanAround(iso, AROUND_MINUTES), zoomedFrom } });
 }
 
-/** Copy a link that reopens the view, with a change made to it. */
-async function copyLink(change: Partial<AuditView> = {}) {
+async function copyText(text: string, what: 'link' | 'row') {
   try {
-    await navigator.clipboard.writeText(`${window.location.origin}${addressOf(change)}`);
-    toast.success('Link copied.');
+    await navigator.clipboard.writeText(text);
+    toast.success(what === 'link' ? 'Link copied.' : 'Row copied.');
   } catch {
-    toast.error('Could not copy the link.');
+    toast.error(`Could not copy the ${what}.`);
   }
 }
+
+/** Copy a link that reopens the view, with a change made to it. */
+const copyLink = (change: Partial<AuditView> = {}) =>
+  copyText(`${window.location.origin}${addressOf(change)}`, 'link');
+
+const copyEventLink = (event: string) => void copyLink({ event });
 
 const openEvent = (event: string | null) => updateView({ event }, { replace: true });
 
@@ -227,6 +238,17 @@ function AuditLog({
 }) {
   const { rows } = feed;
   const listKey = `${reading.id} ${feedParams}`;
+  const openRow = rows.find((row) => row.id === view.event) ?? null;
+  // Lives through changes of the view, so that the next list goes on from the same place.
+  const [selection, setSelection] = useState<AuditSelection | null>(null);
+  if (selection === null && openRow) {
+    setSelection({ id: openRow.id, occurredAt: openRow.occurredAt, isBurst: false });
+  }
+  useAuditShortcuts((key) => {
+    if (key !== 'escape' || view.event === null) return false;
+    openEvent(null);
+    return true;
+  });
   const groups = useMemo(
     () => (view.group ? groupAuditBursts(rows) : rows.map((row) => [row])),
     [rows, view.group],
@@ -245,6 +267,20 @@ function AuditLog({
           )}
           {rows.length > 0 &&
             ` · ${rows.length.toLocaleString('en-US')} loaded in ${count(groups.length, 'row')}`}
+        </p>
+        <p className="flex items-center gap-3 text-xs text-muted-foreground max-xl:hidden">
+          <span>
+            <Kbd>/</Kbd> search
+          </span>
+          <span>
+            <Kbd>J</Kbd> <Kbd>K</Kbd> move
+          </span>
+          <span>
+            <Kbd>Enter</Kbd> details
+          </span>
+          <span>
+            <Kbd>Esc</Kbd> close
+          </span>
         </p>
         <div className="ml-auto flex gap-2">
           <AuditExportMenu
@@ -274,7 +310,10 @@ function AuditLog({
         {/* A new view starts at its first row, with every burst closed. */}
         <AuditList
           key={listKey}
+          mapId={mapId}
           view={view}
+          selection={selection}
+          onSelect={setSelection}
           groups={groups}
           feed={feed}
           onStartOver={reading.reload}
@@ -287,10 +326,10 @@ function AuditLog({
             ask={reading.ask}
             eventId={view.event}
             tz={view.tz}
-            loadedRow={rows.find((row) => row.id === view.event) ?? null}
+            loadedRow={openRow}
             onEditQuery={editQuery}
             onShowAround={showAround}
-            onCopyLink={(event) => void copyLink({ event })}
+            onCopyLink={copyEventLink}
             onClose={() => openEvent(null)}
           />
         )}
@@ -300,12 +339,18 @@ function AuditLog({
 }
 
 function AuditList({
+  mapId,
   view,
+  selection,
+  onSelect,
   groups,
   feed,
   onStartOver,
 }: {
+  mapId: string;
   view: AuditView;
+  selection: AuditSelection | null;
+  onSelect: (selection: AuditSelection) => void;
   groups: AuditLogRow[][];
   feed: ReturnType<typeof useAuditFeed>;
   onStartOver: () => void;
@@ -380,11 +425,20 @@ function AuditList({
       )}
       <div className="overflow-x-auto rounded-lg border border-border bg-card/50">
         <AuditTable
+          mapId={mapId}
           groups={groups}
+          isNewestFirst={isNewestFirst}
           tz={view.tz}
-          selectedId={view.event}
-          onSelect={openEvent}
+          openId={view.event}
+          selection={selection}
+          onSelect={onSelect}
+          onOpen={openEvent}
           onEditQuery={editQuery}
+          onShowAround={showAround}
+          onCopyLink={copyEventLink}
+          onCopyText={(text) => void copyText(text, 'row')}
+          // Live holds the list until the marker shows, which is a little beyond the row.
+          onReachNewest={() => markerRef.current?.scrollIntoView({ block: 'nearest' })}
         />
       </div>
       {/* Outside the scroll box above, which would cut off the observer's margin. */}

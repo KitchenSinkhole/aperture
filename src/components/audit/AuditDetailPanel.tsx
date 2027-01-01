@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
-import { targetSeparator, type EditAuditQuery } from '@/components/audit/AuditTable';
+import { auditActorEdits } from '@/components/audit/AuditRowMenu';
+import { eventTitle, type EditAuditQuery } from '@/components/audit/AuditTable';
 import { useAuditEvent, type useAuditReading } from '@/components/audit/useAuditData';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { duration } from '@/lib/map/auditDescribe';
-import { auditActorFilter, withAuditFilter } from '@/lib/map/auditQuery';
 import { auditClock, localUtcOffset } from '@/lib/map/auditTime';
 import { auditTraceHref } from '@/lib/map/auditTraceView';
 import type { AuditLogRow, AuditView } from '@/types';
@@ -120,13 +120,6 @@ export function AuditDetailPanel({
   );
 }
 
-function eventTitle({ verb, noun, subjectType, targets }: AuditLogRow): string {
-  const named = targets
-    .map(({ kind, label }) => (kind === 'title' ? `“${label}”` : label))
-    .join(` ${targetSeparator(subjectType)} `);
-  return [verb, noun, named].filter(Boolean).join(' ');
-}
-
 function fullClock(iso: string, tz: AuditView['tz']): string {
   const { date, time, ms } = auditClock(iso, tz);
   return `${date} ${time}.${ms}`;
@@ -163,32 +156,15 @@ function ActorFacts({ row: { source, actor } }: { row: AuditLogRow }) {
 }
 
 function ActorButtons({ row, onEditQuery }: { row: AuditLogRow; onEditQuery: EditAuditQuery }) {
-  const only = auditActorFilter(row);
-  const exclude = auditActorFilter(row, true);
-  if (!only || !exclude) return null;
+  const edits = auditActorEdits(row);
+  if (!edits) return null;
   const who = row.source === 'automation' ? 'automation' : 'this actor';
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() =>
-          onEditQuery((query) => ({
-            ...query,
-            filters: [
-              ...query.filters.filter(({ key }) => key !== 'actor' && key !== 'source'),
-              only,
-            ],
-          }))
-        }
-      >
+      <Button variant="outline" size="sm" onClick={() => onEditQuery(edits.only)}>
         Only {who}
       </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => onEditQuery((query) => withAuditFilter(query, exclude))}
-      >
+      <Button variant="outline" size="sm" onClick={() => onEditQuery(edits.exclude)}>
         Exclude {who}
       </Button>
     </>

@@ -364,8 +364,10 @@ function isBeyondOldest({ rows, sort, isCut, nextCursor }: AuditFeedState, row: 
 
 const positionOf = ({ occurredAt, id }: AuditLogRow) => auditCursor({ occurredAt, id });
 
+type AuditPosition = Pick<AuditLogRow, 'occurredAt' | 'id'>;
+
 /** The log's order: by time, then by id. Instants are all written alike, so text compares. */
-function isNewer(a: AuditLogRow, b: AuditLogRow): boolean {
+export function isNewer(a: AuditPosition, b: AuditPosition): boolean {
   return a.occurredAt === b.occurredAt ? BigInt(a.id) > BigInt(b.id) : a.occurredAt > b.occurredAt;
 }
 
