@@ -1360,6 +1360,55 @@ export type AuditDescriptor = {
   systemIds: string[];
 };
 
+// Audit console query and view (src/lib/map/auditQuery.ts).
+
+/** Who made a change; automation means the event has no acting character. */
+export type AuditSource = 'pilot' | 'automation';
+
+/** One `key:value` term of an audit query. */
+export type AuditFilter = { exclude: boolean } & (
+  | { key: 'actor' | 'system' | 'sig'; value: string }
+  | { key: 'type'; value: AuditSubjectType }
+  | { key: 'action'; value: AuditAction }
+  | { key: 'field'; value: AuditFieldKey }
+  | { key: 'source'; value: AuditSource }
+);
+
+export type AuditFilterKey = AuditFilter['key'];
+
+/**
+ * Filters with the same key are OR, different keys are AND, exclusions are AND,
+ * and every `text` entry must match.
+ */
+export type AuditQuery = {
+  filters: AuditFilter[];
+  /** Free-text words and quoted phrases, in the case they were typed. */
+  text: string[];
+};
+
+/** A part of an audit query or URL that could not be read. */
+export type AuditQueryError = {
+  /** The offending part as written. */
+  token: string;
+  message: string;
+};
+
+export type AuditRangePreset = '15m' | '1h' | '3h' | '6h' | '24h' | '3d' | '7d' | '30d' | 'all';
+
+/** A preset counted back from now, or two ISO instants in UTC. */
+export type AuditRange = { preset: AuditRangePreset } | { from: string; to: string };
+
+/** Everything the audit page encodes in its URL. */
+export type AuditView = {
+  /** The query string as typed. */
+  q: string;
+  range: AuditRange;
+  sort: 'desc' | 'asc';
+  tz: 'eve' | 'local';
+  /** Id of the event whose detail panel is open. */
+  event: string | null;
+};
+
 // ESI client decoded-response types.
 export type {
   EsiStatus,

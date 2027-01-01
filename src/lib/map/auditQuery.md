@@ -1,0 +1,54 @@
+## auditQuery.ts
+
+**Purpose:** Pure functions that parse the audit console's query string into typed filters and back, and encode the whole view to and from URL parameters.
+**File:** `src/lib/map/auditQuery.ts`
+
+Imports neither `server-only` nor the DB client, so the page and the API routes share it. Its types (`AuditQuery`, `AuditFilter`, `AuditQueryError`, `AuditRange`, `AuditView`) live in `src/types/index.ts`.
+
+---
+
+### parseAuditQuery(q: string): { query: AuditQuery; errors: AuditQueryError[] }
+Splits a query into `key:value` filters and free text. Never throws.
+
+**Returns:** `query` with every part that parsed, and one `{ token, message }` per part that did not. A rejected part is absent from `query`, so a query with errors must not be run: it would match more than was asked for.
+
+**Grammar:**
+- Keys, and the values of `type`, `action`, `source` and `field`, are case-insensitive. `field` takes a canonical key or its display label and yields the key.
+- `actor`, `system`, `sig` and free text keep the case they were typed in. Lower-case them before matching.
+- A quoted value may contain spaces, `\"` and `\\`. A quote opens only at the start of a word or right after `key:`; elsewhere it is literal.
+- Quoted free text is one phrase and is never read as a filter: `"is:flagged"` searches for that text.
+- `-` excludes filters only. On free text it is a literal character, so `-331` finds part of a signature ID.
+- A word is read as a filter when a letter-led name precedes its first colon, so `20:06` is free text and `https://...` is an unknown key.
+- Errors: unknown key, missing value, a value outside a closed list, unclosed quote.
+- Repeated terms are kept as written.
+
+---
+
+### serializeAuditQuery(query: AuditQuery): string
+The canonical string: filters first, then free text, quoted only where needed. Parsing it gives the same `AuditQuery`.
+
+---
+
+### parseAuditView(params: Pick<URLSearchParams, 'get'>): { view: AuditView; errors: AuditQueryError[] }
+Reads `q`, `range` or `from` + `to`, `sort`, `tz` and `event`. An unreadable parameter is reported and its default stands in `view`.
+
+- An absent `q` gives `AUDIT_DEFAULT_QUERY`; an empty `q` stays empty, meaning no filters. `view.q` is the raw string, whose own errors come from `parseAuditQuery`.
+- With no range parameter the range is the last 24 hours; unbounded is `range=all`.
+- `from` and `to` win over `range`. Both are required, must carry `Z` or an offset, and are normalised to UTC. A range that ends before it starts is an error.
+
+---
+
+### serializeAuditView(view: AuditView): URLSearchParams
+The view's parameters with defaults omitted. An empty query is written as `q=`.
+
+---
+
+### auditRangeBounds(range: AuditRange, now: Date): { from: Date | null; to: Date | null }
+The instants a range covers, with null for an open end. A preset counts back from `now` and has no upper bound; `all` has neither bound.
+
+---
+
+### Constants
+- `AUDIT_DEFAULT_QUERY`: `-source:automation`.
+- `AUDIT_DEFAULT_PRESET`: `24h`.
+- `AUDIT_RANGE_PRESETS`: every preset, shortest first, `all` last.

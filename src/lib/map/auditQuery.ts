@@ -1,0 +1,262 @@
+import { z } from 'zod';
+import { AUDIT_FIELD_LABELS } from '@/lib/map/auditDescribe';
+import type {
+  AuditAction,
+  AuditFieldKey,
+  AuditFilter,
+  AuditFilterKey,
+  AuditQuery,
+  AuditQueryError,
+  AuditRange,
+  AuditRangePreset,
+  AuditSource,
+  AuditSubjectType,
+  AuditView,
+} from '@/types';
+
+// No `import 'server-only'` and no DB client: the audit page parses the same query
+// string in the browser that the API routes parse on the server.
+
+/** The query a URL without a `q` parameter stands for. */
+export const AUDIT_DEFAULT_QUERY = '-source:automation';
+export const AUDIT_DEFAULT_PRESET: AuditRangePreset = '24h';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Length of each preset; null is unbounded. */
+const PRESET_MS: Record<AuditRangePreset, number | null> = {
+  '15m': 15 * MINUTE,
+  '1h': HOUR,
+  '3h': 3 * HOUR,
+  '6h': 6 * HOUR,
+  '24h': DAY,
+  '3d': 3 * DAY,
+  '7d': 7 * DAY,
+  '30d': 30 * DAY,
+  all: null,
+};
+export const AUDIT_RANGE_PRESETS = Object.keys(PRESET_MS) as AuditRangePreset[];
+
+// Records rather than arrays, so a member missing from the union fails to compile.
+const keysOf = <K extends string>(record: Record<K, true>) => Object.keys(record) as K[];
+const FILTER_KEYS = keysOf<AuditFilterKey>({
+  actor: true,
+  system: true,
+  sig: true,
+  type: true,
+  action: true,
+  field: true,
+  source: true,
+});
+const SUBJECT_TYPES = keysOf<AuditSubjectType>({
+  system: true,
+  connection: true,
+  signature: true,
+  note: true,
+  map: true,
+  access: true,
+});
+const ACTIONS = keysOf<AuditAction>({ added: true, changed: true, removed: true });
+const SOURCES = keysOf<AuditSource>({ pilot: true, automation: true });
+const FIELD_KEYS = Object.keys(AUDIT_FIELD_LABELS) as AuditFieldKey[];
+
+const KEY_PREFIX = '(-?)([a-z]\\w*):';
+/** A word that would read as `key:value` if it were not quoted. */
+const LOOKS_LIKE_FILTER = new RegExp(`^${KEY_PREFIX}`, 'i');
+/**
+ * One token: an optional `key:` prefix, then a quoted or a plain value. Inside
+ * quotes `\"` and `\\` are escapes and any other backslash is literal.
+ * Groups: 1 `-`, 2 key, 3 quoted text, 4 closing quote, 5 plain text.
+ */
+const TOKEN = new RegExp(
+  `(?:${KEY_PREFIX})?(?:"((?:[^"\\\\]|\\\\["\\\\]|\\\\(?!["\\\\]))*)("?)|(\\S*))`,
+  'iy',
+);
+
+/**
+ * Parse a query string. `query` holds every part that parsed; each part that did
+ * not is in `errors` and nowhere else, so a caller must not run a query that came
+ * back with errors.
+ */
+export function parseAuditQuery(q: string): { query: AuditQuery; errors: AuditQueryError[] } {
+  const query: AuditQuery = { filters: [], text: [] };
+  const errors: AuditQueryError[] = [];
+
+  let at = 0;
+  for (;;) {
+    while (at < q.length && /\s/.test(q[at]!)) at += 1;
+    if (at >= q.length) return { query, errors };
+
+    TOKEN.lastIndex = at;
+    const match = TOKEN.exec(q)!;
+    at = TOKEN.lastIndex;
+
+    const [token, minus, key, quoted, closing, plain] = match;
+    const value = (quoted?.replace(/\\(["\\])/g, '$1') ?? plain ?? '').trim();
+
+    if (quoted !== undefined && !closing) {
+      errors.push({ token, message: 'Missing closing quote.' });
+    } else if (key === undefined) {
+      if (value) query.text.push(value);
+    } else {
+      const result = toFilter(key.toLowerCase(), value, minus === '-');
+      if (typeof result === 'string') errors.push({ token, message: result });
+      else query.filters.push(result);
+    }
+  }
+}
+
+/** The canonical query string of a parsed query: filters first, then free text. */
+export function serializeAuditQuery({ filters, text }: AuditQuery): string {
+  return [
+    ...filters.map(
+      (f) => `${f.exclude ? '-' : ''}${f.key}:${quoteIf(needsQuotes(f.value), f.value)}`,
+    ),
+    ...text.map((t) => quoteIf(needsQuotes(t) || LOOKS_LIKE_FILTER.test(t), t)),
+  ].join(' ');
+}
+
+/**
+ * Read a view from URL parameters. A parameter that cannot be read is reported in
+ * `errors` and leaves its default in `view`. The query string is carried as typed;
+ * parse `view.q` for its own errors.
+ */
+export function parseAuditView(params: Pick<URLSearchParams, 'get'>): {
+  view: AuditView;
+  errors: AuditQueryError[];
+} {
+  const errors: AuditQueryError[] = [];
+
+  const read = <T extends string>(name: string, allowed: readonly T[], fallback: T): T => {
+    const raw = params.get(name);
+    if (raw === null) return fallback;
+    const value = allowed.find((a) => a === raw);
+    if (value !== undefined) return value;
+    errors.push({ token: `${name}=${raw}`, message: `Use one of: ${allowed.join(', ')}.` });
+    return fallback;
+  };
+
+  const instant = (name: string): string | null => {
+    const raw = params.get(name);
+    if (raw === null) {
+      errors.push({ token: name, message: 'A custom range needs both "from" and "to".' });
+      return null;
+    }
+    const iso = toInstant(raw);
+    if (iso === null) {
+      errors.push({
+        token: `${name}=${raw}`,
+        message: 'Not a valid time. Use the form 2026-12-31T20:06:41Z.',
+      });
+    }
+    return iso;
+  };
+
+  let range: AuditRange = { preset: read('range', AUDIT_RANGE_PRESETS, AUDIT_DEFAULT_PRESET) };
+  if (params.get('from') !== null || params.get('to') !== null) {
+    const from = instant('from');
+    const to = instant('to');
+    if (from !== null && to !== null) {
+      if (from <= to) range = { from, to };
+      else errors.push({ token: `from=${from}`, message: 'The range ends before it starts.' });
+    }
+  }
+
+  const sort = read('sort', ['desc', 'asc'], 'desc');
+  const tz = read('tz', ['eve', 'local'], 'eve');
+
+  let event = params.get('event');
+  if (event !== null && !/^\d+$/.test(event)) {
+    errors.push({ token: `event=${event}`, message: 'Not an event id.' });
+    event = null;
+  }
+
+  return { view: { q: params.get('q') ?? AUDIT_DEFAULT_QUERY, range, sort, tz, event }, errors };
+}
+
+/** The URL parameters of a view, defaults omitted. An empty query is written as `q=`. */
+export function serializeAuditView({ q, range, sort, tz, event }: AuditView): URLSearchParams {
+  const params = new URLSearchParams();
+  if (q !== AUDIT_DEFAULT_QUERY) params.set('q', q);
+  if (!('preset' in range)) {
+    params.set('from', range.from);
+    params.set('to', range.to);
+  } else if (range.preset !== AUDIT_DEFAULT_PRESET) {
+    params.set('range', range.preset);
+  }
+  if (sort !== 'desc') params.set('sort', sort);
+  if (tz !== 'eve') params.set('tz', tz);
+  if (event !== null) params.set('event', event);
+  return params;
+}
+
+/** The instants a range covers. Null is an open end: a preset never has an upper bound. */
+export function auditRangeBounds(
+  range: AuditRange,
+  now: Date,
+): { from: Date | null; to: Date | null } {
+  if (!('preset' in range)) return { from: new Date(range.from), to: new Date(range.to) };
+  const length = PRESET_MS[range.preset];
+  return { from: length === null ? null : new Date(now.getTime() - length), to: null };
+}
+
+/** The filter, or the message saying why there is none. */
+function toFilter(key: string, value: string, exclude: boolean): AuditFilter | string {
+  const known = FILTER_KEYS.find((k) => k === key);
+  if (known === undefined) {
+    return `Unknown filter "${key}". Use ${FILTER_KEYS.join(', ')}, or put the text in quotes to search for it.`;
+  }
+  if (!value) return `"${key}:" needs a value right after the colon.`;
+
+  const lower = value.toLowerCase();
+  switch (known) {
+    case 'actor':
+    case 'system':
+    case 'sig':
+      return { key: known, value, exclude };
+    case 'type': {
+      const type = SUBJECT_TYPES.find((t) => t === lower);
+      return type ? { key: known, value: type, exclude } : oneOf(known, value, SUBJECT_TYPES);
+    }
+    case 'action': {
+      const action = ACTIONS.find((a) => a === lower);
+      return action ? { key: known, value: action, exclude } : oneOf(known, value, ACTIONS);
+    }
+    case 'source': {
+      const source = SOURCES.find((s) => s === lower);
+      return source ? { key: known, value: source, exclude } : oneOf(known, value, SOURCES);
+    }
+    case 'field': {
+      const field = FIELD_KEYS.find(
+        (k) => k === lower || AUDIT_FIELD_LABELS[k].toLowerCase() === lower,
+      );
+      return field ? { key: known, value: field, exclude } : oneOf(known, value, FIELD_KEYS);
+    }
+    default:
+      return known satisfies never;
+  }
+}
+
+function oneOf(key: AuditFilterKey, value: string, allowed: readonly string[]): string {
+  return `"${value}" is not a ${key}. Use one of: ${allowed.join(', ')}.`;
+}
+
+function needsQuotes(value: string): boolean {
+  return /\s|^"/.test(value);
+}
+
+function quoteIf(quote: boolean, value: string): string {
+  return quote ? `"${value.replace(/["\\]/g, '\\$&')}"` : value;
+}
+
+const isoInstant = z.iso.datetime({ offset: true });
+
+/** Normalised to UTC milliseconds, so two instants compare as strings. */
+function toInstant(raw: string): string | null {
+  if (!isoInstant.safeParse(raw).success) return null;
+  const date = new Date(raw);
+  // Year 0 is valid ISO, but Postgres refuses it.
+  return date.getTime() >= 0 ? date.toISOString() : null;
+}

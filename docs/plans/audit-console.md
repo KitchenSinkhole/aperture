@@ -110,14 +110,16 @@ One query string, typed or built from chips.
 
 All routes sit under `/api/map/[mapId]/audit/`, are read-only, and are gated by `audit_view` through `requireMapCapability`.
 
+"The view" below means the URL parameters `q`, `range` or `from` + `to`, and `sort`, read with `parseAuditView`, so a request and a page URL mean the same thing: no range is the last 24 hours, `range=all` is unbounded, an absent `q` hides automation. Presets are resolved against the server's clock. A parameter or query that comes back with errors is refused with 400, never run without the broken part.
+
 | Route | Returns |
 |---|---|
-| `GET events` | one keyset page for `q`, `from`, `to`, `sort`, `cursor`, `limit` (max 200): `{ rows, nextCursor, now, actorsHidden? }`. An `after` cursor returns only rows newer than it, for the live tail. |
+| `GET events` | one keyset page for the view plus `cursor` and `limit` (max 200): `{ rows, nextCursor, now, actorsHidden? }`. An `after` cursor returns only rows newer than it, for the live tail. |
 | `GET events/[eventId]` | one event with its stored payload and `audit` extras, for the detail panel |
-| `GET summary` | for the same filters: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots } }`. Each facet's counts are computed with that facet's own key left out of the filter. |
-| `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` + the range: `[{ value, label, hint, count }]` |
+| `GET summary` | for the view: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots } }`. Each facet's counts are computed with that facet's own key left out of the filter. |
+| `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` (here the text typed so far, not a query) + the range: `[{ value, label, hint, count }]` |
 | `GET trace` | the lifespan of `type` + `id`, see below |
-| `GET export` | the current filters as `format=csv` or `json`, 10,000 events at most |
+| `GET export` | the view as `format=csv` or `json`, 10,000 events at most |
 
 A row is the descriptor plus `id`, `occurredAt`, `kind`, `source` and, unless actors are hidden, `actor: { mainId, mainName, actingId, actingName }`.
 
@@ -201,7 +203,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 7 — Query grammar
 **Mode:** Execute
-**Status:** todo
+**Status:** done — c5a6f97e
 **Goal:** One pure module parses a query string into typed filters, serializes it back, and encodes the whole view to and from URL parameters.
 **References:** the Query grammar, Time and Page and URL sections above
 **Touches:** `src/lib/map/auditQuery.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/unit/audit-query.test.ts` (+ `.md`)
@@ -213,7 +215,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** `GET events` and `GET events/[eventId]` serve structured rows for any query, range and sort direction.
 **References:** `src/lib/map/audit.md` (the layer being superseded; reuse its account-main roll-up), `src/lib/map/storedMapEvent.md` (read payloads with `parseStoredMapEvent` and leave out drags with `isPositionOnlyEvent`, not with the schema and the exclusion in `audit.ts`), `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/app/api/map/utils.md`, `src/lib/auth/blackout.md`
 **Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/[eventId]/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-feed.test.ts` (+ `.md`)
-**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored, free text does not match a pilot name and the event detail of a `connection.delete` returns its jumps without pilot ids; a token event names the token's owner, resolved at read time, unless actors are hidden; an event stored in an older payload shape renders its descriptor, and one that cannot be read at all still appears, named by its kind; the existing dialog and its route still work; lint, typecheck and build pass.
+**Done when:** integration tests show that a system name finds the signature and connection events in that system, that a wormhole type, a changed value and a field label each find their rows, that `actor:` matches a main through its alt, that exclusions and repeated keys combine as specified, that both sort directions page without gaps or repeats, that `after` returns only newer rows, and that with actors hidden the rows carry no actor, `actor:` is ignored, free text does not match a pilot name and the event detail of a `connection.delete` returns its jumps without pilot ids; that a malformed instant or an unknown key gets a 400; a token event names the token's owner, resolved at read time, unless actors are hidden; an event stored in an older payload shape renders its descriptor, and one that cannot be read at all still appears, named by its kind; the existing dialog and its route still work; lint, typecheck and build pass.
 
 ## Stage 9 — Summary and suggestions
 **Mode:** Execute
@@ -344,3 +346,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 6b: every site that deletes an `ap_map_connection` row now records its jumps, except a map purge (the `map-purge` cron and `adminPurgeMap`), which deletes the map's events with it, and the demo seed scripts, which delete whole demo maps. Nothing deletes `ap_map_system` rows outside a map delete, so that cascade loses no jumps.
 - Stage 6b, for Stages 8 and 13: a system removal commits its `connection.delete` events before its `system.removed`, but the `system.removed` has the smallest event id of the group, because its id is allocated first. Page and tail on `(occurred_at, id)`, never on `id` alone.
 - Stage 6b: the abyssal links are read with `FOR UPDATE` because group delete removes systems in parallel requests. Without it, removing both ends of one link fails one of the two removals with "Connection not found on map."
+- Stage 7, for Stages 10 and 11: `parseAuditQuery` leaves a broken part out of `query`, so adding or removing a filter by parse, edit and serialize deletes what the user was still typing. Edit filters that way only when there are no errors, or keep the unfinished text out of the string being edited.
+- Stage 7 review, for Stage 8: an all-digit `event` id can overflow `bigint`, and a NUL character in `q` passes the parser but Postgres text refuses it; neither may end as a 500. View instants are cut to milliseconds, so if `to` is inclusive an event later within that millisecond is missed: decide the bound and document it.
+- Stage 7 review, for Stages 10 and 11: build `field:` chips from `change.key`, not `change.label`, since some labels shown in a row (a single map toggle, `bubble at <system>`) are not canonical. Skip empty values when building a filter: `actor:` with no value is a parse error. `-"two words"` is read as literal text, not as an exclusion.

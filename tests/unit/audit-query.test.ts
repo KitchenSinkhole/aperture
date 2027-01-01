@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AUDIT_DEFAULT_QUERY,
+  AUDIT_RANGE_PRESETS,
+  auditRangeBounds,
+  parseAuditQuery,
+  parseAuditView,
+  serializeAuditQuery,
+  serializeAuditView,
+} from '@/lib/map/auditQuery';
+import { AUDIT_FIELD_LABELS } from '@/lib/map/auditDescribe';
+import type { AuditFieldKey, AuditQuery, AuditView } from '@/types';
+
+function parsed(q: string): AuditQuery {
+  const { query, errors } = parseAuditQuery(q);
+  expect(errors, q).toEqual([]);
+  return query;
+}
+
+function errorTokens(q: string): string[] {
+  return parseAuditQuery(q).errors.map((e) => e.token);
+}
+
+function view(search: string): AuditView {
+  const result = parseAuditView(new URLSearchParams(search));
+  expect(result.errors, search).toEqual([]);
+  return result.view;
+}
+
+const DEFAULT_VIEW: AuditView = {
+  q: AUDIT_DEFAULT_QUERY,
+  range: { preset: '24h' },
+  sort: 'desc',
+  tz: 'eve',
+  event: null,
+};
+
+describe('parseAuditQuery', () => {
+  it('reads every key', () => {
+    expect(
+      parsed('actor:Sable system:J105961 sig:HJK type:note action:added field:mass source:pilot'),
+    ).toEqual({
+      filters: [
+        { key: 'actor', value: 'Sable', exclude: false },
+        { key: 'system', value: 'J105961', exclude: false },
+        { key: 'sig', value: 'HJK', exclude: false },
+        { key: 'type', value: 'note', exclude: false },
+        { key: 'action', value: 'added', exclude: false },
+        { key: 'field', value: 'mass', exclude: false },
+        { key: 'source', value: 'pilot', exclude: false },
+      ],
+      text: [],
+    });
+  });
+
+  it('reads quoted values, with escapes', () => {
+    expect(parsed('actor:"Sable Rourke" rolled').filters).toEqual([
+      { key: 'actor', value: 'Sable Rourke', exclude: false },
+    ]);
+    expect(parsed('system:"the \\"back\\" door \\\\ C:\\x"').filters[0]!.value).toBe(
+      'the "back" door \\ C:\\x',
+    );
+    expect(parsed('system:5"').filters[0]!.value).toBe('5"');
+  });
+
+  it('excludes filters, not free text', () => {
+    expect(parsed('-source:automation -actor:"Sable Rourke" -331')).toEqual({
+      filters: [
+        { key: 'source', value: 'automation', exclude: true },
+        { key: 'actor', value: 'Sable Rourke', exclude: true },
+      ],
+      text: ['-331'],
+    });
+  });
+
+  it('keeps repeated keys in order', () => {
+    expect(parsed('type:system type:note -type:map').filters).toEqual([
+      { key: 'type', value: 'system', exclude: false },
+      { key: 'type', value: 'note', exclude: false },
+      { key: 'type', value: 'map', exclude: true },
+    ]);
+  });
+
+  it('collects free text anywhere, with quoted phrases whole', () => {
+    expect(parsed('  B274 type:note "combat site"\tHek ')).toEqual({
+      filters: [{ key: 'type', value: 'note', exclude: false }],
+      text: ['B274', 'combat site', 'Hek'],
+    });
+    expect(parsed('20:06 "is:flagged"').text).toEqual(['20:06', 'is:flagged']);
+    expect(parsed('')).toEqual({ filters: [], text: [] });
+    expect(parsed(' "" ')).toEqual({ filters: [], text: [] });
+  });
+
+  it('ignores case in keys and closed values only', () => {
+    expect(parsed('TYPE:Note Actor:Sable HEK')).toEqual({
+      filters: [
+        { key: 'type', value: 'note', exclude: false },
+        { key: 'actor', value: 'Sable', exclude: false },
+      ],
+      text: ['HEK'],
+    });
+  });
+
+  it('takes every field by key and by label', () => {
+    for (const [key, label] of Object.entries(AUDIT_FIELD_LABELS) as [AuditFieldKey, string][]) {
+      const expected = [{ key: 'field', value: key, exclude: false }];
+      expect(parsed(`field:${key}`).filters).toEqual(expected);
+      expect(parsed(`field:"${label}"`).filters).toEqual(expected);
+    }
+  });
+
+  it('reports unknown keys and keeps them out of the query', () => {
+    const { query, errors } = parseAuditQuery('is:unusual -who:"Sable Rourke" constructor:x Hek');
+    expect(errors.map((e) => e.token)).toEqual([
+      'is:unusual',
+      '-who:"Sable Rourke"',
+      'constructor:x',
+    ]);
+    expect(errors[0]!.message).toContain('Unknown filter "is"');
+    expect(query).toEqual({ filters: [], text: ['Hek'] });
+  });
+
+  it('reports missing values, values outside a closed list and unclosed quotes', () => {
+    expect(errorTokens('actor: Sable')).toEqual(['actor:']);
+    expect(errorTokens('actor:""')).toEqual(['actor:""']);
+    expect(errorTokens('type:wormhole action:add source:bot field:colour')).toEqual([
+      'type:wormhole',
+      'action:add',
+      'source:bot',
+      'field:colour',
+    ]);
+    expect(errorTokens('type:note actor:"Sable Ro')).toEqual(['actor:"Sable Ro']);
+    expect(errorTokens('"combat site\\"')).toEqual(['"combat site\\"']);
+  });
+});
+
+describe('serializeAuditQuery', () => {
+  it('writes filters first and quotes only where needed', () => {
+    expect(serializeAuditQuery(parsed('hek  actor:"Sable" -FIELD:"leads to" system:"A B"'))).toBe(
+      'actor:Sable -field:leads_to system:"A B" hek',
+    );
+    expect(serializeAuditQuery(parsed(AUDIT_DEFAULT_QUERY))).toBe(AUDIT_DEFAULT_QUERY);
+    expect(serializeAuditQuery({ filters: [], text: [] })).toBe('');
+  });
+
+  it('round-trips awkward values as filters and as free text', () => {
+    const values = [
+      'Hek',
+      'Sable Rourke',
+      '"',
+      '"quoted"',
+      'a"b',
+      'a "b" c',
+      '\\',
+      'end\\',
+      'two words\\',
+      '\\"',
+      '-',
+      '-x',
+      '-"x y"',
+      'is:x',
+      '-type:note',
+      'type:',
+      '20:06',
+      'non\u00a0breaking',
+      "O'Neill",
+    ];
+    for (const a of values) {
+      for (const b of values) {
+        const query: AuditQuery = {
+          filters: [
+            { key: 'actor', value: a, exclude: true },
+            { key: 'system', value: b, exclude: false },
+          ],
+          text: [b, a],
+        };
+        expect(parsed(serializeAuditQuery(query))).toEqual(query);
+      }
+    }
+  });
+});
+
+describe('audit view parameters', () => {
+  it('tells an absent q from an empty one', () => {
+    expect(view('')).toEqual(DEFAULT_VIEW);
+    expect(view('q=')).toEqual({ ...DEFAULT_VIEW, q: '' });
+    expect(serializeAuditView(DEFAULT_VIEW).toString()).toBe('');
+    expect(serializeAuditView({ ...DEFAULT_VIEW, q: '' }).toString()).toBe('q=');
+  });
+
+  it('round-trips a full view', () => {
+    const full: AuditView = {
+      q: 'actor:"Sable Rourke" -source:automation 50% a+b&c=d',
+      range: { from: '2026-12-31T19:00:00.000Z', to: '2026-12-31T20:30:00.000Z' },
+      sort: 'asc',
+      tz: 'local',
+      event: '2031211',
+    };
+    expect(view(serializeAuditView(full).toString())).toEqual(full);
+  });
+
+  it('round-trips every preset', () => {
+    expect(AUDIT_RANGE_PRESETS).toEqual(['15m', '1h', '3h', '6h', '24h', '3d', '7d', '30d', 'all']);
+    for (const preset of AUDIT_RANGE_PRESETS) {
+      const params = serializeAuditView({ ...DEFAULT_VIEW, range: { preset } });
+      expect(params.get('range')).toBe(preset === '24h' ? null : preset);
+      expect(view(params.toString()).range).toEqual({ preset });
+    }
+  });
+
+  it('prefers from and to over a preset, normalised to UTC', () => {
+    const params = new URLSearchParams({
+      range: '7d',
+      from: '2026-12-31T20:00:00+01:00',
+      to: '2026-12-31T20:30:00Z',
+    });
+    const { range } = view(params.toString());
+    expect(range).toEqual({ from: '2026-12-31T19:00:00.000Z', to: '2026-12-31T20:30:00.000Z' });
+    expect(serializeAuditView({ ...DEFAULT_VIEW, range }).has('range')).toBe(false);
+  });
+
+  it.each([
+    'yesterday',
+    '',
+    '2026-12-31',
+    '2026-12-31T20:00:00',
+    '2026-02-30T20:00:00Z',
+    '2026-12-31T25:00:00Z',
+    '1798747200000',
+    '0000-01-01T00:00:00Z',
+  ])('rejects %j as an instant', (bad) => {
+    const good = '2026-12-31T20:00:00Z';
+    for (const [from, to, token] of [
+      [bad, good, `from=${bad}`],
+      [good, bad, `to=${bad}`],
+    ] as const) {
+      const result = parseAuditView(new URLSearchParams({ from, to }));
+      expect(result.errors.map((e) => e.token)).toEqual([token]);
+      expect(result.view.range).toEqual({ preset: '24h' });
+    }
+  });
+
+  it('rejects half a range and a reversed one', () => {
+    const half = parseAuditView(new URLSearchParams({ from: '2026-12-31T20:00:00Z' }));
+    expect(half.errors.map((e) => e.token)).toEqual(['to']);
+    const reversed = parseAuditView(
+      new URLSearchParams({ from: '2026-12-31T20:00:00Z', to: '2026-12-31T19:00:00Z' }),
+    );
+    expect(reversed.errors).toHaveLength(1);
+    expect(reversed.view.range).toEqual({ preset: '24h' });
+  });
+
+  it('reports other unreadable parameters and falls back to their defaults', () => {
+    const result = parseAuditView(new URLSearchParams('range=2w&sort=up&tz=utc&event=abc'));
+    expect(result.errors.map((e) => e.token)).toEqual([
+      'range=2w',
+      'sort=up',
+      'tz=utc',
+      'event=abc',
+    ]);
+    expect(result.view).toEqual(DEFAULT_VIEW);
+  });
+});
+
+describe('auditRangeBounds', () => {
+  const now = new Date('2027-01-01T12:00:00.000Z');
+
+  it('counts a preset back from now and leaves it open-ended', () => {
+    expect(auditRangeBounds({ preset: '15m' }, now)).toEqual({
+      from: new Date('2027-01-01T11:45:00.000Z'),
+      to: null,
+    });
+    expect(auditRangeBounds({ preset: '30d' }, now).from).toEqual(
+      new Date('2026-12-02T12:00:00.000Z'),
+    );
+    expect(auditRangeBounds({ preset: 'all' }, now)).toEqual({ from: null, to: null });
+  });
+
+  it('uses a custom range as given', () => {
+    const range = { from: '2026-12-31T19:00:00.000Z', to: '2026-12-31T20:30:00.000Z' };
+    expect(auditRangeBounds(range, now)).toEqual({
+      from: new Date(range.from),
+      to: new Date(range.to),
+    });
+  });
+});
