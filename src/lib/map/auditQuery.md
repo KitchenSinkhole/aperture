@@ -103,5 +103,6 @@ An ISO instant with `Z` or an offset as UTC with milliseconds, or null when it i
 ### Constants
 - `AUDIT_DEFAULT_QUERY`: `-source:automation`.
 - `AUDIT_DEFAULT_PRESET`: `24h`.
+- `AUDIT_EXPORT_LIMIT`: the most events one export holds.
 - `AUDIT_RANGE_PRESETS`: every preset, shortest first, `all` last.
 - `AUDIT_SUGGEST_KEYS`: the filter keys whose values the log can suggest.

@@ -121,7 +121,7 @@ All routes sit under `/api/map/[mapId]/audit/`, are read-only, and are gated by 
 | `GET summary` | for the view: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots }, now, actorsHidden? }`. Each facet's counts are computed with that facet's own key left out of the filter: `type`, `action`, `source` for `automation` (a number of events) and `actor` for `pilots` (a number of different actors, null while actors are hidden). Buckets start at the range's start; an open end is `now`. |
 | `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` (here the text typed so far, not a query) + the range: `[{ value, label, hint, count }]`, 10 at most, only values with events in the range. `count` is what `key:value` alone finds there, so it can exceed what the rest of the query leaves |
 | `GET trace` | the lifespan of `type` + `id`, see below. `signatures=off` leaves out the linked signatures, `nearby=on` adds everything in the end systems: `{ subject, summary, events, isNearbyCapped, stints, connection, people?, now, actorsHidden? }` |
-| `GET export` | the view as `format=csv` or `json`, 10,000 events at most |
+| `GET export` | the view as a file, `format=csv` or `json` (required), 10,000 events at most, the first in the view's order. JSON is `{ now, actorsHidden?, isComplete, rows }`; the CSV cannot say that it was cut off, the menu does |
 
 A row is the descriptor plus `id`, `occurredAt`, `kind`, `source` and, unless actors are hidden, `actor: { mainId, mainName, actingId, actingName }`, which is null for automation. An event whose payload cannot be read is a row with its kind as `verb`, an empty `noun`, and no subject id, targets or changes.
 
@@ -299,7 +299,7 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 
 ## Stage 16 — Export and links
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 3a59f639
 **Goal:** The current view exports as CSV or JSON, and a view or a single event can be copied as a link.
 **References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md` (`queryAuditLog` does not cap `limit`), `src/components/audit/useAuditData.md` (`window`), `src/lib/map/auditTraceView.md` (`auditLogHref`; its `auditEventHref` drops the filters, which a link to an event in the current view must not)
 **Touches:** `src/app/api/map/[mapId]/audit/export/route.ts` (+ `.md`), `src/components/audit/AuditExportMenu.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`), `tests/integration/audit-export.test.ts` (+ `.md`)
@@ -310,8 +310,8 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 **Status:** todo
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
 **References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`, `src/lib/map/auditTraceView.md` (`auditTraceHref` gives the address of a trace, or null where there is none)
-**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
-**Done when:** with Live on, which can take the open event out of the list, `J` and `K` still move to a row; the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus or the time picker is open, whose own `Esc` leaves the details open; lint, typecheck and build pass.
+**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far; its "Copy link to this event" goes through `onCopyLink`, which the row menu can share: `copyLink({ event })` in `AuditConsole.tsx` links to any event in the current view), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**Done when:** with Live on, which can take the open event out of the list, `J` and `K` still move to a row; the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus or the time picker or the export menu is open, whose own `Esc` leaves the details open; lint, typecheck and build pass.
 
 ## Stage 18 — History links from the map
 **Mode:** Execute
@@ -341,6 +341,8 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 15:** the trace page reads like `Trace.dc.html`, and its lanes, markers and time labels line up, also for a life of several weeks. The automated tests lay nothing out.
 - **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
 - **Stage 13 and 15:** under Blackout as a restricted viewer, no pilot name appears in the log, the detail panel, the trace or an export, and no jump appears in the trace or the detail panel.
+- **Stage 16:** export a view as CSV and as JSON from the browser. Both save as files while the page stays, and the CSV opens in the spreadsheet you use with its columns apart and `→` and accented names intact. "Copy link to this view" and "Copy link to this event", pasted into a new tab, open the same view.
+- **Stage 16:** name a note `;=1+1`, export a view that lists it as CSV, and open the file with a double click in an Excel that uses `;` as list separator (Polish or German settings). The text shows as `'=1+1` and no cell shows `2`.
 - **Stage 18:** right-click a system and a connection on the map and open History for each.
 
 ## Notes
@@ -440,3 +442,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 15: the gate test of both audit pages is in `title-delegation`, which needs `RUN_DB_TESTS=1`, so CI skips it like every other permission test.
 - Stage 15: its `Done when` named the hidden state for a dormant connection only and asked only for a notice on a capped `nearby` list. A signature whose system is off the map keeps its row and is hidden too, and no pause may be claimed where nearby events were not loaded: before the oldest one kept, or before a connection began, which its signatures' scans can precede.
 - Stage 15 review, not planned in any stage: for a life of a few minutes the axis labels repeat, because they show no seconds; a jump of a very light ship reads "0 kt", because `formatWormholeMass` rounds to whole kilotonnes.
+- Stage 16: a copied link carries a preset as a preset, as the address bar does, so opened a day later it shows another window; the menu says so. The event's details open regardless. Pinning the preset to two instants was rejected, because the link would then not reopen the same view (another range selected, no Live). A custom range or a zoom gives a fixed link.
+- Stage 16: the export menu asks for its own count when it opens, because while Live is on the page's counts can trail the list by half a minute or a histogram bar.
+- Stage 16: the CSV is separated by commas. An Excel whose regional settings use `;` for lists (Polish, German) does not split it at the commas on a double click: a line stays in one cell, or breaks at the `;` between two targets or changes or in typed text. So a formula has to be neutralised after a `;`, tab or line break inside a cell too, not only at its start. Importing it through Data > From Text/CSV works.

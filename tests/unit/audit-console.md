@@ -10,6 +10,7 @@
 - Filters from actor, system and signature clicks, and from the detail panel's actor buttons.
 - The detail panel links to the trace of its event's subject, and not for a map event.
 - The detail panel says when Blackout hides a connection's jumps.
+- The export menu: how many events it says, also above the limit, for none and when counting fails; the window of its files, which Live does not move while it is open; and copied links to the view and to the open event.
 - A burst as one row that opens and marks the selected event it hides.
 - The query bar: typed filters and words become chips that can be removed, a typed error requests nothing, unreadable parts of a shared query are kept until left out, and a refused query shows the API's errors.
 - Facets toggle their filters and show the summary's counts.

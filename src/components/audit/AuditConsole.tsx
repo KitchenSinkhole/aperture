@@ -12,7 +12,9 @@ import {
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowDown, ArrowDownUp, ArrowUp } from 'lucide-react';
+import { toast } from 'sonner';
 import { AuditDetailPanel } from '@/components/audit/AuditDetailPanel';
+import { AuditExportMenu } from '@/components/audit/AuditExportMenu';
 import { MAX_LOADED_ROWS } from '@/components/audit/auditFeedState';
 import { AuditFacets } from '@/components/audit/AuditFacets';
 import { AuditQueryBar } from '@/components/audit/AuditQueryBar';
@@ -48,11 +50,16 @@ export interface AuditConsoleProps {
   mapName: string;
 }
 
-/** Change the view in the URL, which is the only place it is kept. */
-function updateView(change: Partial<AuditView>, { replace = false } = {}) {
+/** The address of the view in the URL, with a change made to it. */
+function addressOf(change: Partial<AuditView>): string {
   const { view } = parseAuditView(new URLSearchParams(window.location.search));
   const search = serializeAuditView({ ...view, ...change }).toString();
-  const url = `${window.location.pathname}${search && `?${search}`}`;
+  return `${window.location.pathname}${search && `?${search}`}`;
+}
+
+/** Change the view in the URL, which is the only place it is kept. */
+function updateView(change: Partial<AuditView>, { replace = false } = {}) {
+  const url = addressOf(change);
   if (url === `${window.location.pathname}${window.location.search}`) return;
   // Next.js follows these calls, so `useSearchParams` updates without a server round trip.
   if (replace) window.history.replaceState(null, '', url);
@@ -77,6 +84,16 @@ function showAround(iso: string) {
   const { range } = parseAuditView(new URLSearchParams(window.location.search)).view;
   const zoomedFrom = ('preset' in range ? undefined : range.zoomedFrom) ?? range;
   updateView({ q: '', range: { ...auditSpanAround(iso, AROUND_MINUTES), zoomedFrom } });
+}
+
+/** Copy a link that reopens the view, with a change made to it. */
+async function copyLink(change: Partial<AuditView> = {}) {
+  try {
+    await navigator.clipboard.writeText(`${window.location.origin}${addressOf(change)}`);
+    toast.success('Link copied.');
+  } catch {
+    toast.error('Could not copy the link.');
+  }
 }
 
 const openEvent = (event: string | null) => updateView({ event }, { replace: true });
@@ -163,6 +180,7 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
           mapId={mapId}
           view={view}
           feedParams={feedParams}
+          exportParams={feed.window && paramsFor({ range: feed.window })}
           reading={reading}
           feed={feed}
           summary={summary}
@@ -190,6 +208,7 @@ function AuditLog({
   mapId,
   view,
   feedParams,
+  exportParams,
   reading,
   feed,
   summary,
@@ -198,6 +217,8 @@ function AuditLog({
   mapId: string;
   view: AuditView;
   feedParams: string | null;
+  /** The view in the window the list shows, or null while that is unknown. */
+  exportParams: string | null;
   reading: ReturnType<typeof useAuditReading>;
   feed: ReturnType<typeof useAuditFeed>;
   summary: ReturnType<typeof useAuditSummary>;
@@ -205,6 +226,7 @@ function AuditLog({
   countsPilots: boolean;
 }) {
   const { rows } = feed;
+  const listKey = `${reading.id} ${feedParams}`;
   const groups = useMemo(
     () => (view.group ? groupAuditBursts(rows) : rows.map((row) => [row])),
     [rows, view.group],
@@ -225,6 +247,15 @@ function AuditLog({
             ` · ${rows.length.toLocaleString('en-US')} loaded in ${count(groups.length, 'row')}`}
         </p>
         <div className="ml-auto flex gap-2">
+          <AuditExportMenu
+            key={listKey}
+            mapId={mapId}
+            ask={reading.ask}
+            params={exportParams}
+            isNewestFirst={view.sort === 'desc'}
+            isRangeRolling={feed.hasMovingStart}
+            onCopyLink={() => void copyLink()}
+          />
           <ToggleButton isOn={view.group} onClick={() => updateView({ group: !view.group })}>
             Group bursts
           </ToggleButton>
@@ -242,7 +273,7 @@ function AuditLog({
       <div className="flex items-start gap-3.5">
         {/* A new view starts at its first row, with every burst closed. */}
         <AuditList
-          key={`${reading.id} ${feedParams}`}
+          key={listKey}
           view={view}
           groups={groups}
           feed={feed}
@@ -259,6 +290,7 @@ function AuditLog({
             loadedRow={rows.find((row) => row.id === view.event) ?? null}
             onEditQuery={editQuery}
             onShowAround={showAround}
+            onCopyLink={(event) => void copyLink({ event })}
             onClose={() => openEvent(null)}
           />
         )}

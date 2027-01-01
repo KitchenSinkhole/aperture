@@ -24,6 +24,8 @@ export interface AuditDetailPanelProps {
   onEditQuery: EditAuditQuery;
   /** Show everything that happened around this instant. */
   onShowAround: (iso: string) => void;
+  /** Copy a link that opens this event in the current view. */
+  onCopyLink: (eventId: string) => void;
   onClose: () => void;
 }
 
@@ -35,6 +37,7 @@ export function AuditDetailPanel({
   loadedRow,
   onEditQuery,
   onShowAround,
+  onCopyLink,
   onClose,
 }: AuditDetailPanelProps) {
   const { data, error } = useAuditEvent(mapId, ask, eventId);
@@ -95,6 +98,9 @@ export function AuditDetailPanel({
             )}
             <Button variant="outline" size="sm" onClick={() => onShowAround(row.occurredAt)}>
               Show ±5 min around this
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => onCopyLink(row.id)}>
+              Copy link to this event
             </Button>
             <ActorButtons row={row} onEditQuery={onEditQuery} />
           </div>

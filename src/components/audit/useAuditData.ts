@@ -219,6 +219,15 @@ export function useAuditSummary(
   return { data: data && version?.window ? { ...data, now: version.window.to } : data, error };
 }
 
+/** How many events a view has. */
+export function useAuditTotal(mapId: string, ask: Ask, params: string) {
+  const { data, error } = useAuditGet<AuditSummary & Envelope>(
+    `/api/map/${mapId}/audit/summary?${params}`,
+    { ask },
+  );
+  return { total: data && data.total, error };
+}
+
 /** Values for a filter that is being typed. `params` is what the suggest route takes. */
 export function useAuditSuggestions(mapId: string, params: string | null) {
   return useAuditGet<AuditSuggestion[]>(

@@ -189,6 +189,15 @@ async function click(label: string) {
   await act(async () => button.click());
 }
 
+/** The export menu is drawn outside the page's own element. */
+const exportCard = () =>
+  document.body.querySelector<HTMLElement>('[data-slot=popover-content][aria-label^=Export]');
+/** The addresses of the files the open export menu offers. */
+const downloads = () =>
+  [...exportCard()!.querySelectorAll<HTMLAnchorElement>('a[download]')].map(
+    (a) => new URL(a.getAttribute('href')!, 'http://test'),
+  );
+
 describe('AuditConsole', () => {
   it('asks for the view in the URL, without the parts only the page uses', async () => {
     await open('?q=type%3Anote&range=7d&sort=asc&tz=local&group=off');
@@ -390,6 +399,97 @@ describe('AuditConsole', () => {
     await open('?event=2');
     expect(text()).toContain(notice);
     expect(text()).not.toContain('Stored extras');
+  });
+
+  describe('export and links', () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    /** Answer the count with so many events. */
+    const withTotal = (total: number) => {
+      const answerRest = answer;
+      answer = (route, p) =>
+        route === 'summary' ? { ok: true, data: { ...SUMMARY, total } } : answerRest(route, p);
+    };
+    const copied = () => new URL(writeText.mock.calls.at(-1)![0]);
+    const copyViewLink = () =>
+      act(async () =>
+        [...exportCard()!.querySelectorAll('button')]
+          .find((b) => b.textContent === 'Copy link to this view')!
+          .click(),
+      );
+
+    beforeEach(() => {
+      writeText.mockClear();
+      vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
+    });
+
+    it('offers both formats for the window the list was read with', async () => {
+      await open('?q=type%3Anote&sort=asc&range=1h&tz=local&event=2');
+      await click('Export');
+      expect(exportCard()!.textContent).toContain('Export 40 matching events');
+      const view = {
+        q: 'type:note',
+        from: '2026-12-31T23:00:00.000Z',
+        to: '2027-01-01T00:00:00.000Z',
+        sort: 'asc',
+      };
+      expect(requests.at(-1)).toBe(`summary?${new URLSearchParams(view)}`);
+      expect(downloads().map((url) => url.pathname)).toEqual(
+        Array(2).fill('/api/map/7/audit/export'),
+      );
+      expect(downloads().map((url) => Object.fromEntries(url.searchParams))).toEqual([
+        { ...view, format: 'csv' },
+        { ...view, format: 'json' },
+      ]);
+    });
+
+    it.each([
+      [1, '', 'Export 1 matching event'],
+      [10_000, '', 'Export 10,000 matching events'],
+      [12_345, '', 'Export the newest 10,000 of 12,345 matching events'],
+      [12_345, '?sort=asc', 'Export the oldest 10,000 of 12,345 matching events'],
+      [0, '', 'No events to export'],
+    ])('says how many of %i events will export from "%s"', async (total, search, title) => {
+      withTotal(total);
+      await open(search);
+      await click('Export');
+      expect(exportCard()!.querySelector('[role=status]')!.textContent).toBe(title);
+      expect(downloads()).toHaveLength(total === 0 ? 0 : 2);
+    });
+
+    it('exports without the count when that fails', async () => {
+      const answerRest = answer;
+      answer = (route, p) =>
+        route === 'summary' ? { ok: false, error: 'nope' } : answerRest(route, p);
+      await open();
+      await click('Export');
+      expect(exportCard()!.textContent).toContain('The count is unavailable');
+      expect(downloads()).toHaveLength(2);
+    });
+
+    it('copies a link that reopens the view as it is', async () => {
+      const search =
+        '?q=type%3Anote+hek&from=2026-12-31T20%3A00%3A00.000Z&to=2026-12-31T21%3A00%3A00.000Z&zoomed=7d&sort=asc&tz=local&group=off';
+      await open(search);
+      await click('Export');
+      await copyViewLink();
+      expect(copied().pathname).toBe('/map/7/audit');
+      expect(parseAuditView(copied().searchParams)).toEqual(parseAuditView(params()));
+      expect(copied().search).toBe(search);
+    });
+
+    it('copies a link to the open event in the current view', async () => {
+      answer = (route) => {
+        if (route === 'summary') return { ok: true, data: SUMMARY };
+        if (route !== 'events/2') return ok([event(2)]);
+        const now = '2027-01-01T00:00:00.000Z';
+        return { ok: true, data: { row: event(2), payload: {}, audit: null, now } };
+      };
+      await open('?q=sig%3ASIG&range=7d&event=2');
+      await click('Copy link to this event');
+      expect(copied().href).toBe(
+        `${window.location.origin}/map/7/audit?q=sig%3ASIG&range=7d&event=2`,
+      );
+    });
   });
 
   it('shows a burst as one row that opens', async () => {
@@ -1044,6 +1144,26 @@ describe('AuditConsole', () => {
         expect(asked('events')).toBe(before);
         // Twice a minute at most, for 26 and a half minutes.
         expect(asked('summary')).toBeLessThanOrEqual(1 + 53);
+      });
+
+      it('exports the window the list showed when the menu was opened', async () => {
+        await open('?range=15m');
+        await reachEnd();
+        await goLive();
+        await wait(7 * MINUTE);
+        expect(shown()).toEqual(['8', '3']);
+        await click('Export');
+        const [csv] = downloads();
+        const [from, to] = ['from', 'to'].map((end) => csv!.searchParams.get(end)!);
+        // The event at 20:01 has left the list, so the file must not hold it either.
+        expect(from! > '2026-12-31T20:01:01' && from! <= '2026-12-31T20:02:01').toBe(true);
+        expect(Date.parse(to!) - Date.parse(from!)).toBe(15 * MINUTE);
+        expect(exportCard()!.textContent).toContain('Export 2 matching events');
+
+        await wait(5 * MINUTE);
+        expect(shown()).toEqual(['8']);
+        expect(downloads()[0]!.href).toBe(csv!.href);
+        expect(exportCard()!.textContent).toContain('Export 2 matching events');
       });
 
       it('is not counted more often than a bar passes', async () => {

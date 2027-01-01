@@ -24,6 +24,9 @@ import type {
 export const AUDIT_DEFAULT_QUERY = '-source:automation';
 export const AUDIT_DEFAULT_PRESET: AuditRangePreset = '24h';
 
+/** The most events one export holds. */
+export const AUDIT_EXPORT_LIMIT = 10_000;
+
 const MAX_EVENT_ID = 9223372036854775807n;
 /** ISO writes later years with a sign and six digits, which Postgres refuses. */
 const MAX_INSTANT = Date.UTC(9999, 11, 31, 23, 59, 59, 999);

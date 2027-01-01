@@ -56,6 +56,11 @@ While the list is held they cover the window it is held at.
 
 ---
 
+### useAuditTotal(mapId: string, ask, params: string)
+`{ total, error }`: how many events the view has, both null while pending. Asks once per `params`.
+
+---
+
 ### useAuditSuggestions(mapId: string, params: string | null)
 `{ data, error }` of the values for a filter being typed (`AuditSuggestion[]`), both null while pending. `params` is what the suggest route takes: `key`, `q` and the range.
 

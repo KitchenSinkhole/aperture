@@ -11,7 +11,7 @@
 | mapName | string | yes | Shown beside the title, linking to the map |
 
 ### Renders
-A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditFacets`; `AuditTimeControls`; a line with the view's event, removal and pilot counts, how many events are loaded in how many rows, "Group bursts" and the sort; then `AuditTable` beside `AuditDetailPanel`. On a narrow screen the panel is fixed to the bottom.
+A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditFacets`; `AuditTimeControls`; a line with the view's event, removal and pilot counts, how many events are loaded in how many rows, `AuditExportMenu`, "Group bursts" and the sort; then `AuditTable` beside `AuditDetailPanel`. On a narrow screen the panel is fixed to the bottom.
 
 ### Behaviour & Interactions
 - The URL is the only home of the view (`src/lib/map/auditQuery.md`). Query, range, sort and grouping changes add a history entry; zone and open event replace the current one. None of them makes a server render.
@@ -19,6 +19,8 @@ A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditF
 - Editing the query keeps the parts of it that cannot be read. Any change to the view resets its other unreadable parameters to their defaults.
 - The time controls are absent while a URL parameter cannot be read, because the range shown would be a default. An error in the query alone leaves them.
 - "Show ±5 min around this" removes every filter, the one that hides automation included, and zooms to the event; "Reset zoom" restores the range but not the filters.
+- The export covers the time window the list shows, whole, however many of its events are loaded.
+- A copied link is the address of the view as it is, an open event included. "Copy link to this event" keeps the filters and range. A preset in a link counts back from when it is opened, and the event's details open whether or not the range still holds it.
 - Errors the API returns for the view, such as a query that is too large, show in the same place.
 - Rows and counts are requested separately, so rows never wait for the counts. Changing zone, grouping or the open event requests no list again. Choosing the preset that is already selected reads the view again from now.
 - The next page loads as the end of the list nears the screen, in either sort direction. A failed page waits for "Try again".
@@ -34,5 +36,5 @@ A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditF
 - Removals are summed from the summary's buckets, because its facets ignore the view's own filter on their key. The pilot count is left out while an `actor:` filter is set.
 
 ### Depends On
-- `AuditQueryBar`, `AuditFacets`, `AuditTimeControls`, `AuditRangePicker` (`AuditZoneSwitch`), `AuditTable`, `AuditDetailPanel`, `useAuditData` (`useAuditReading`, `useAuditFeed`, `useAuditSummary`), `auditFeedState` (`MAX_LOADED_ROWS`)
-- `@/lib/map/auditQuery`, `@/lib/map/auditBursts`, `@/lib/map/auditDescribe` (`count`), `@/lib/map/auditTime` (`auditSpanAround`), `@/components/ui/button`
+- `AuditQueryBar`, `AuditFacets`, `AuditTimeControls`, `AuditRangePicker` (`AuditZoneSwitch`), `AuditTable`, `AuditDetailPanel`, `AuditExportMenu`, `useAuditData` (`useAuditReading`, `useAuditFeed`, `useAuditSummary`), `auditFeedState` (`MAX_LOADED_ROWS`)
+- `@/lib/map/auditQuery`, `@/lib/map/auditBursts`, `@/lib/map/auditDescribe` (`count`), `@/lib/map/auditTime` (`auditSpanAround`), `@/components/ui/button`, `sonner` (toasts)
