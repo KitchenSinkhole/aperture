@@ -17,7 +17,7 @@ import {
   type MapEventPatch,
   type MapEventPayload,
 } from '@/lib/realtime/protocol';
-import type { AuditExtras } from '@/types';
+import type { AuditExtras, AuditPrev } from '@/types';
 
 const WEBHOOK_DISPATCH_TASK = 'webhook-dispatch';
 const log = getLogger('server');
@@ -148,25 +148,45 @@ async function auditColumns(
   extras: AuditExtras,
 ): Promise<AuditColumns> {
   const prev = extras.prev && Object.keys(extras.prev).length > 0 ? extras.prev : undefined;
-  const mapSystemIds = auditSystemIds(payload, prev).map(BigInt);
-  const systems = new Map<string, string>();
-  if (mapSystemIds.length > 0) {
-    const rows = await tx
-      .select({ id: apMapSystem.id, name: universeSystem.name })
-      .from(apMapSystem)
-      .innerJoin(universeSystem, eq(apMapSystem.systemId, universeSystem.id))
-      .where(inArray(apMapSystem.id, mapSystemIds));
-    for (const row of rows) systems.set(row.id.toString(), row.name);
-  }
+  const systems = await mapSystemNames(tx, auditSystemIds(payload, prev));
+  const columns = eventAuditColumns({ payload, occurredAt, prev, systems });
+  if (!columns) return {};
+  return { ...columns, audit: prev || extras.jumps ? { prev, jumps: extras.jumps } : null };
+}
 
+/** System name by stringified `ap_map_system` id, for the ids that exist. */
+export async function mapSystemNames(
+  exec: Pick<Tx, 'select'>,
+  mapSystemIds: Iterable<string>,
+): Promise<Map<string, string>> {
+  const ids = Array.from(mapSystemIds, BigInt);
+  if (ids.length === 0) return new Map();
+  const rows = await exec
+    .select({ id: apMapSystem.id, name: universeSystem.name })
+    .from(apMapSystem)
+    .innerJoin(universeSystem, eq(apMapSystem.systemId, universeSystem.id))
+    .where(inArray(apMapSystem.id, ids));
+  return new Map(rows.map((row) => [row.id.toString(), row.name]));
+}
+
+/**
+ * The audit columns derived from an event's descriptor, null for a position-only
+ * update. `systems` names the ids `auditSystemIds` returns for the event.
+ */
+export function eventAuditColumns(event: {
+  payload: MapEventPayload;
+  occurredAt: Date;
+  prev?: AuditPrev;
+  systems: ReadonlyMap<string, string>;
+}): { subjectId: bigint | null; systemIds: bigint[]; changed: string[]; searchText: string } | null {
+  const { payload, occurredAt, prev, systems } = event;
   const descriptor = describeAuditEvent({ payload, occurredAt, prev, names: { systems } });
-  if (!descriptor) return {};
+  if (!descriptor) return null;
   return {
     subjectId: descriptor.subjectId === null ? null : BigInt(descriptor.subjectId),
     systemIds: descriptor.systemIds.map(BigInt),
     changed: [...new Set(descriptor.changes.map((change) => change.key))],
     searchText: auditSearchText(descriptor),
-    audit: prev || extras.jumps ? { prev, jumps: extras.jumps } : null,
   };
 }
 

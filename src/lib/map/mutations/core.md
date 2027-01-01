@@ -23,6 +23,16 @@ Side effects: one event-row insert (the trigger fires `pg_notify`); nothing else
 
 ---
 
+### eventAuditColumns({ payload, occurredAt, prev?, systems }): { subjectId, systemIds, changed, searchText } | null
+The audit columns derived from an event's descriptor, null for a position-only update. `systems` names the ids `auditSystemIds` returns for the event. `commitMapEvent` and the audit backfill both write this mapping.
+
+---
+
+### mapSystemNames(exec, mapSystemIds: Iterable<string>): Promise<Map<string, string>>
+System name by stringified `ap_map_system` id, read on `exec` (the pool handle or an open transaction). Ids with no row are absent.
+
+---
+
 ### type Tx
 The Drizzle transaction handle used by `commitMapEvent` and its callers. Exported so bulk orchestrators can declare `tx: Tx` parameters of their own. Defined as `Parameters<Parameters<typeof db.transaction>[0]>[0]`.
 
