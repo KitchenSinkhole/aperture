@@ -16,7 +16,7 @@
 
 ## Stage 1 — Work out what gets cut off
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 5bdadf51
 **Goal:** A pure function returns the systems that rolling the marked connections would cut off from Home.
 **References:** `src/lib/map/subchainGraph.md`
 **Touches:** `src/lib/map/subchainGraph.ts` (+ `.md`), `tests/unit/subchain-graph.test.ts`
@@ -27,10 +27,11 @@ It also gives the systems for a single rolling connection, for that connection's
 **Mode:** Execute
 **Status:** todo
 **Goal:** Systems about to be cut off are marked on the map, and the rolling badge says how much is at stake.
-**References:** `src/components/map/SystemNode.md`, `src/components/map/ConnectionEdge.md`, `src/components/map/MapCanvas.md`, `src/components/map/MapUnderglowContext.md`, `src/components/map/underglowPresets.md`, `src/components/map/MapPresenceContext.md`
+**References:** `src/components/map/SystemNode.md`, `src/components/map/ConnectionEdge.md`, `src/components/map/MapCanvas.md`, `src/components/map/MapUnderglowContext.md`, `src/components/map/underglowPresets.md`, `src/components/map/MapPresenceContext.md`, `src/lib/map/subchainGraph.md`
 **Touches:** new `src/components/map/RollOffContext.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/SystemNode.tsx`, `src/components/map/ConnectionEdge.tsx`, `src/components/map/underglowPresets.ts` (+ companions), tests
 The set reaches nodes through a small per-node subscription, as underglow does, so marking a hole re-renders only the systems it affects. The rolling badge's tooltip keeps its "do not jump" warning and adds, for example, "Cuts off 4 systems, 2 pilots in them". Pilots come from the presence the viewer may already see, so Blackout hides them here too: while it does, the tooltip leaves the pilot count out.
-**Done when:** component tests cover: ticking and clearing Rolling adds and removes the marks; a new connection that gives another way home removes them; the tooltip with and without pilots, during Blackout, and without a Home; a rally glow and the mark showing together. CI green.
+Both come from one `computeRollOff` call (`src/lib/map/subchainGraph.md`): `cutOff` is the set to mark, `byConnection` the set for each rolling badge's tooltip. A badge's own set can be empty while systems are marked, when two rolling sides of a loop cut it off only together; the tooltip then adds no "Cuts off" line rather than claiming zero.
+**Done when:** component tests cover: ticking and clearing Rolling adds and removes the marks; a new connection that gives another way home removes them; the tooltip with and without pilots, during Blackout, without a Home, and for a hole that cuts nothing off on its own; a rally glow and the mark showing together. CI green.
 
 ## Manual verification
 _(worked by the user once, after the run — the plan is not complete until it passes)_
