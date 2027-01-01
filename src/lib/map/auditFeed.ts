@@ -31,7 +31,7 @@ import {
   parseAuditQuery,
   parseAuditView,
 } from '@/lib/map/auditQuery';
-import { mapSystemNames } from '@/lib/map/mutations/core';
+import { mapSystemNames, type Tx } from '@/lib/map/mutations/core';
 import { isPositionOnlyEvent, parseStoredMapEvent } from '@/lib/map/storedMapEvent';
 import type { MapEventKind } from '@/lib/realtime/protocol';
 import type {
@@ -56,7 +56,10 @@ export interface AuditSelection {
   /** Both ends are inclusive; null is open. */
   from: Date | null;
   to: Date | null;
-  /** Blackout restricts the viewer: nothing read may name a pilot, or be found by one. */
+  /**
+   * Blackout restricts the viewer: nothing read may name a pilot, be found by one, or
+   * tell of a jump.
+   */
   hideActors: boolean;
 }
 
@@ -400,7 +403,7 @@ export async function queryAuditLog(params: AuditFeedParams): Promise<AuditLogPa
   if (after) where.push(newerThan(after));
 
   const direction = sort === 'asc' ? asc : desc;
-  const fetched = await selectEvents()
+  const fetched = await selectAuditEvents()
     .where(and(...where))
     .orderBy(direction(apMapEvent.occurredAt), direction(apMapEvent.id))
     .limit(limit + 1);
@@ -408,7 +411,7 @@ export async function queryAuditLog(params: AuditFeedParams): Promise<AuditLogPa
   const page = fetched.slice(0, limit);
   const last = page.at(-1);
   return {
-    rows: await toRows(page, hideActors),
+    rows: await toAuditRows(page, hideActors),
     nextCursor:
       fetched.length > limit && last
         ? auditCursor({ occurredAt: last.occurredAt.toISOString(), id: last.id.toString() })
@@ -423,13 +426,13 @@ export async function readAuditEvent(params: {
   hideActors: boolean;
 }): Promise<AuditLogEvent | null> {
   const { mapId, eventId, hideActors } = params;
-  const [event] = await selectEvents()
+  const [event] = await selectAuditEvents()
     .where(
       and(eq(apMapEvent.mapId, mapId), eq(apMapEvent.id, eventId), sql`not ${isPositionOnlyEvent}`),
     )
     .limit(1);
   if (!event) return null;
-  const [row] = await toRows([event], hideActors);
+  const [row] = await toAuditRows([event], hideActors);
   if (!row) return null;
 
   const [stored] = await db
@@ -440,30 +443,33 @@ export async function readAuditEvent(params: {
   if (!hideActors) return { row, payload: event.payload, audit };
   return {
     row,
-    payload: withoutCharacters(event.payload),
-    audit: audit?.jumps
-      ? { ...audit, jumps: audit.jumps.map(({ s, m, t }) => ({ s, m, t })) }
-      : audit,
+    payload: redactPayload(event.payload),
+    audit: audit?.prev ? { prev: audit.prev } : null,
+    // Said of every delete, or its absence would tell that no jumps were stored.
+    ...(event.kind === 'connection.delete' && { jumpsHidden: true }),
   };
 }
 
-const CHARACTER_KEY = /(?:ByName|CharacterName|CharacterId)$/;
+// `lastAliveAt` of a `connection.delete` is often the time of the last jump. It goes whatever
+// it holds, or its presence would tell that no jump came later.
+const HIDDEN_KEY = /(?:ByName|CharacterName|CharacterId)$|^lastAliveAt$/;
 
-/** The payload without the keys that name a character, at any depth. */
-function withoutCharacters(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutCharacters);
+/** The payload without the keys that name a character or tell of a jump, at any depth. */
+function redactPayload(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactPayload);
   if (typeof value !== 'object' || value === null) return value;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([key]) => !CHARACTER_KEY.test(key))
-      .map(([key, inner]) => [key, withoutCharacters(inner)]),
+      .filter(([key]) => !HIDDEN_KEY.test(key))
+      .map(([key, inner]) => [key, redactPayload(inner)]),
   );
 }
 
-type FetchedEvent = Awaited<ReturnType<typeof selectEvents>>[number];
+export type StoredAuditEvent = Awaited<ReturnType<typeof selectAuditEvents>>[number];
 
-function selectEvents() {
-  return db
+/** Stored events with what `toAuditRows` needs of each. The caller adds the conditions. */
+export function selectAuditEvents(exec: Pick<Tx, 'select'> = db) {
+  return exec
     .select({
       id: apMapEvent.id,
       occurredAt: apMapEvent.occurredAt,
@@ -483,7 +489,11 @@ function selectEvents() {
     .$dynamic();
 }
 
-async function toRows(events: FetchedEvent[], hideActors: boolean): Promise<AuditLogRow[]> {
+/** The rows the log shows for these events, in their order, a canvas drag left out. */
+export async function toAuditRows(
+  events: StoredAuditEvent[],
+  hideActors: boolean,
+): Promise<AuditLogRow[]> {
   const parsed = events.map((event) => ({
     event,
     payload: parseStoredMapEvent(event.payload, event.prev),
@@ -531,7 +541,7 @@ async function toRows(events: FetchedEvent[], hideActors: boolean): Promise<Audi
   });
 }
 
-function actorOf(event: FetchedEvent): AuditLogRow['actor'] {
+function actorOf(event: StoredAuditEvent): AuditLogRow['actor'] {
   if (event.characterId === null) return null;
   const actingId = event.characterId.toString();
   const actingName = event.characterName ?? 'Unknown pilot';
@@ -544,7 +554,7 @@ function actorOf(event: FetchedEvent): AuditLogRow['actor'] {
 }
 
 /** An event no known schema reads, shown by its kind, which is also its search text. */
-function describeUnreadable({ kind, payload }: FetchedEvent): AuditDescriptor {
+function describeUnreadable({ kind, payload }: StoredAuditEvent): AuditDescriptor {
   const known = KIND_CLASS[kind as MapEventKind] as (typeof KIND_CLASS)[MapEventKind] | undefined;
   const isRestore =
     kind === 'map.delete' && !(payload as { deletedAt?: unknown } | null)?.deletedAt;

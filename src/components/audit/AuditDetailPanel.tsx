@@ -94,6 +94,11 @@ export function AuditDetailPanel({
       {!data && !error && <p className="text-muted-foreground">Loading…</p>}
       {data && <StoredJson title="Stored payload" value={data.payload} />}
       {data?.audit && <StoredJson title="Stored extras" value={data.audit} />}
+      {data?.jumpsHidden && (
+        <p className="text-muted-foreground">
+          Jumps through this connection are hidden during Blackout.
+        </p>
+      )}
     </aside>
   );
 }

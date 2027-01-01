@@ -24,7 +24,7 @@ The event in words, its kind and id, its time in both zones, age, actor and sour
 - Values are shown whole. A previous value that was never recorded reads "unknown".
 - The age starts from the server's clock and counts on while the panel is open.
 - "Only this actor" replaces all `actor:` and `source:` filters. "Exclude this actor" keeps the others. For automation both act on `source:automation`.
-- While actors are hidden the actor reads "Hidden" and the actor buttons are absent.
+- While actors are hidden the actor reads "Hidden", the actor buttons are absent, and a removed connection says that its jumps are hidden during Blackout.
 
 ### Depends On
 - `useAuditData` (`useAuditEvent`), `AuditTable` (`targetSeparator`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`)

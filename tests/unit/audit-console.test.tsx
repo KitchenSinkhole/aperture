@@ -345,6 +345,29 @@ describe('AuditConsole', () => {
     expect(params().get('q')).toBe('-actor:"Sable Rourke" hek');
   });
 
+  it('says in the details that Blackout hides the jumps', async () => {
+    let extra: object = { audit: { jumps: [] } };
+    answer = (route) =>
+      route === 'summary'
+        ? { ok: true, data: SUMMARY }
+        : route === 'events/2'
+          ? {
+              ok: true,
+              data: { row: event(2), payload: {}, now: '2027-01-01T00:00:00.000Z', ...extra },
+            }
+          : ok([event(2)]);
+    const notice = 'Jumps through this connection are hidden during Blackout.';
+    await open('?event=2');
+    expect(text()).toContain('Stored extras');
+    expect(text()).not.toContain(notice);
+
+    extra = { audit: null, jumpsHidden: true };
+    await click('Close details');
+    await open('?event=2');
+    expect(text()).toContain(notice);
+    expect(text()).not.toContain('Stored extras');
+  });
+
   it('shows a burst as one row that opens', async () => {
     const at = '2026-12-31T20:00:00.000Z';
     answer = (route) =>

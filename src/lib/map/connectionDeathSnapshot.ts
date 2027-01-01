@@ -10,7 +10,8 @@ import type { AuditJump, ConnectionDeathCause, ConnectionDeathSnapshot } from '@
 
 // No `import 'server-only'`: the reaper crons (graphile-worker, bare tsx) share this reader.
 
-const MAX_AUDIT_JUMPS = 500;
+/** The most jumps `audit.jumps` keeps. */
+export const MAX_AUDIT_JUMPS = 500;
 
 export type ReadConnectionDeathSnapshotInput = {
   connectionId: bigint;

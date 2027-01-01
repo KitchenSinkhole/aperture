@@ -1308,9 +1308,9 @@ export type AuditExtras = {
 
 /** One logged jump through a deleted connection. Keys are short because a hole can carry hundreds. */
 export type AuditJump = {
-  /** `ap_character` id of the pilot; null when unknown or since erased. */
+  /** `ap_character` id of the pilot; null when unknown. One erased since matches no row. */
   c: string | null;
-  /** `universe_type` id of the ship. */
+  /** `universe_type` id of the ship; null when unknown. It can match no row either. */
   s: number | null;
   /** Mass of the jump in kg. */
   m: number;
@@ -1434,15 +1434,15 @@ export type AuditLogPage = {
   nextCursor: string | null;
 };
 
-type AuditLogJump = Omit<AuditJump, 'c'> & Partial<Pick<AuditJump, 'c'>>;
-
 /** One event with everything stored about it, for the detail panel. */
 export type AuditLogEvent = {
   row: AuditLogRow;
   /** The payload as stored, in the shape current when it was written. */
   payload: unknown;
-  /** Jumps carry no pilot id while actors are hidden. */
-  audit: (Omit<AuditExtras, 'jumps'> & { jumps?: AuditLogJump[] }) | null;
+  /** Without jumps while actors are hidden. */
+  audit: AuditExtras | null;
+  /** Set on every `connection.delete` while actors are hidden, whether or not it has jumps. */
+  jumpsHidden?: boolean;
 };
 
 // Audit console summary and suggestions (src/lib/map/auditSummary.ts).
@@ -1484,6 +1484,125 @@ export type AuditSuggestion = {
   hint: string | null;
   /** Events in the range that the filter finds. */
   count: number;
+};
+
+// Audit console lifespan trace (src/lib/map/auditTrace.ts).
+
+/** The subject types that have a lifespan to trace. */
+export type AuditTraceType = Extract<
+  AuditSubjectType,
+  'system' | 'connection' | 'signature' | 'note'
+>;
+
+/** An event of a trace, oldest first. */
+export type AuditTraceEvent = AuditLogRow & {
+  /**
+   * Why it is in the trace: it is the subject's own, it is of a signature linked to the
+   * connection, or it happened in a system the trace covers.
+   */
+  relation: 'own' | 'signature' | 'nearby';
+};
+
+/** When a life began or ended. */
+export type AuditTraceMoment = {
+  /** ISO instant. */
+  at: string;
+  /** The event that says so; null when only the row or a later event does. */
+  eventId: string | null;
+};
+
+/** One time a system was on the map. */
+export type AuditTraceStint = {
+  /** ISO instant; null when no event says when it began. */
+  from: string | null;
+  /** ISO instant; null when it is the current one, or when no event says when it ended. */
+  to: string | null;
+};
+
+/** One stretch of a state lane. */
+export type AuditTraceSegment<V> = {
+  /** Null where no event says. */
+  value: V | null;
+  /** ISO instants; `to` is the `from` of the next segment. */
+  from: string;
+  to: string;
+};
+
+export type AuditTraceEol = {
+  stage: (typeof eolStage.enumValues)[number];
+  /** Set by the age-based estimate rather than by a pilot, as far as the events say. */
+  isEstimated: boolean;
+};
+
+/** One jump through the traced connection. */
+export type AuditTraceJump = {
+  /** ISO instant. */
+  at: string;
+  massKg: number;
+  /** Null when the ship is unknown. */
+  shipName: string | null;
+  /** Null when the pilot is unknown or erased. */
+  pilot: AuditLogActor | null;
+};
+
+/** What a trace says of a connection only. */
+export type AuditTraceConnection = {
+  /** Null while it lives, and for deaths recorded without a cause. */
+  cause: ConnectionDeathCause | null;
+  /** Hidden from the map because an end system was removed, but kept for a restore. */
+  isDormant: boolean;
+  isStatic: boolean | null;
+  /** The hole type its signatures give, as in `ConnectionDeathSnapshot`. */
+  wormholeCode: string | null;
+  /** Each lane covers the whole life without gaps, or is empty when that has no length. */
+  lanes: {
+    mass: AuditTraceSegment<(typeof whMass.enumValues)[number]>[];
+    eol: AuditTraceSegment<AuditTraceEol>[];
+    rolling: AuditTraceSegment<boolean>[];
+  };
+  /** Set while actors are hidden, whether or not there are jumps. The next two are then absent. */
+  jumpsHidden?: boolean;
+  /** Oldest first. Null when unknown, as opposed to an empty list: no jump was logged. */
+  jumps?: AuditTraceJump[] | null;
+  /** The list may lack older jumps, so counts and masses are minimums. */
+  isJumpListCapped?: boolean;
+};
+
+/** One account, automation as a whole, or every jump whose pilot is unknown. */
+export type AuditTracePerson = {
+  who: 'pilot' | 'automation' | 'unknown';
+  /** The account's main; null unless `who` is `pilot`. */
+  mainId: string | null;
+  mainName: string | null;
+  changes: number;
+  jumps: number;
+};
+
+/** The lifespan of one entity. */
+export type AuditTrace = {
+  /** `targets` name it as far as known, as the chips of its rows do. */
+  subject: { type: AuditTraceType; id: string; targets: AuditTarget[] };
+  summary: {
+    /** `lost`: it is gone, and no event says when. */
+    status: 'alive' | 'ended' | 'lost';
+    /** Null when unknown. */
+    born: AuditTraceMoment | null;
+    /** Null unless `ended`. */
+    died: AuditTraceMoment | null;
+    /** For a system, its time on the map over all stints. Null when unknown. */
+    livedMs: number | null;
+    /** The subject's own events plus the included ones of linked signatures. */
+    changes: number;
+  };
+  events: AuditTraceEvent[];
+  /** There are more nearby events than returned; the newest were kept. */
+  isNearbyCapped: boolean;
+  /** Oldest first. Empty unless the subject is a system. */
+  stints: AuditTraceStint[];
+  /** Null unless the subject is a connection. */
+  connection: AuditTraceConnection | null;
+  /** Who made the counted changes and jumps, most first. Absent while actors are hidden. */
+  people?: AuditTracePerson[];
 };
 
 // ESI client decoded-response types.

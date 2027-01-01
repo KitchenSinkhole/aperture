@@ -5,7 +5,7 @@
 
 `import 'server-only'`. Assumes the caller has checked `audit_view` and does no scoping beyond `mapId`. Row types (`AuditLogRow`, `AuditLogPage`, `AuditLogEvent`) live in `src/types/index.ts`.
 
-Every read takes `hideActors` (Blackout restricts the viewer). With it set, rows have no `actor`, `actor:` filters are ignored, free text does not match pilot names, a token event does not name the token's owner, and event detail loses character names and ids.
+Every read takes `hideActors` (Blackout restricts the viewer). With it set, rows have no `actor`, `actor:` filters are ignored, free text does not match pilot names, a token event does not name the token's owner, and event detail loses character names and ids and a connection's jumps.
 
 Events from before the audit columns existed are found by system, field and text only once `audit:backfill` has filled the columns.
 
@@ -43,12 +43,22 @@ One page for a selection plus `sort`, `limit`, `cursor` and `after`. Pages on `(
 ---
 
 ### readAuditEvent({ mapId, eventId, hideActors }): Promise<AuditLogEvent | null>
-One event as a row, with its payload as stored and its `audit` extras. Null when the map has no such event or it is a canvas drag. With actors hidden, payload keys that name a character are dropped at any depth, and jumps lose their pilot id.
+One event as a row, with its payload as stored and its `audit` extras. Null when the map has no such event or it is a canvas drag. With actors hidden, payload keys that name a character are dropped at any depth, as is `lastAliveAt`, which can be the time of a jump, `audit` has no jumps, and every `connection.delete` has `jumpsHidden`, whether or not jumps are stored with it.
+
+---
+
+### selectAuditEvents(exec = db)
+A Drizzle query over stored events that selects what `toAuditRows` needs of each, its stored payload and `audit.prev` included but not its jumps. It has no conditions of its own: the caller scopes it to a map. `exec` can be a transaction. `StoredAuditEvent` is one result.
+
+---
+
+### toAuditRows(events: StoredAuditEvent[], hideActors): Promise<AuditLogRow[]>
+The rows the log shows for these events, in their order. A canvas drag yields no row.
 
 ---
 
 ### SQL helpers
-Shared with `auditSummary.ts`:
+Shared with `auditSummary.ts` and `auditTrace.ts`:
 - `KIND_CLASS`: the subject type and action each event kind files under. A `map.delete` counts as `removed` here even when it is a restore.
 - `isRestoringDelete`: condition for a `map.delete` that undoes one, whose action is `changed`.
 - `isOneOf(column, ids)`: the column equals one of the ids.

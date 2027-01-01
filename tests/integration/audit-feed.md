@@ -15,6 +15,6 @@ Gated on `RUN_DB_TESTS=1`. Seeds two accounts with alts and a pilot who is not i
 - Range ends are inclusive; no parameters means the last 24 hours without automation.
 - Detail returns the stored payload and jumps, and refuses another map's event, an unknown id and an id beyond `bigint`.
 - A token event names the token's owner as of now. An older payload shape renders, and an unreadable event is named by its kind.
-- With actors hidden, no row or detail carries a pilot name or id, `actor:` is ignored and pilot names find nothing.
+- With actors hidden, no row or detail carries a pilot name or id, `actor:` is ignored and pilot names find nothing. The detail of a `connection.delete` says that jumps are hidden and gives none, nor `lastAliveAt`, the same whether it stores some, none or no list.
 - Malformed instants, instants past the year 9999 in UTC, unknown keys and values, a NUL character, bad cursors and bad limits get a 400 naming the part.
 - 401 without a session, 404 for a viewer who cannot see the map.

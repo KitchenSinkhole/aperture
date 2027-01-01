@@ -298,6 +298,8 @@ function seeds(): Seed[] {
         ...connection,
         cause: 'rolled',
         bornAt: at(4).toISOString(),
+        // As the death snapshot has it when nothing happened after the last jump.
+        lastAliveAt: JUMPS[0]!.t,
         scope: 'wh',
         massStatus: 'critical',
       },
@@ -827,8 +829,14 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
       const { status, data } = await detail(ids.collapsed!);
       expect(status).toBe(200);
       expect(data.row).toMatchObject({ id: ids.collapsed, verb: 'Removed', subjectId: '8101' });
-      expect(data.payload).toMatchObject({ cause: 'rolled', source: a, target: b });
+      expect(data.payload).toMatchObject({
+        cause: 'rolled',
+        source: a,
+        target: b,
+        lastAliveAt: JUMPS[0]!.t,
+      });
       expect(data.audit).toEqual({ jumps: JUMPS });
+      expect(data).not.toHaveProperty('jumpsHidden');
       expect(Date.parse(data.now)).not.toBeNaN();
       expect((await detail(ids.note!)).data.payload).toMatchObject({ createdByName: MAIN_NAME });
     });
@@ -897,10 +905,29 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
       expect(await find('feedtest')).toEqual([]);
     });
 
-    it('returns a collapsed connection’s jumps without pilot ids', async () => {
-      const { data } = await detail(ids.collapsed!);
-      expect(data.actorsHidden).toBe(true);
-      expect(data.audit).toEqual({ jumps: JUMPS.map(({ s, m, t }) => ({ s, m, t })) });
+    it('says that a collapsed connection’s jumps are hidden, whatever is stored', async () => {
+      const where = eq(apMapEvent.id, BigInt(ids.collapsed!));
+      try {
+        for (const audit of [{ jumps: JUMPS }, { jumps: [] }, null]) {
+          await db.update(apMapEvent).set({ audit }).where(where);
+          const { data } = await detail(ids.collapsed!);
+          expect(data).toMatchObject({ actorsHidden: true, jumpsHidden: true, audit: null });
+          expect(data.payload).toMatchObject({ cause: 'rolled' });
+          // Left out of every delete: its presence would tell which ones had no later jump.
+          expect(data.payload).not.toHaveProperty('lastAliveAt');
+          const text = JSON.stringify(data);
+          for (const { t, m } of JUMPS) {
+            expect(text).not.toContain(t);
+            expect(text).not.toContain(m.toString());
+          }
+        }
+      } finally {
+        await db
+          .update(apMapEvent)
+          .set({ audit: { jumps: JUMPS } })
+          .where(where);
+      }
+      expect((await detail(ids.note!)).data).not.toHaveProperty('jumpsHidden');
     });
   });
 
