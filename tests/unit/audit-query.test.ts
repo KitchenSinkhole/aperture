@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_DEFAULT_QUERY,
   AUDIT_RANGE_PRESETS,
+  auditActorFilter,
   auditCursor,
   auditRangeBounds,
   parseAuditCursor,
@@ -9,6 +10,8 @@ import {
   parseAuditView,
   serializeAuditQuery,
   serializeAuditView,
+  withAuditFilter,
+  withAuditText,
 } from '@/lib/map/auditQuery';
 import { AUDIT_FIELD_LABELS } from '@/lib/map/auditDescribe';
 import type { AuditFieldKey, AuditQuery, AuditView } from '@/types';
@@ -34,6 +37,7 @@ const DEFAULT_VIEW: AuditView = {
   range: { preset: '24h' },
   sort: 'desc',
   tz: 'eve',
+  group: true,
   event: null,
 };
 
@@ -182,6 +186,47 @@ describe('serializeAuditQuery', () => {
   });
 });
 
+describe('editing a query', () => {
+  const edited = (q: string, edit: (query: AuditQuery) => AuditQuery) =>
+    serializeAuditQuery(edit(parsed(q)));
+
+  it('adds a filter once and replaces its opposite', () => {
+    const sable = { key: 'actor', value: 'Sable Rourke', exclude: false } as const;
+    expect(edited(AUDIT_DEFAULT_QUERY, (q) => withAuditFilter(q, sable))).toBe(
+      '-source:automation actor:"Sable Rourke"',
+    );
+    expect(edited('-actor:"sable rourke" actor:Ket hek', (q) => withAuditFilter(q, sable))).toBe(
+      'actor:Ket actor:"Sable Rourke" hek',
+    );
+    const query = parsed('actor:"sable rourke"');
+    expect(withAuditFilter(query, sable)).toBe(query);
+  });
+
+  it('adds a phrase once', () => {
+    expect(edited('type:note', (q) => withAuditText(q, 'Scout rota '))).toBe(
+      'type:note "Scout rota"',
+    );
+    const query = parsed('"scout rota"');
+    expect(withAuditText(query, 'Scout rota')).toBe(query);
+    expect(withAuditText(query, ' ')).toBe(query);
+  });
+
+  it('names whoever made an event', () => {
+    const actor = { mainId: '1', mainName: 'Sable Rourke', actingId: '2', actingName: 'Alt' };
+    expect(auditActorFilter({ source: 'pilot', actor })).toEqual({
+      key: 'actor',
+      value: 'Sable Rourke',
+      exclude: false,
+    });
+    expect(auditActorFilter({ source: 'automation', actor: null }, true)).toEqual({
+      key: 'source',
+      value: 'automation',
+      exclude: true,
+    });
+    expect(auditActorFilter({ source: 'pilot' })).toBeNull();
+  });
+});
+
 describe('audit view parameters', () => {
   it('tells an absent q from an empty one', () => {
     expect(view('')).toEqual(DEFAULT_VIEW);
@@ -196,6 +241,7 @@ describe('audit view parameters', () => {
       range: { from: '2026-12-31T19:00:00.000Z', to: '2026-12-31T20:30:00.000Z' },
       sort: 'asc',
       tz: 'local',
+      group: false,
       event: '2031211',
     };
     expect(view(serializeAuditView(full).toString())).toEqual(full);
@@ -261,11 +307,14 @@ describe('audit view parameters', () => {
   });
 
   it('reports other unreadable parameters and falls back to their defaults', () => {
-    const result = parseAuditView(new URLSearchParams('range=2w&sort=up&tz=utc&event=abc'));
+    const result = parseAuditView(
+      new URLSearchParams('range=2w&sort=up&tz=utc&group=no&event=abc'),
+    );
     expect(result.errors.map((e) => e.token)).toEqual([
       'range=2w',
       'sort=up',
       'tz=utc',
+      'group=no',
       'event=abc',
     ]);
     expect(result.view).toEqual(DEFAULT_VIEW);

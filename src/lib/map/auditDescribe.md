@@ -43,6 +43,14 @@ Distinct stringified `ap_map_system` ids the event touches, including the far en
 ### AUDIT_FIELD_LABELS: Record<AuditFieldKey, string>
 Display label per canonical field key.
 
+### duration(ms: number): string
+The two largest units of a time span: `41s`, `41m`, `22h 23m`, `3d 4h`. A negative span is `0s`.
+
+---
+
+### UNKNOWN_SYSTEM, UNKNOWN_SIGNATURE
+Labels of a target whose name is unknown. No filter finds them.
+
 ### Types
 - `AuditNames` — `{ systems: ReadonlyMap<string, string>; tokenOwner?: string | null }`. `systems` maps `ap_map_system` id to system name. `tokenOwner` is the main of the account owning a token event's token, null when unresolvable. Omit it while actors are hidden and when building stored search text, which is searched with actors hidden too.
 - `AuditDescribeInput` — the argument of `describeAuditEvent`.

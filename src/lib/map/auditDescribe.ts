@@ -44,6 +44,10 @@ export interface AuditDescribeInput {
 /** How a known-empty value renders. */
 const EMPTY = '—';
 
+/** What a target reads when its event does not name it, or its name cannot be resolved. */
+export const UNKNOWN_SYSTEM = 'unknown system';
+export const UNKNOWN_SIGNATURE = 'unknown signature';
+
 export const AUDIT_FIELD_LABELS: Record<AuditFieldKey, string> = {
   status: 'status',
   alias: 'alias',
@@ -384,7 +388,7 @@ function systemById(id: string | undefined, names: AuditNames): AuditTarget {
 }
 
 function systemName(id: string | null | undefined, names: AuditNames): string {
-  return (id && names.systems.get(id)) || 'unknown system';
+  return (id && names.systems.get(id)) || UNKNOWN_SYSTEM;
 }
 
 function endpoints(ev: { source?: string; target?: string }, names: AuditNames): AuditTarget[] {
@@ -392,7 +396,7 @@ function endpoints(ev: { source?: string; target?: string }, names: AuditNames):
 }
 
 function signature(sigId: string | undefined): AuditTarget {
-  return { kind: 'signature', label: sigId ?? 'unknown signature' };
+  return { kind: 'signature', label: sigId ?? UNKNOWN_SIGNATURE };
 }
 
 function title(label: string): AuditTarget {
@@ -617,7 +621,7 @@ function eveMinute(iso: string): string {
 }
 
 /** The two largest units of a span: `41s`, `41m`, `22h 23m`, `3d 4h`. */
-function duration(ms: number): string {
+export function duration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);

@@ -1,0 +1,27 @@
+## AuditDetailPanel
+
+**Purpose:** Everything stored about one audit event.
+**File:** `src/components/audit/AuditDetailPanel.tsx`
+
+### Props
+
+| Prop | Type | Required | Description |
+|---|---|---|---|
+| mapId | string | yes | The map the event belongs to |
+| eventId | string | yes | The event to show |
+| loadedRow | AuditLogRow \| null | yes | Its row when the table has it, shown while the rest loads |
+| onEditQuery | EditAuditQuery | yes | Applies a change to the query |
+| onClose | () => void | yes | The close button was clicked |
+
+### Renders
+The event in words, its kind and id, its time in both zones, age, actor and source, every change before and after, "Only" and "Exclude this actor", and the stored payload and extras as JSON.
+
+### Behaviour & Interactions
+- Opens for any event of the map, whether or not the current view contains it.
+- Values are shown whole. A previous value that was never recorded reads "unknown".
+- The age starts from the server's clock and counts on while the panel is open.
+- "Only this actor" replaces all `actor:` and `source:` filters. "Exclude this actor" keeps the others. For automation both act on `source:automation`.
+- While actors are hidden the actor reads "Hidden" and the actor buttons are absent.
+
+### Depends On
+- `useAuditData` (`useAuditEvent`), `AuditTable` (`targetSeparator`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`)

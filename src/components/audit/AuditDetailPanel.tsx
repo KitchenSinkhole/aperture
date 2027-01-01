@@ -1,0 +1,200 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { targetSeparator, type EditAuditQuery } from '@/components/audit/AuditTable';
+import { useAuditEvent } from '@/components/audit/useAuditData';
+import { Button } from '@/components/ui/button';
+import { duration } from '@/lib/map/auditDescribe';
+import { auditActorFilter, withAuditFilter } from '@/lib/map/auditQuery';
+import { auditClock, localUtcOffset } from '@/lib/map/auditTime';
+import type { AuditLogRow, AuditView } from '@/types';
+
+export interface AuditDetailPanelProps {
+  mapId: string;
+  eventId: string;
+  /** The event's row when the table has it, shown while the rest loads. */
+  loadedRow: AuditLogRow | null;
+  onEditQuery: EditAuditQuery;
+  onClose: () => void;
+}
+
+export function AuditDetailPanel({
+  mapId,
+  eventId,
+  loadedRow,
+  onEditQuery,
+  onClose,
+}: AuditDetailPanelProps) {
+  const { data, error } = useAuditEvent(mapId, eventId);
+  const row = data?.row ?? loadedRow;
+
+  return (
+    <aside
+      aria-label="Event details"
+      className="flex flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-card p-4 text-xs max-lg:fixed max-lg:inset-x-2 max-lg:bottom-2 max-lg:z-20 max-lg:max-h-[60vh] max-lg:shadow-lg lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:w-[360px] lg:shrink-0"
+    >
+      <div className="flex items-start gap-2.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <h2 className="text-[15px] font-semibold text-balance break-words text-foreground">
+            {row ? eventTitle(row) : 'Event details'}
+          </h2>
+          <p className="font-mono text-[11px] break-words text-muted-foreground">
+            {row && `${row.kind} · `}event #{eventId}
+          </p>
+        </div>
+        <Button variant="outline" size="icon-xs" aria-label="Close details" onClick={onClose}>
+          <X />
+        </Button>
+      </div>
+
+      {row && (
+        <>
+          <dl className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 [&>dt]:text-muted-foreground">
+            <dt>EVE time</dt>
+            <dd className="font-mono text-foreground">{fullClock(row.occurredAt, 'eve')}</dd>
+            <dt>Local</dt>
+            <dd className="font-mono">
+              {fullClock(row.occurredAt, 'local')} ({localUtcOffset(row.occurredAt)})
+            </dd>
+            <dt>Age</dt>
+            <dd>
+              {data ? <Age key={data.now} now={data.now} occurredAt={row.occurredAt} /> : '…'}
+            </dd>
+            <ActorFacts row={row} />
+            <dt>Source</dt>
+            <dd>{row.source === 'automation' ? 'Automation' : 'Pilot'}</dd>
+            {row.note && (
+              <>
+                <dt>Details</dt>
+                <dd className="break-words text-foreground">{row.note}</dd>
+              </>
+            )}
+          </dl>
+          {row.changes.length > 0 && <Changes changes={row.changes} />}
+          <ActorButtons row={row} onEditQuery={onEditQuery} />
+        </>
+      )}
+
+      {error && <p className="text-destructive">{error}</p>}
+      {!data && !error && <p className="text-muted-foreground">Loading…</p>}
+      {data && <StoredJson title="Stored payload" value={data.payload} />}
+      {data?.audit && <StoredJson title="Stored extras" value={data.audit} />}
+    </aside>
+  );
+}
+
+function eventTitle({ verb, noun, subjectType, targets }: AuditLogRow): string {
+  const named = targets
+    .map(({ kind, label }) => (kind === 'title' ? `“${label}”` : label))
+    .join(` ${targetSeparator(subjectType)} `);
+  return [verb, noun, named].filter(Boolean).join(' ');
+}
+
+function fullClock(iso: string, tz: AuditView['tz']): string {
+  const { date, time, ms } = auditClock(iso, tz);
+  return `${date} ${time}.${ms}`;
+}
+
+/**
+ * How long ago the event was, by the server's clock. The browser's own clock can be
+ * wrong, so it only counts on from the `now` the event came with. Key it by `now`.
+ */
+function Age({ now, occurredAt }: { now: string; occurredAt: string }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => setElapsed(Date.now() - start), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{duration(Date.parse(now) - Date.parse(occurredAt) + elapsed)} ago</>;
+}
+
+function ActorFacts({ row: { source, actor } }: { row: AuditLogRow }) {
+  if (source === 'automation') return null;
+  return (
+    <>
+      <dt>Actor</dt>
+      <dd className={actor ? 'text-foreground' : undefined}>{actor?.mainName ?? 'Hidden'}</dd>
+      {actor && (
+        <>
+          <dt>Acting as</dt>
+          <dd>{actor.actingName}</dd>
+        </>
+      )}
+    </>
+  );
+}
+
+function ActorButtons({ row, onEditQuery }: { row: AuditLogRow; onEditQuery: EditAuditQuery }) {
+  const only = auditActorFilter(row);
+  const exclude = auditActorFilter(row, true);
+  if (!only || !exclude) return null;
+  const who = row.source === 'automation' ? 'automation' : 'this actor';
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          onEditQuery((query) => ({
+            ...query,
+            filters: [
+              ...query.filters.filter(({ key }) => key !== 'actor' && key !== 'source'),
+              only,
+            ],
+          }))
+        }
+      >
+        Only {who}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onEditQuery((query) => withAuditFilter(query, exclude))}
+      >
+        Exclude {who}
+      </Button>
+    </div>
+  );
+}
+
+function Changes({ changes }: { changes: AuditLogRow['changes'] }) {
+  return (
+    <table className="w-full table-fixed rounded-md border border-border text-left">
+      <thead className="bg-muted/50 text-muted-foreground">
+        <tr>
+          {['Field', 'Before', 'After'].map((title) => (
+            <th key={title} scope="col" className="px-2 py-1.5 font-medium first:w-1/4">
+              {title}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="[&_tr]:border-t [&_tr]:border-border">
+        {changes.map((change, i) => (
+          <tr key={i} className="align-top">
+            <th scope="row" className="px-2 py-1.5 font-normal break-words">
+              {change.label}
+            </th>
+            <td className="px-2 py-1.5 font-mono break-words text-muted-foreground">
+              {change.from ?? <span title="Not recorded">unknown</span>}
+            </td>
+            <td className="px-2 py-1.5 font-mono break-words text-foreground">{change.to}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function StoredJson({ title, value }: { title: string; value: unknown }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h3 className="text-[11px] tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-2.5 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
+        {JSON.stringify(value, null, 2)}
+      </pre>
+    </section>
+  );
+}

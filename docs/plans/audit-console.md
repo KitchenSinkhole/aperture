@@ -40,7 +40,7 @@ Measured on a live map with about two million events, roughly 11k a day:
 
 - `/map/<id>/audit` is the log. `/map/<id>/audit/trace/<type>/<subjectId>` is the lifespan of one entity, `type` being `system`, `connection`, `signature` or `note`.
 - Both are gated by the `audit_view` capability, like the API. A viewer without it gets the same not-found state the map page uses.
-- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `sort=asc`, `tz=local`, `event=<id>` (the open detail panel). Defaults are omitted.
+- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `sort=asc`, `tz=local`, `group=off` (bursts not grouped), `event=<id>` (the open detail panel). Defaults are omitted.
 - Page layout follows `Main.dc.html`: header with EVE/Local switch and Live toggle, query bar, facet row, time card with histogram, result line with "Group bursts" and sort, then the table beside a detail panel.
 
 ### Row model
@@ -239,7 +239,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 10 — Audit page, table and detail panel
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 5df94b87
 **Goal:** `/map/<id>/audit` renders the feed for the view in its URL as a structured, burst-grouped table with a detail panel.
 **References:** `docs/plans/audit-console/Main.dc.html` (table, result line, detail panel), `src/app/(app)/map/[[...slug]]/page.md`, `src/lib/auth/rights.md`, `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/lib/map/auditSummary.md` (the result line's total and removals; it has no split of removals by pilots, and `pilots` ignores `actor:` filters, so leave it out while one is set)
 **Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditConsole.tsx`, `AuditTable.tsx`, `AuditDetailPanel.tsx` (+ companions), `tests/unit/audit-bursts.test.ts` (+ `.md`)
@@ -249,8 +249,8 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** The query bar and facet row edit the query, with suggestions and counts.
-**References:** `docs/plans/audit-console/Main.dc.html` (query bar, facet row), `Controls.dc.html` (suggestions panel), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`
-**Touches:** `src/components/audit/AuditQueryBar.tsx`, `AuditFacets.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**References:** `docs/plans/audit-console/Main.dc.html` (query bar, facet row), `Controls.dc.html` (suggestions panel), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`
+**Touches:** `src/components/audit/AuditQueryBar.tsx`, `AuditFacets.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`; it shows the errors of an unreadable view in place of the log so far), `src/components/audit/useAuditData.ts` (+ `.md`; it passes on only the message of a 400, not its `errors`)
 **Done when:** typed filters become removable chips and round-trip through the URL; exclusions render distinctly; an unknown key shows its error under the bar and sends no request; the errors of a 400, which is how a query that is too large is reported, show in the same place; Type and Action facets and "Hide automation" toggle their filters and show counts from `GET summary`; suggestions appear for `actor:`, `system:` and `sig:`; while actors are hidden the bar says actor filters are unavailable; lint, typecheck and build pass.
 
 ## Stage 12 — Time controls
@@ -258,16 +258,16 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Status:** todo
 **Goal:** Presets, the histogram, the custom range picker and "around a moment" set the range.
 **References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`
-**Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/lib/map/auditTime.ts` (+ `.md`; it only renders instants so far)
 **Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms to exactly the events that bar counts (from its `start` to 1 ms before the next, cut off at the range's `to`, or the response's `now` for a preset, because the last bar can reach past it), and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
 
 ## Stage 13 — Live tail and retiring the dialog
 **Mode:** Execute
 **Status:** todo
 **Goal:** The page follows new events when asked, and it is the only audit surface.
-**References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`
-**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
-**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, without dropping loaded pages; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; lint, typecheck and build pass.
+**References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`
+**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/useAuditData.ts` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
+**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, without dropping loaded pages; a page left on Live holds no more than `MAX_LOADED_ROWS` events, counting those that wait, by letting the oldest go, and scrolling can load them again where the sort puts them last; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; once a response says actors are hidden, rows loaded before it lose their pilot names too, so the Blackout notice is true of the whole list; lint, typecheck and build pass.
 
 ## Stage 14 — Trace read layer
 **Mode:** Execute
@@ -281,9 +281,9 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** `/map/<id>/audit/trace/<type>/<subjectId>` renders the lifespan view.
-**References:** `docs/plans/audit-console/Trace.dc.html`, `src/lib/map/auditTrace.md`, `src/components/audit/AuditConsole.md`
+**References:** `docs/plans/audit-console/Trace.dc.html`, `src/lib/map/auditTrace.md`, `src/components/audit/AuditConsole.md`, `src/app/(app)/map/[mapId]/audit/page.md` (the gate to repeat), `src/components/map/MapEmptyState.md`
 **Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditTrace.tsx`, `AuditTraceLanes.tsx`, `AuditTraceTimeline.tsx` (+ companions), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`)
-**Done when:** the route builds and is gated like the log; the detail panel's "Trace lifespan" links to the trace of the event's subject and is absent for map and access events; the include toggles refetch and round-trip through the URL; quiet gaps collapse with their duration; "Open these events in the log" returns to the log with a matching query and range; a collapsed connection with no stored jumps says so; lint, typecheck and build pass.
+**Done when:** the route builds and is gated like the log; the detail panel's "Trace lifespan" links to the trace of the event's subject and is absent for map and access events; the include toggles refetch and round-trip through the URL; quiet gaps collapse with their duration; "Open these events in the log" returns to the log with a matching query and range; a collapsed connection with no stored jumps says so; an automated test covers the page gate of both audit routes (a map viewer without `audit_view` gets the not-found state); lint, typecheck and build pass.
 
 ## Stage 16 — Export and links
 **Mode:** Execute
@@ -297,8 +297,8 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
-**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`
-**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`
+**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
 **Done when:** the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus; lint, typecheck and build pass.
 
 ## Stage 18 — History links from the map
@@ -382,3 +382,9 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 9b: the lookup is fast only while Postgres sees the id list as a constant when it plans. `node-postgres` plans unnamed statements with their values, so it does; a named prepared statement with a generic plan would compare the list one by one again.
 - Stage 9b: 20 free-text words that each match most events still take `GET summary` over "All" about 3 s on that map, and 20 `-sig:` filters 1.5 to 2.6 s. No number of systems is involved, and this stage did not change it.
 - Stage 9b review: with several `system:` filters Postgres underestimates the matching rows and sorts the whole map instead of walking the time index, so a feed page over "All" can take 0.5 to 0.7 s where it took 10 to 25 ms before. The cost recurs on every page while scrolling.
+- Stage 10: the page holds at most 2,000 events (`MAX_LOADED_ROWS`) and then asks for a narrower view, because a view over "All" can have millions. On a busy map that can be less than a day, so reaching older events depends on the range controls of Stage 12.
+- Stage 10: the view changes through `window.history.pushState` and `replaceState`, which Next.js follows in `useSearchParams` without a server render. `router.push` would render the page on the server on every row click.
+- Stage 10: removals in the result line are summed from the summary's buckets. `facets.action.removed` ignores the view's own `action:` filters, so it is wrong there.
+- Stage 10, for Stage 13: the counts are read once per view, so rows that arrive live do not change them. Decide whether Live refreshes them, and not once per event, since a summary over "All" takes a second or more.
+- Stage 10: to see the page without EVE SSO, run `next start` (no job runner, so nothing calls ESI) on a throwaway database with its own `AUTH_SECRET`, behind a small local proxy that adds a session cookie made with `encode` from `next-auth/jwt`.
+- Stage 10 review, for Stage 11 or 13 if touched: two very fast clicks on sort or "Group bursts" count as one, because the new value comes from the last render; failed counts and a failed detail panel offer no retry; "1 loaded in 1 rows".

@@ -5,6 +5,7 @@ import type {
   AuditFieldKey,
   AuditFilter,
   AuditFilterKey,
+  AuditLogRow,
   AuditQuery,
   AuditQueryError,
   AuditRange,
@@ -123,6 +124,37 @@ export function serializeAuditQuery({ filters, text }: AuditQuery): string {
 }
 
 /**
+ * The query with a filter added. It replaces its own opposite, since a value both
+ * asked for and excluded matches nothing. A filter already there changes nothing.
+ */
+export function withAuditFilter(query: AuditQuery, filter: AuditFilter): AuditQuery {
+  const sameValue = query.filters.filter(
+    (f) => f.key === filter.key && f.value.toLowerCase() === filter.value.toLowerCase(),
+  );
+  if (sameValue.some((f) => f.exclude === filter.exclude)) return query;
+  return {
+    ...query,
+    filters: [...query.filters.filter((f) => !sameValue.includes(f)), filter],
+  };
+}
+
+/** The query with a free-text phrase added, unless it is already there. */
+export function withAuditText(query: AuditQuery, text: string): AuditQuery {
+  const phrase = text.trim();
+  const known = query.text.some((t) => t.toLowerCase() === phrase.toLowerCase());
+  return !phrase || known ? query : { ...query, text: [...query.text, phrase] };
+}
+
+/** The filter that selects events by whoever made this one, or null while actors are hidden. */
+export function auditActorFilter(
+  { source, actor }: Pick<AuditLogRow, 'source' | 'actor'>,
+  exclude = false,
+): AuditFilter | null {
+  if (source === 'automation') return { key: 'source', value: 'automation', exclude };
+  return actor ? { key: 'actor', value: actor.mainName, exclude } : null;
+}
+
+/**
  * Read a view from URL parameters. A parameter that cannot be read is reported in
  * `errors` and leaves its default in `view`. The query string is carried as typed;
  * parse `view.q` for its own errors.
@@ -170,6 +202,7 @@ export function parseAuditView(params: Pick<URLSearchParams, 'get'>): {
 
   const sort = read('sort', ['desc', 'asc'], 'desc');
   const tz = read('tz', ['eve', 'local'], 'eve');
+  const group = read('group', ['on', 'off'], 'on') === 'on';
 
   let event = params.get('event');
   if (event !== null && !/^\d+$/.test(event)) {
@@ -177,11 +210,19 @@ export function parseAuditView(params: Pick<URLSearchParams, 'get'>): {
     event = null;
   }
 
-  return { view: { q: params.get('q') ?? AUDIT_DEFAULT_QUERY, range, sort, tz, event }, errors };
+  const q = params.get('q') ?? AUDIT_DEFAULT_QUERY;
+  return { view: { q, range, sort, tz, group, event }, errors };
 }
 
 /** The URL parameters of a view, defaults omitted. An empty query is written as `q=`. */
-export function serializeAuditView({ q, range, sort, tz, event }: AuditView): URLSearchParams {
+export function serializeAuditView({
+  q,
+  range,
+  sort,
+  tz,
+  group,
+  event,
+}: AuditView): URLSearchParams {
   const params = new URLSearchParams();
   if (q !== AUDIT_DEFAULT_QUERY) params.set('q', q);
   if (!('preset' in range)) {
@@ -192,6 +233,7 @@ export function serializeAuditView({ q, range, sort, tz, event }: AuditView): UR
   }
   if (sort !== 'desc') params.set('sort', sort);
   if (tz !== 'eve') params.set('tz', tz);
+  if (!group) params.set('group', 'off');
   if (event !== null) params.set('event', event);
   return params;
 }

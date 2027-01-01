@@ -1405,6 +1405,8 @@ export type AuditView = {
   range: AuditRange;
   sort: 'desc' | 'asc';
   tz: 'eve' | 'local';
+  /** Whether the table shows a burst of like events as one row. */
+  group: boolean;
   /** Id of the event whose detail panel is open. */
   event: string | null;
 };
