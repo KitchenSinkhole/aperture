@@ -1,14 +1,15 @@
 import 'server-only';
 import { and, desc, eq, gte, isNotNull, lte, sql, sum } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { apMapSystem, universeKillmail } from '@/db/schema';
+import { apCharacter, apMapSystem, universeKillmail } from '@/db/schema';
+import { findGangs, GANG_WINDOW_MS } from '@/lib/map/gangs';
 import {
   ISK_HEAT_WINDOW_MS,
   KILL_HEAT_PEAK,
   KILL_HEAT_WINDOW_MS,
   LATEST_KILL_WINDOW_MS,
 } from '@/lib/map/killHeat';
-import type { MapSystemIskDestroyed, RecentMapKill } from '@/types';
+import type { MapGang, MapSystemIskDestroyed, RecentMapKill } from '@/types';
 
 const killColumns = {
   id: universeKillmail.id,
@@ -78,4 +79,31 @@ export async function iskDestroyedOnMap(mapId: bigint): Promise<MapSystemIskDest
     .innerJoin(universeKillmail, eq(universeKillmail.solarSystemId, apMapSystem.systemId))
     .where(and(onMapSince(mapId, ISK_HEAT_WINDOW_MS), isNotNull(universeKillmail.totalValue)))
     .groupBy(apMapSystem.systemId);
+}
+
+/**
+ * The gangs that killed in the map's visible systems within the last two hours,
+ * without those flying with the viewing character's corporation or alliance.
+ */
+export async function gangsOnMap(mapId: bigint, viewerCharacterId: bigint): Promise<MapGang[]> {
+  const [[viewer], kills] = await Promise.all([
+    db
+      .select({ corporationId: apCharacter.corporationId, allianceId: apCharacter.allianceId })
+      .from(apCharacter)
+      .where(eq(apCharacter.id, viewerCharacterId)),
+    db
+      .select({
+        systemId: apMapSystem.systemId,
+        killedAt: universeKillmail.killmailTime,
+        attackers: sql<unknown>`${universeKillmail.body} -> 'attackers'`,
+      })
+      .from(apMapSystem)
+      .innerJoin(universeKillmail, eq(universeKillmail.solarSystemId, apMapSystem.systemId))
+      .where(onMapSince(mapId, GANG_WINDOW_MS)),
+  ]);
+  const toId = (id: bigint | null | undefined) => (id == null ? null : Number(id));
+  return findGangs(kills, {
+    corporationId: toId(viewer?.corporationId),
+    allianceId: toId(viewer?.allianceId),
+  });
 }

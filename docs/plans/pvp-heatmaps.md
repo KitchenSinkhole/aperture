@@ -36,7 +36,7 @@ The hook and the layer are written for two kill views that share one row shape. 
 
 ## Stage 2 — Gangs behind recent kills
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 17c4d180
 **Goal:** The server can report the gangs active in a map's systems.
 **References:** `src/lib/map/recentKills.md`, `src/app/api/map/[mapId]/recent-kills/route.md`, `src/lib/esi/decoders/killmail.md`, `src/lib/session.md`
 **Touches:** new `src/lib/map/gangs.ts` (+ `.md`; pure: kills with attackers in, `{ systemId, pilots, kills, firstAt, lastAt }` per gang out), `src/lib/map/recentKills.ts`, `src/app/api/map/[mapId]/recent-kills/route.ts` (`view=gangs`), `src/types/index.ts` (+ companions), tests
@@ -132,3 +132,4 @@ _(appended by executing sessions — non-obvious findings only)_
 - **Why J-space needs the owner's grid:** that system had 19 kills in its grid, 13 of them from one fight on one morning.
 - **Kill history has gaps.** `universe_killmail` holds live kills only from the time a system was on an active map, plus what the killboard panel fetched. ISK destroyed and Danger therefore read low for a system that was just mapped.
 - **Scale of NPC kills** on the dev database: summed over 5 jumps without highsec and without distance weighting, one hour has a median of 500 and a 90th percentile of about 2,200 (60 random k-space systems).
+- **Gang sizes on the dev database** (818 cached kills cut into two-hour slices, grouped by `findGangs`): 175 gangs, of which 115 were one pilot, 42 two to five, 17 six to eleven, and one 17. About half had more than one kill.

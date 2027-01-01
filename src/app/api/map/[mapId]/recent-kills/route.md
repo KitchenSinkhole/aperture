@@ -13,8 +13,11 @@ Read-only. Returns `{ ok, kills }`, where `kills` holds the view's `MapKillRows`
 | `hour` (default) | `recentMapKills` | `RecentMapKill[]` |
 | `latest` | `latestMapKills` | `RecentMapKill[]` |
 | `value` | `iskDestroyedOnMap` | `MapSystemIskDestroyed[]` |
+| `gangs` | `gangsOnMap` | `MapGang[]` |
+
+`gangs` depends on the viewer: gangs with a pilot of the active character's corporation or alliance are left out. The answer names no pilot, corporation or alliance.
 
 **Access:** `map_view`.
 
 ### Depends On
-- `@/lib/session` (`getSession`), `@/lib/map/recentKills` (`recentMapKills`, `latestMapKills`, `iskDestroyedOnMap`), `../../utils` (`requireMapView`), `@/lib/metrics/httpInstrumentation` (`withApiMetrics`)
+- `@/lib/session` (`getSession`), `@/lib/map/recentKills` (`recentMapKills`, `latestMapKills`, `iskDestroyedOnMap`, `gangsOnMap`), `../../utils` (`requireMapView`), `@/lib/metrics/httpInstrumentation` (`withApiMetrics`)

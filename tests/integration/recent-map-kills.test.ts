@@ -4,14 +4,21 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { inArray } from 'drizzle-orm';
 import { db, pool } from '@/db/client';
 import {
+  apCharacter,
   apMap,
   apMapSystem,
+  apUser,
   universeConstellation,
   universeKillmail,
   universeRegion,
   universeSystem,
 } from '@/db/schema';
-import { iskDestroyedOnMap, latestMapKills, recentMapKills } from '@/lib/map/recentKills';
+import {
+  gangsOnMap,
+  iskDestroyedOnMap,
+  latestMapKills,
+  recentMapKills,
+} from '@/lib/map/recentKills';
 
 const REGION = 98730001;
 const CONSTELLATION = 98730001;
@@ -23,7 +30,13 @@ const STALE = 98730005;
 const BUSY = 98730006;
 const VALUED = 98730007;
 const UNVALUED = 98730008;
-const SYSTEM_IDS = [SHOWN, HIDDEN, ELSEWHERE, QUIET, STALE, BUSY, VALUED, UNVALUED];
+const FOUGHT = 98730009;
+const SYSTEM_IDS = [SHOWN, HIDDEN, ELSEWHERE, QUIET, STALE, BUSY, VALUED, UNVALUED, FOUGHT];
+const VIEWER = 987300001n;
+const OUTSIDER = 987300002n;
+const VIEWER_CORP = 98730001;
+const VIEWER_ALLIANCE = 99730001;
+const FOREIGN_CORP = 98730002;
 const RECENT = 987300001n;
 const NEWEST = 987300002n;
 const EXPIRED = 987300003n;
@@ -33,6 +46,7 @@ const OLD = 987300006n;
 const PAST_SIX_HOURS = 987300007n;
 const BUSY_IDS = Array.from({ length: 12 }, (_, i) => 987300100n + BigInt(i));
 const VALUED_IDS = Array.from({ length: 6 }, (_, i) => 987300200n + BigInt(i));
+const GANG_IDS = Array.from({ length: 6 }, (_, i) => 987300300n + BigInt(i));
 const KILL_IDS = [
   RECENT,
   NEWEST,
@@ -43,9 +57,11 @@ const KILL_IDS = [
   PAST_SIX_HOURS,
   ...BUSY_IDS,
   ...VALUED_IDS,
+  ...GANG_IDS,
 ];
 
 let mapIds: bigint[] = [];
+let userId: number | null = null;
 
 const kill = (
   id: bigint,
@@ -60,10 +76,22 @@ const kill = (
   totalValue,
 });
 
+const gangKill = (
+  id: bigint,
+  systemId: number,
+  minutesAgo: number,
+  attackers: Record<string, number>[],
+) => ({
+  ...kill(id, systemId, minutesAgo),
+  body: { solar_system_id: systemId, attackers },
+});
+
 async function cleanup() {
   await db.delete(universeKillmail).where(inArray(universeKillmail.id, KILL_IDS));
   await db.delete(apMapSystem).where(inArray(apMapSystem.systemId, SYSTEM_IDS));
   if (mapIds.length > 0) await db.delete(apMap).where(inArray(apMap.id, mapIds));
+  await db.delete(apCharacter).where(inArray(apCharacter.id, [VIEWER, OUTSIDER]));
+  if (userId !== null) await db.delete(apUser).where(inArray(apUser.id, [userId]));
   await db.delete(universeSystem).where(inArray(universeSystem.id, SYSTEM_IDS));
   await db.delete(universeConstellation).where(inArray(universeConstellation.id, [CONSTELLATION]));
   await db.delete(universeRegion).where(inArray(universeRegion.id, [REGION]));
@@ -90,15 +118,17 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
     const maps = await db
       .insert(apMap)
       .values(
-        ['Kills Test Map', 'Kills Test Other', 'Kills Test Value'].map((name) => ({
-          name,
-          scope: 'all' as const,
-          type: 'private' as const,
-        })),
+        ['Kills Test Map', 'Kills Test Other', 'Kills Test Value', 'Kills Test Gangs'].map(
+          (name) => ({
+            name,
+            scope: 'all' as const,
+            type: 'private' as const,
+          }),
+        ),
       )
       .returning({ id: apMap.id });
     mapIds = maps.map((m) => m.id);
-    const [mapId, otherMapId, valueMapId] = mapIds as [bigint, bigint, bigint];
+    const [mapId, otherMapId, valueMapId, gangMapId] = mapIds as [bigint, bigint, bigint, bigint];
     await db.insert(apMapSystem).values([
       { mapId, systemId: SHOWN, visible: true },
       { mapId, systemId: HIDDEN, visible: false },
@@ -109,25 +139,52 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
       { mapId: valueMapId, systemId: VALUED, visible: true },
       { mapId: valueMapId, systemId: UNVALUED, visible: true },
       { mapId: valueMapId, systemId: HIDDEN, visible: false },
+      { mapId: gangMapId, systemId: FOUGHT, visible: true },
+      { mapId: gangMapId, systemId: HIDDEN, visible: false },
     ]);
-    await db
-      .insert(universeKillmail)
-      .values([
-        kill(RECENT, SHOWN, 30),
-        kill(NEWEST, SHOWN, 1),
-        kill(EXPIRED, SHOWN, 61),
-        kill(IN_HIDDEN, HIDDEN, 5),
-        kill(IN_ELSEWHERE, ELSEWHERE, 5),
-        kill(OLD, QUIET, 300),
-        kill(PAST_SIX_HOURS, STALE, 361),
-        ...BUSY_IDS.map((id, i) => kill(id, BUSY, i + 10)),
-        kill(VALUED_IDS[0]!, VALUED, 5, 1_500_000_000.5),
-        kill(VALUED_IDS[1]!, VALUED, 1439, 250_000_000),
-        kill(VALUED_IDS[2]!, VALUED, 1441, 9_000_000_000),
-        kill(VALUED_IDS[3]!, VALUED, 10, null),
-        kill(VALUED_IDS[4]!, UNVALUED, 10, null),
-        kill(VALUED_IDS[5]!, HIDDEN, 10, 4_000_000_000),
-      ]);
+    const [user] = await db.insert(apUser).values({}).returning({ id: apUser.id });
+    userId = user!.id;
+    await db.insert(apCharacter).values([
+      {
+        id: VIEWER,
+        userId,
+        name: 'Kills Test Viewer',
+        ownerHash: 'kills-test-viewer',
+        corporationId: BigInt(VIEWER_CORP),
+        allianceId: BigInt(VIEWER_ALLIANCE),
+      },
+      { id: OUTSIDER, userId, name: 'Kills Test Outsider', ownerHash: 'kills-test-outsider' },
+    ]);
+    await db.insert(universeKillmail).values([
+      kill(RECENT, SHOWN, 30),
+      kill(NEWEST, SHOWN, 1),
+      kill(EXPIRED, SHOWN, 61),
+      kill(IN_HIDDEN, HIDDEN, 5),
+      kill(IN_ELSEWHERE, ELSEWHERE, 5),
+      kill(OLD, QUIET, 300),
+      kill(PAST_SIX_HOURS, STALE, 361),
+      ...BUSY_IDS.map((id, i) => kill(id, BUSY, i + 10)),
+      kill(VALUED_IDS[0]!, VALUED, 5, 1_500_000_000.5),
+      kill(VALUED_IDS[1]!, VALUED, 1439, 250_000_000),
+      kill(VALUED_IDS[2]!, VALUED, 1441, 9_000_000_000),
+      kill(VALUED_IDS[3]!, VALUED, 10, null),
+      kill(VALUED_IDS[4]!, UNVALUED, 10, null),
+      kill(VALUED_IDS[5]!, HIDDEN, 10, 4_000_000_000),
+      gangKill(GANG_IDS[0]!, FOUGHT, 119, [
+        { character_id: 1, corporation_id: FOREIGN_CORP },
+        { character_id: 2, corporation_id: FOREIGN_CORP },
+      ]),
+      gangKill(GANG_IDS[1]!, FOUGHT, 20, [{ character_id: 2, corporation_id: FOREIGN_CORP }]),
+      gangKill(GANG_IDS[2]!, FOUGHT, 121, [
+        { character_id: 2, corporation_id: FOREIGN_CORP },
+        { character_id: 3, corporation_id: FOREIGN_CORP },
+      ]),
+      gangKill(GANG_IDS[3]!, FOUGHT, 10, [{ character_id: 4, corporation_id: VIEWER_CORP }]),
+      gangKill(GANG_IDS[4]!, FOUGHT, 10, [
+        { character_id: 5, corporation_id: FOREIGN_CORP, alliance_id: VIEWER_ALLIANCE },
+      ]),
+      gangKill(GANG_IDS[5]!, HIDDEN, 10, [{ character_id: 6, corporation_id: FOREIGN_CORP }]),
+    ]);
   });
 
   afterAll(async () => {
@@ -164,5 +221,27 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
     expect(await iskDestroyedOnMap(mapIds[2]!)).toEqual([
       { systemId: VALUED, iskDestroyed: 1_750_000_000.5 },
     ]);
+  });
+
+  it("finds the last two hours' gangs in visible systems, less the viewer's side", async () => {
+    const gangs = await gangsOnMap(mapIds[3]!, VIEWER);
+    expect(gangs).toEqual([
+      {
+        systemId: FOUGHT,
+        pilots: 2,
+        kills: 2,
+        firstAt: expect.any(String),
+        lastAt: expect.any(String),
+      },
+    ]);
+    expect(Date.parse(gangs[0]!.lastAt) - Date.parse(gangs[0]!.firstAt)).toBeCloseTo(
+      99 * 60_000,
+      -3,
+    );
+  });
+
+  it('shows every gang to a viewer with no corporation or alliance on record', async () => {
+    const gangs = await gangsOnMap(mapIds[3]!, OUTSIDER);
+    expect(gangs.map((g) => g.pilots).sort()).toEqual([1, 1, 2]);
   });
 });

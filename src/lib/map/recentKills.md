@@ -23,7 +23,14 @@ The summed `total_value` of cached kills within `ISK_HEAT_WINDOW_MS`, per `visib
 **Parameters:**
 - `mapId` — the map; the caller is responsible for the view check.
 
+### gangsOnMap(mapId: bigint, viewerCharacterId: bigint): Promise<MapGang[]>
+The gangs behind the cached kills within `GANG_WINDOW_MS` in the map's `visible` systems, grouped by `findGangs`. Gangs with a pilot of the viewing character's own corporation or alliance, read from `ap_character`, are left out.
+
+**Parameters:**
+- `mapId` — the map; the caller is responsible for the view check.
+- `viewerCharacterId` — the character the answer is for.
+
 ---
 
 ### Depends On
-- `@/db/client` (`db`), `@/db/schema` (`apMapSystem`, `universeKillmail`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK` and the window lengths)
+- `@/db/client` (`db`), `@/db/schema` (`apCharacter`, `apMapSystem`, `universeKillmail`), `@/lib/map/gangs` (`findGangs`, `GANG_WINDOW_MS`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK` and the window lengths)

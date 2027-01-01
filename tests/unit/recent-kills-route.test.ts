@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   recentMapKills: vi.fn(),
   latestMapKills: vi.fn(),
   iskDestroyedOnMap: vi.fn(),
+  gangsOnMap: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/session', () => ({ getSession: async () => null }));
@@ -17,6 +18,7 @@ vi.mock('@/lib/map/recentKills', () => ({
   recentMapKills: mocks.recentMapKills,
   latestMapKills: mocks.latestMapKills,
   iskDestroyedOnMap: mocks.iskDestroyedOnMap,
+  gangsOnMap: mocks.gangsOnMap,
 }));
 vi.mock('@/lib/metrics/httpInstrumentation', () => ({
   withApiMetrics: (_route: string, handler: unknown) => handler,
@@ -30,19 +32,20 @@ const get = (query = '') =>
 describe('GET /api/map/[mapId]/recent-kills', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.requireMapView.mockResolvedValue({ ok: true, mapId: 7n });
+    mocks.requireMapView.mockResolvedValue({ ok: true, mapId: 7n, characterId: 42n });
     mocks.recentMapKills.mockResolvedValue([]);
     mocks.latestMapKills.mockResolvedValue([]);
   });
 
   it('reads nothing for a viewer who cannot see the map', async () => {
     mocks.requireMapView.mockResolvedValue({ ok: false, status: 404, error: 'Map not found' });
-    for (const query of ['', '?view=latest', '?view=value']) {
+    for (const query of ['', '?view=latest', '?view=value', '?view=gangs']) {
       expect((await get(query)).status).toBe(404);
     }
     expect(mocks.recentMapKills).not.toHaveBeenCalled();
     expect(mocks.latestMapKills).not.toHaveBeenCalled();
     expect(mocks.iskDestroyedOnMap).not.toHaveBeenCalled();
+    expect(mocks.gangsOnMap).not.toHaveBeenCalled();
   });
 
   it("reads the last hour by default and each system's newest on request", async () => {
@@ -59,6 +62,22 @@ describe('GET /api/map/[mapId]/recent-kills', () => {
     const res = await get('?view=value');
     expect(mocks.iskDestroyedOnMap).toHaveBeenCalledWith(7n);
     expect(mocks.recentMapKills).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ ok: true, kills: rows });
+  });
+
+  it('answers the gangs view for the viewing character', async () => {
+    const rows = [
+      {
+        systemId: 31000005,
+        pilots: 15,
+        kills: 2,
+        firstAt: '2027-01-02T12:00:00.000Z',
+        lastAt: '2027-01-02T12:07:00.000Z',
+      },
+    ];
+    mocks.gangsOnMap.mockResolvedValue(rows);
+    const res = await get('?view=gangs');
+    expect(mocks.gangsOnMap).toHaveBeenCalledWith(7n, 42n);
     expect(await res.json()).toEqual({ ok: true, kills: rows });
   });
 

@@ -867,13 +867,26 @@ export type RecentMapKill = { killmailId: string; systemId: number; killedAt: st
 export type MapSystemIskDestroyed = { systemId: number; iskDestroyed: number };
 
 /**
+ * A group of pilots who killed together in a system on a map within the last two
+ * hours. Names nobody: only how many they are, how many they killed and when.
+ */
+export type MapGang = {
+  systemId: number;
+  pilots: number;
+  kills: number;
+  firstAt: string;
+  lastAt: string;
+};
+
+/**
  * The row each view of a map's recent kills answers with: every kill in the last
- * hour, each system's newest, or each system's ISK destroyed.
+ * hour, each system's newest, each system's ISK destroyed, or the gangs about.
  */
 export type MapKillRows = {
   hour: RecentMapKill;
   latest: RecentMapKill;
   value: MapSystemIskDestroyed;
+  gangs: MapGang;
 };
 
 /** Which view of a map's recent kills a heatmap asks for. */
