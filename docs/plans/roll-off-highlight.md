@@ -16,7 +16,7 @@
 
 ## Stage 1 — Work out what gets cut off
 **Mode:** Execute
-**Status:** done — 5bdadf51
+**Status:** done — 4ed7fc4d
 **Goal:** A pure function returns the systems that rolling the marked connections would cut off from Home.
 **References:** `src/lib/map/subchainGraph.md`
 **Touches:** `src/lib/map/subchainGraph.ts` (+ `.md`), `tests/unit/subchain-graph.test.ts`
@@ -25,7 +25,7 @@ It also gives the systems for a single rolling connection, for that connection's
 
 ## Stage 2 — Show it on the map
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 2aab43ee
 **Goal:** Systems about to be cut off are marked on the map, and the rolling badge says how much is at stake.
 **References:** `src/components/map/SystemNode.md`, `src/components/map/ConnectionEdge.md`, `src/components/map/MapCanvas.md`, `src/components/map/MapUnderglowContext.md`, `src/components/map/underglowPresets.md`, `src/components/map/MapPresenceContext.md`, `src/lib/map/subchainGraph.md`
 **Touches:** new `src/components/map/RollOffContext.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/SystemNode.tsx`, `src/components/map/ConnectionEdge.tsx`, `src/components/map/underglowPresets.ts` (+ companions), tests
@@ -40,3 +40,5 @@ _(worked by the user once, after the run — the plan is not complete until it p
 
 ## Notes
 _(appended by executing sessions — non-obvious findings only)_
+
+- **Stage 2:** `RollOffProvider` wraps only `ReactFlow`, not the whole `MapCanvas` tree as the other map providers do. Nothing outside the canvas reads it, and it keeps the re-indented block small for other branches that touch `MapCanvas.tsx`.

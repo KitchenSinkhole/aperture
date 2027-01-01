@@ -13,6 +13,7 @@ A `BaseEdge` styled via `connectionStyle` (scope→colour, wormhole recoloured b
 - Selectable by click — `MapCanvas` consumes `onSelectionChange` and routes the selected edge into the sidebar inspector.
 - When `selected`, the stroke thickens by 2px to surface which edge the inspector is editing. Hovering the line without an armed endpoint thickens it slightly less; an armed endpoint drops the hover weight entirely, so the line and its two endpoints — competing right-click targets over the same patch of canvas — are never emphasised at once. The stroke width in force is also what `ConnectionBubble` sizes its wash against.
 - The label wrapper is `pointer-events-none` so clicks hit the path; the badge cluster and the do-not-jump flags re-enable pointer events on themselves (`pointer-events-auto`) so their hover popovers/tooltips work.
+- **Rolling badge tooltip:** under its do-not-jump warning it says what rolling this hole alone puts at stake (`useRollOffStake`), e.g. "Cuts off 4 systems, 2 pilots in them". The pilot count is left out while Blackout hides pilots from the viewer. Without a Home the line says that setting one enables it; a hole that cuts nothing off on its own adds no line.
 - The EOL countdown renders inside `ConnectionDetailPopover` (opened by hovering the badge cluster), not on the edge itself.
 - Edits all live in the sidebar inspector (`InspectorModule.ConnectionInspector`), except the per-end bubbled flag, which is edited from the endpoint's own context menu.
 - Endpoint sides snap dynamically: `useEdgeAnchors(id, source, target)` resolves this edge's own attachment point on each endpoint's node face — dominant axis of the centre-to-centre delta picks the face (`|dx| >= |dy|` → right/left; otherwise → bottom/top, oriented so the source side faces the target), then the edge's rank among the other edges on that same face (ordered by each edge's departure angle) picks its point on that face, fanning multiple connections apart instead of converging them on one pixel. Parallel holes between one node pair need no special case: two holes to the same neighbour share a departure angle and separate only by the rank tie-break. The `sourceX/Y/Position` and `targetX/Y/Position` props xyflow passes (which derive from whichever handles the connection was created on) are only used as a fallback while the nodes haven't been measured yet.
@@ -25,6 +26,7 @@ A `BaseEdge` styled via `connectionStyle` (scope→colour, wormhole recoloured b
 ### Depends On
 - `@xyflow/react` (`BaseEdge`, `EdgeLabelRenderer`, `getBezierPath`, `getSmoothStepPath`, `EdgeProps`).
 - `./useEdgeAnchors` — per-edge face-fan attachment points.
+- `./RollOffContext` — `useRollOffStake`, for the rolling badge's tooltip.
 - `./ConnectionBubble` — the bubbled-end marker and wash.
 - `./ConnectionEndpoint` — the hoverable, right-clickable per-end hit target.
 - `@base-ui/react/tooltip` (`Tooltip`) for the do-not-jump flag tooltips.

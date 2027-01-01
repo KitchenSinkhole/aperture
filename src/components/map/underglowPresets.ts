@@ -30,3 +30,16 @@ export const RALLY_UNDERGLOW: UnderglowConfig = {
   durationMs: 0,
   speedMs: 2_600,
 };
+
+/**
+ * State-derived glow for a system that rolling would cut off from Home. Like
+ * the rally glow it is persistent and bypasses the underglow store. Yellow sits
+ * apart from killmail red, ping blue and rally purple, and the cycle is the
+ * slowest of the four.
+ */
+export const ROLL_OFF_UNDERGLOW: UnderglowConfig = {
+  color: '#fde047',
+  brightness: 0.85,
+  durationMs: 0,
+  speedMs: 3_400,
+};
