@@ -8,6 +8,7 @@
 | Prop | Type | Required | Description |
 |---|---|---|---|
 | mapId | string | yes | The map the event belongs to |
+| ask | `useAuditReading().ask` | yes | Requests the event as part of what the page shows |
 | eventId | string | yes | The event to show |
 | loadedRow | AuditLogRow \| null | yes | Its row when the table has it, shown while the rest loads |
 | onEditQuery | EditAuditQuery | yes | Applies a change to the query |
@@ -18,7 +19,8 @@
 The event in words, its kind and id, its time in both zones, age, actor and source, every change before and after, "Show ±5 min around this", "Only" and "Exclude this actor", and the stored payload and extras as JSON.
 
 ### Behaviour & Interactions
-- Opens for any event of the map, whether or not the current view contains it.
+- Opens for any event of the map, whether or not the current view contains it. It keeps the last `loadedRow` once the table loses it.
+- Must be keyed by reading and event, or it keeps showing the one before.
 - Values are shown whole. A previous value that was never recorded reads "unknown".
 - The age starts from the server's clock and counts on while the panel is open.
 - "Only this actor" replaces all `actor:` and `source:` filters. "Exclude this actor" keeps the others. For automation both act on `source:automation`.

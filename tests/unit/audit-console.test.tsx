@@ -35,7 +35,36 @@ vi.mock('next/link', async () => {
   };
 });
 
+/** The realtime connection: what the page listens to, and the maps it is subscribed to. */
+const realtime = vi.hoisted(() => ({
+  listeners: new Set<(envelope: { task: string; load: unknown }) => void>(),
+  subscribed: null as number | null,
+  reconnect: () => {},
+}));
+vi.mock('@/lib/realtime/useRealtime', async () => {
+  const { useEffect } = await import('react');
+  return {
+    useMapSubscription: (mapId: number | null) => {
+      useEffect(() => {
+        realtime.subscribed = mapId;
+      }, [mapId]);
+    },
+    useRealtimeEvents: (listener: (envelope: { task: string; load: unknown }) => void) => {
+      useEffect(() => {
+        realtime.listeners.add(listener);
+        return () => void realtime.listeners.delete(listener);
+      }, [listener]);
+    },
+    useReconnectResync: (onReconnect: () => void) => {
+      useEffect(() => {
+        realtime.reconnect = onReconnect;
+      }, [onReconnect]);
+    },
+  };
+});
+
 import { AuditConsole } from '@/components/audit/AuditConsole';
+import { auditRangeBounds, parseAuditQuery, parseAuditView } from '@/lib/map/auditQuery';
 
 function event(id: number, over: Partial<AuditLogRow> = {}): AuditLogRow {
   return {
@@ -81,9 +110,11 @@ const SUMMARY: AuditSummary & { now: string } = {
 /** Requests as `<route>?<parameters>`, in order. */
 let requests: string[];
 let answer: (route: string, params: URLSearchParams) => unknown;
-let observed: Set<() => void>;
+let observed: Set<(isSeen?: boolean) => void>;
 let container: HTMLDivElement;
 let root: Root;
+
+const scrollIntoView = vi.fn();
 
 beforeEach(() => {
   requests = [];
@@ -98,12 +129,20 @@ beforeEach(() => {
   vi.stubGlobal(
     'IntersectionObserver',
     class {
-      private readonly reach: () => void;
-      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-        this.reach = () => callback([{ isIntersecting: true }]);
+      private readonly reach: (isSeen?: boolean) => void;
+      private readonly isTop: boolean;
+      constructor(
+        callback: (entries: { isIntersecting: boolean }[]) => void,
+        { rootMargin }: { rootMargin: string },
+      ) {
+        this.reach = (isSeen = true) => callback([{ isIntersecting: isSeen }]);
+        // The mark at the top of a list sorted newest first, which a page just opened shows.
+        this.isTop = rootMargin.includes('100000px');
       }
       observe() {
         observed.add(this.reach);
+        // A browser reports once by itself. Other marks stay out of sight until a test scrolls.
+        if (this.isTop) queueMicrotask(() => observed.has(this.reach) && this.reach());
       }
       disconnect() {
         observed.delete(this.reach);
@@ -112,6 +151,8 @@ beforeEach(() => {
   );
   answer = (route) =>
     route === 'summary' ? { ok: true, data: SUMMARY } : ok([event(2), event(1)]);
+  Element.prototype.scrollIntoView = scrollIntoView;
+  scrollIntoView.mockClear();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -137,6 +178,7 @@ async function open(search = '') {
 const params = () => new URLSearchParams(window.location.search);
 const text = () => container.textContent ?? '';
 const bodyRows = () => [...container.querySelectorAll('table.min-w-\\[860px\\] tbody tr')];
+const scrollAway = () => act(async () => observed.forEach((reach) => reach(false)));
 const reachEnd = () => act(async () => observed.forEach((reach) => reach()));
 
 async function click(label: string) {
@@ -327,7 +369,7 @@ describe('AuditConsole', () => {
   it('names no pilot while actors are hidden', async () => {
     answer = (route) =>
       route === 'summary'
-        ? { ok: true, data: SUMMARY }
+        ? { ok: true, data: { ...SUMMARY, actorsHidden: true } }
         : {
             ok: true,
             data: { ...ok([event(1, { actor: undefined })]).data, actorsHidden: true },
@@ -656,6 +698,753 @@ describe('AuditConsole', () => {
     });
   });
 
+  describe('live', () => {
+    const change = (mapId = 7, task = 'mapUpdate') =>
+      act(async () => realtime.listeners.forEach((l) => l({ task, load: { mapId } })));
+    const goLive = () => click('Live tail off');
+    const liveRequests = () => requests.filter((request) => request.includes('after='));
+    const shown = () => bodyRows().map((tr) => /SIG-(\d+)/.exec(tr.textContent ?? '')?.[1]);
+
+    /** The log the server holds. Requests are answered from it as the API would. */
+    let log: AuditLogRow[];
+    /** The server's clock, or null to follow the (fake) one of the browser. */
+    let now: string | null;
+    /** Blackout restricts the viewer: no names, and no filtering by them. */
+    let isHidden: boolean;
+
+    function serve(route: string, p: URLSearchParams): { ok: true; data: object } {
+      const at = now ?? new Date().toISOString();
+      const envelope = { now: at, ...(isHidden && { actorsHidden: true }) };
+      const shown = (row: AuditLogRow) =>
+        isHidden ? { ...row, actor: undefined, note: null } : row;
+      if (route.startsWith('events/')) {
+        const row = log.find(({ id }) => route === `events/${id}`)!;
+        return { ok: true, data: { row: shown(row), payload: {}, audit: null, ...envelope } };
+      }
+
+      const { q, range, sort } = parseAuditView(p).view;
+      const { from, to } = auditRangeBounds(range, new Date(at));
+      const { filters, text } = parseAuditQuery(q).query;
+      const pilots = [...filters.filter((f) => f.key === 'actor').map((f) => f.value), ...text];
+      const inView = log
+        .filter(
+          ({ occurredAt, actor }) =>
+            (!from || occurredAt >= from.toISOString()) &&
+            (!to || occurredAt <= to.toISOString()) &&
+            (isHidden || pilots.every((name) => actor!.mainName.includes(name))),
+        )
+        .toSorted((a, b) => Number(a.id) - Number(b.id));
+      if (route === 'summary') {
+        const start = (from ?? new Date(inView[0]?.occurredAt ?? at)).toISOString();
+        const buckets = [{ start, count: inView.length, removed: 0 }];
+        return { ok: true, data: { ...SUMMARY, total: inView.length, buckets, ...envelope } };
+      }
+
+      const [after] = (p.get('after') ?? '').split('_');
+      const rows = inView.filter(({ occurredAt }) => !after || occurredAt > after);
+      if (sort === 'desc') rows.reverse();
+      const start = p.has('cursor')
+        ? rows.findIndex(({ id }) => p.get('cursor')!.endsWith(`_${id}`)) + 1
+        : 0;
+      const end = start + Number(p.get('limit') ?? 2);
+      const last = rows[end - 1];
+      const nextCursor = end < rows.length ? `${last!.occurredAt}_${last!.id}` : null;
+      return {
+        ok: true,
+        data: { rows: rows.slice(start, end).map(shown), nextCursor, ...envelope },
+      };
+    }
+
+    beforeEach(() => {
+      log = [event(1), event(2)];
+      now = '2026-12-31T20:03:00.000Z';
+      isHidden = false;
+      answer = serve;
+    });
+
+    const asked = (route: string) => requests.filter((r) => r.split('?')[0] === route).length;
+    /** What the result line counts, once by the server and once in the list. */
+    const totals = () => {
+      const line = [...container.querySelectorAll('p')].find((p) =>
+        p.textContent!.includes('loaded'),
+      );
+      return /^([\d,]+) event.* · ([\d,]+) loaded/
+        .exec(line?.textContent ?? '')
+        ?.slice(1, 3)
+        .map(Number);
+    };
+
+    it('fetches once per change and adds each new row once, keeping loaded pages', async () => {
+      log = [1, 2, 3].map((id) => event(id));
+      await open('?range=1h');
+      await reachEnd();
+      expect(shown()).toEqual(['3', '2', '1']);
+      await goLive();
+      expect(realtime.subscribed).toBe(7);
+      // What was committed since the page loaded is caught up with at once.
+      expect(liveRequests()).toHaveLength(1);
+
+      log.push(event(4));
+      await change();
+      expect(liveRequests()).toHaveLength(2);
+      expect(Object.fromEntries(new URLSearchParams(liveRequests()[1]!.split('?')[1]))).toEqual({
+        range: '1h',
+        after: '2026-12-31T20:02:30.000Z_0',
+        limit: '200',
+      });
+      expect(shown()).toEqual(['4', '3', '2', '1']);
+      await change();
+      expect(shown()).toEqual(['4', '3', '2', '1']);
+    });
+
+    it('asks for nothing unless it is on and the map itself changed', async () => {
+      await open();
+      const before = requests.length;
+      await change();
+      expect(realtime.subscribed).toBeNull();
+      await goLive();
+      await change(8);
+      await change(7, 'characterUpdate');
+      expect(requests.length - before).toBe(1);
+      await click('Live: following new events');
+      await change();
+      expect(requests.length - before).toBe(1);
+      expect(realtime.subscribed).toBeNull();
+    });
+
+    it('makes one more request for all the changes during one', async () => {
+      await open();
+      await goLive();
+      const answerNow = answer;
+      let finish = () => {};
+      answer = (route, p) =>
+        new Promise((resolve) => (finish = () => resolve(answerNow(route, p))));
+      for (let i = 0; i < 5; i += 1) await change();
+      expect(liveRequests()).toHaveLength(2);
+      answer = answerNow;
+      await act(async () => finish());
+      expect(liveRequests()).toHaveLength(3);
+    });
+
+    it('shows an event that commits behind a newer one, in its place', async () => {
+      await open();
+      await goLive();
+      log.push(event(4));
+      now = '2026-12-31T20:04:01.000Z';
+      await change();
+      log.push(event(3, { occurredAt: '2026-12-31T20:03:55.000Z' }));
+      await change();
+      expect(shown()).toEqual(['4', '3', '2', '1']);
+    });
+
+    it('holds rows back while the list is scrolled away', async () => {
+      await open();
+      await goLive();
+      await scrollAway();
+      log.push(event(3), event(4));
+      await change();
+      expect(shown()).toEqual(['2', '1']);
+      expect(text()).toContain('2 new events');
+      await click('2 new events');
+      expect(shown()).toEqual(['4', '3', '2', '1']);
+      expect(scrollIntoView).toHaveBeenCalled();
+
+      await scrollAway();
+      log.push(event(5));
+      await change();
+      expect(text()).toContain('1 new event');
+      await reachEnd();
+      expect(shown()).toEqual(['5', '4', '3', '2', '1']);
+      expect(text()).not.toContain('1 new event');
+    });
+
+    it('adds rows at the end of a list sorted oldest first', async () => {
+      await open('?sort=asc');
+      await goLive();
+      await reachEnd();
+      log.push(event(3));
+      await change();
+      expect(shown()).toEqual(['1', '2', '3']);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it('jumps to the newest events when those between are not loaded', async () => {
+      log = [1, 2, 3, 4, 5, 6].map((id) => event(id));
+      now = '2026-12-31T20:06:10.000Z';
+      await open('?sort=asc');
+      await goLive();
+      log.push(event(7));
+      await change();
+      expect(shown()).toEqual(['1', '2']);
+      await click('1 new event');
+      expect(shown()).toEqual(['7']);
+      expect(text()).toContain('The list no longer starts at the oldest event.');
+      await click('Start over');
+      expect(shown()).toEqual(['1', '2']);
+    });
+
+    it('is not offered for a range that has ended, and stops when one ends', async () => {
+      const toggle = () =>
+        [...container.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Live'))!;
+      vi.useFakeTimers();
+      await open('?from=2026-12-31T20:00:00.000Z&to=2026-12-31T20:02:59.000Z');
+      expect(toggle().disabled).toBe(true);
+
+      await open('?from=2026-12-31T20:00:00.000Z&to=2026-12-31T20:05:00.000Z');
+      await goLive();
+      expect(toggle().getAttribute('aria-pressed')).toBe('true');
+      await act(async () => vi.advanceTimersByTimeAsync(119_000));
+      expect(toggle().disabled).toBe(false);
+      const before = requests.length;
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(toggle().disabled).toBe(true);
+      expect(toggle().getAttribute('aria-pressed')).toBe('false');
+      await change();
+      expect(requests).toHaveLength(before);
+      vi.useRealTimers();
+    });
+
+    it('counts new events again after a while, once however many there were', async () => {
+      vi.useFakeTimers();
+      await open('?range=all');
+      await goLive();
+      await act(async () => vi.advanceTimersByTimeAsync(3_600_000));
+      expect(asked('summary')).toBe(1);
+      for (const id of [3, 4, 5]) {
+        log.push(event(id));
+        await change();
+      }
+      expect(asked('summary')).toBe(1);
+      expect(totals()).toEqual([2, 5]);
+      await act(async () => vi.advanceTimersByTimeAsync(3_600_000));
+      expect(asked('summary')).toBe(2);
+      expect(totals()).toEqual([5, 5]);
+      vi.useRealTimers();
+    });
+
+    it('does not read a page and new events at once', async () => {
+      log = [1, 2, 3, 4].map((id) => event(id));
+      await open('?sort=asc&range=all');
+      await goLive();
+      let finish = () => {};
+      answer = (route, p) => {
+        const reply = serve(route, p);
+        return p.has('cursor') ? new Promise((resolve) => (finish = () => resolve(reply))) : reply;
+      };
+      await reachEnd();
+      // It commits after the page was read, and belongs on it.
+      log.push(event(5, { occurredAt: '2026-12-31T20:02:59.000Z' }));
+      const before = liveRequests().length;
+      await change();
+      expect(liveRequests()).toHaveLength(before);
+      await act(async () => finish());
+      expect(liveRequests()).toHaveLength(before + 1);
+      await reachEnd();
+      expect(shown()).toContain('5');
+    });
+
+    it('does not pass the newest events of a large catch-up for all of them', async () => {
+      log = [];
+      await open('?range=all');
+      await goLive();
+      await scrollAway();
+      // One burst, because thousands of table rows are slow in jsdom.
+      const occurredAt = '2026-12-31T20:02:59.000Z';
+      log = Array.from({ length: 2500 }, (_, i) => event(i + 1, { occurredAt }));
+      await change();
+      await click('2,000+ new events');
+      expect(text()).toContain('1,000 loaded');
+      expect(text()).not.toContain('No more events in this view.');
+      const before = asked('events');
+      await reachEnd();
+      expect(asked('events')).toBe(before + 1);
+      expect(text()).toContain('1,002 loaded');
+    });
+
+    describe('on a preset', () => {
+      const MINUTE = 60_000;
+      /** In steps, because a timer set by a render starts only once `act` is over. */
+      const wait = async (ms: number, step = 15_000) => {
+        for (let left = ms; left >= 0; left -= step) {
+          await act(async () => vi.advanceTimersByTimeAsync(Math.min(left, step)));
+        }
+      };
+      const ends = () => /(\d{4}-\S+ \S+) to (\S+ \S+) EVE/.exec(text())!.slice(1, 3);
+
+      beforeEach(() => {
+        vi.useFakeTimers({ now: new Date('2026-12-31T20:10:00.000Z') });
+        now = null;
+        log = [1, 3, 8].map((id) => event(id));
+      });
+      afterEach(() => vi.useRealTimers());
+
+      it('lets old events go from the list and the counts on an idle map', async () => {
+        await open('?range=15m');
+        await reachEnd();
+        await goLive();
+        expect(shown()).toEqual(['8', '3', '1']);
+        const before = asked('events');
+        await wait(6.5 * MINUTE);
+        expect(shown()).toEqual(['8', '3']);
+        expect(totals()).toEqual([2, 2]);
+        // The ends shown are half a minute old at most.
+        expect(ends()[0]! >= '2026-12-31 20:01:00').toBe(true);
+        expect(ends()[1]! >= '2026-12-31 20:16:00').toBe(true);
+        await wait(20 * MINUTE);
+        expect(shown()).toEqual([]);
+        expect(text()).toContain('0 events');
+        expect(text()).toContain('No events match.');
+        expect(asked('events')).toBe(before);
+        // Twice a minute at most, for 26 and a half minutes.
+        expect(asked('summary')).toBeLessThanOrEqual(1 + 53);
+      });
+
+      it('is not counted more often than a bar passes', async () => {
+        await open();
+        await goLive();
+        await wait(4 * 60 * MINUTE);
+        // A bar of 24 hours is a little over 24 minutes wide.
+        expect(asked('summary')).toBe(1 + 9);
+      });
+
+      it('counts the events the list holds once new ones have joined', async () => {
+        await open('?range=15m');
+        await reachEnd();
+        await goLive();
+        await wait(7 * MINUTE);
+        log.push(event(17, { occurredAt: new Date().toISOString() }));
+        await change();
+        await wait(0.5 * MINUTE);
+        expect(shown()).toEqual(['17', '8', '3']);
+        expect(totals()).toEqual([3, 3]);
+      });
+
+      it('holds the window while the list is scrolled away', async () => {
+        await open('?range=15m');
+        await reachEnd();
+        await goLive();
+        await wait(5 * MINUTE);
+        await scrollAway();
+        log.push(event(15, { occurredAt: new Date().toISOString() }));
+        await change();
+        await wait(5 * MINUTE);
+        expect(shown()).toEqual(['8', '3', '1']);
+        expect(totals()).toEqual([3, 3]);
+        const before = asked('summary');
+        await wait(60 * MINUTE);
+        expect(asked('summary')).toBe(before);
+        expect(shown()).toEqual(['8', '3', '1']);
+        expect(text()).toContain('1 new event');
+        await reachEnd();
+        await wait(MINUTE);
+        expect(shown()).toEqual([]);
+        expect(text()).toContain('0 events');
+      });
+
+      it('counts again at once when Live stops, and then stands still', async () => {
+        await open();
+        await goLive();
+        await wait(30 * MINUTE);
+        log.push(event(50, { occurredAt: new Date().toISOString() }));
+        await change();
+        expect(shown()).toEqual(['50', '8', '3']);
+        await click('Live: following new events');
+        await wait(0);
+        const count = totals();
+        expect(count).toEqual([4, 3]);
+        const [before, span] = [requests.length, ends()];
+        await wait(1000);
+        log.push(event(51, { occurredAt: new Date().toISOString() }));
+        await change();
+        await wait(48 * 60 * MINUTE, 60 * MINUTE);
+        expect(requests).toHaveLength(before);
+        expect(shown()).toEqual(['50', '8', '3']);
+        expect(ends()).toEqual(span);
+
+        // A page is from the same window, though the preset would start much later now.
+        await reachEnd();
+        expect(shown()).toEqual(['50', '8', '3', '1']);
+        await click('Newest first');
+        await reachEnd();
+        await reachEnd();
+        expect(shown()).toEqual(['1', '3', '8', '50']);
+        expect(text()).toContain('No more events in this view.');
+        expect(totals()).toEqual([4, 4]);
+      });
+
+      it('catches up when Live is turned on again', async () => {
+        await open('?range=15m');
+        await reachEnd();
+        await goLive();
+        await scrollAway();
+        log.push(event(11, { occurredAt: new Date().toISOString() }));
+        await change();
+        expect(text()).toContain('1 new event');
+        await click('Live: following new events');
+        expect(text()).not.toContain('1 new event');
+        expect(shown()).toEqual(['8', '3', '1']);
+        await wait(7 * MINUTE);
+        await goLive();
+        await wait(1000);
+        expect(shown()).toEqual(['11', '8', '3']);
+      });
+
+      it('starts to roll only where the newest end is in view', async () => {
+        await open('?range=15m&sort=asc');
+        await goLive();
+        await wait(60 * MINUTE);
+        expect(shown()).toEqual(['1', '3']);
+        // The rest of the window the list was read with.
+        await act(async () => [...observed][0]!());
+        expect(shown()).toEqual(['1', '3', '8']);
+        await reachEnd();
+        await wait(1000);
+        expect(shown()).toEqual([]);
+      });
+
+      it('stops rolling while new events cannot be loaded', async () => {
+        await open('?range=15m');
+        await reachEnd();
+        await goLive();
+        answer = (route, p) => (p.has('after') ? { ok: false, error: 'Away.' } : serve(route, p));
+        await change();
+        await wait(60 * MINUTE);
+        expect(shown()).toEqual(['8', '3', '1']);
+      });
+
+      it.each([['answered'], ['failed']])(
+        'keeps details of an event that leaves, %s',
+        async (how) => {
+          answer = (route, p) =>
+            route === 'events/1' && how === 'failed'
+              ? { ok: false, error: 'Away.' }
+              : serve(route, p);
+          await open('?range=15m&event=1');
+          await reachEnd();
+          await goLive();
+          await wait(7 * MINUTE);
+          expect(shown()).toEqual(['8', '3']);
+          const panel = container.querySelector('aside')!;
+          expect(panel.textContent).toContain('Added signature SIG-1 in J105961');
+        },
+      );
+
+      it('reads the preset again from now when it is chosen again', async () => {
+        await open('?range=15m');
+        log.push(event(19, { occurredAt: '2026-12-31T20:19:00.000Z' }));
+        await wait(10 * MINUTE);
+        expect(shown()).toEqual(['8', '3']);
+        await click('15m');
+        expect(shown()).toEqual(['19', '8']);
+        expect(totals()).toEqual([2, 2]);
+        expect(ends()).toEqual(['2026-12-31 20:05:00', '2026-12-31 20:20:00']);
+      });
+
+      describe('and the view is left and returned to', () => {
+        /** Makes answers wait. @returns what lets them arrive, those of live fetches first or last. */
+        const holdAnswers = () => {
+          const held: { isLive: boolean; arrive: () => void }[] = [];
+          answer = (route, p) => {
+            const reply = serve(route, p);
+            return new Promise((resolve) =>
+              held.push({ isLive: p.has('after'), arrive: () => resolve(reply) }),
+            );
+          };
+          return async (liveFirst: boolean) => {
+            while (held.length > 0) {
+              const next = held.findIndex(({ isLive }) => isLive === liveFirst);
+              const [{ arrive }] = held.splice(Math.max(next, 0), 1) as [(typeof held)[0]];
+              await act(async () => arrive());
+            }
+            answer = serve;
+          };
+        };
+        const show = (search: string) =>
+          act(async () => window.history.pushState(null, '', `/map/7/audit?${search}`));
+        const flip = async () => {
+          await click('Newest first');
+          await click('Oldest first');
+        };
+        const loadAll = async () => {
+          for (let i = 0; i < 6; i += 1) await reachEnd();
+        };
+
+        describe.each([
+          ['sorting twice', flip],
+          [
+            'a filter and back',
+            async () => {
+              await show('range=1h&q=type%3Anote');
+              await show('range=1h');
+            },
+          ],
+        ])('%s', (_, leaveAndReturn) => {
+          it.each([
+            ['first', true],
+            ['last', false],
+          ])('loses no event that waited, new ones answered %s', async (_, liveFirst) => {
+            await open('?range=1h');
+            await loadAll();
+            await goLive();
+            await scrollAway();
+            for (const id of [12, 14, 17]) {
+              await wait(id * MINUTE - (Date.now() - Date.UTC(2026, 11, 31, 20)) + 1000);
+              log.push(event(id));
+              await change();
+            }
+            expect(text()).toContain('3 new events');
+            const arrive = holdAnswers();
+            await leaveAndReturn();
+            // It commits while the view is on its way.
+            log.push(event(18, { occurredAt: new Date().toISOString() }));
+            await change();
+            await arrive(liveFirst);
+            await loadAll();
+            await wait(MINUTE);
+            expect(shown()).toEqual(['18', '17', '14', '12', '8', '3', '1']);
+            expect(totals()).toEqual([7, 7]);
+          });
+        });
+
+        it('counts the events of the list that is read afresh, Live having run before', async () => {
+          await open('?range=15m');
+          await reachEnd();
+          await goLive();
+          await wait(2 * MINUTE);
+          await click('Live: following new events');
+          await show('range=15m&q=type%3Anote');
+          await wait(9 * MINUTE);
+          log.push(event(21));
+          await show('range=15m');
+          await wait(0);
+          expect(shown()).toEqual(['21', '8']);
+          expect(totals()).toEqual([2, 2]);
+          const [from, to] = ends();
+          expect(from!.slice(0, 16)).toBe('2026-12-31 20:06');
+          expect(to!.slice(0, 16)).toBe('2026-12-31 20:21');
+        });
+
+        it('counts the events of a list whose first rows come on the second attempt', async () => {
+          answer = (route, p) =>
+            route === 'events' ? { ok: false, error: 'Away.' } : serve(route, p);
+          await open('?range=15m');
+          await wait(10 * MINUTE);
+          answer = serve;
+          await click('Newest first');
+          expect(shown()).toEqual(['8']);
+          expect(totals()).toEqual([1, 1]);
+          expect(ends()).toEqual(['2026-12-31 20:05:00', '2026-12-31 20:20:00']);
+        });
+
+        it('counts the events of a list sorted anew before its first rows came', async () => {
+          const arrive = holdAnswers();
+          await open('?range=15m');
+          await wait(10 * MINUTE);
+          await click('Newest first');
+          await arrive(false);
+          expect(shown()).toEqual(['8']);
+          expect(totals()).toEqual([1, 1]);
+        });
+
+        it('keeps the window and its counts when it is only sorted anew', async () => {
+          await open('?range=15m');
+          await reachEnd();
+          await goLive();
+          await wait(4 * MINUTE);
+          await click('Live: following new events');
+          await wait(0);
+          const [before, span] = [asked('summary'), ends()];
+          await wait(30 * MINUTE);
+          await flip();
+          await reachEnd();
+          expect(shown()).toEqual(['8', '3', '1']);
+          expect(ends()).toEqual(span);
+          expect(asked('summary')).toBe(before);
+        });
+
+        it('loses no event that waited when the range ends before it is sorted anew', async () => {
+          await open('?from=2026-12-31T20:00:00.000Z&to=2026-12-31T20:20:00.000Z');
+          await reachEnd();
+          await goLive();
+          await scrollAway();
+          await wait(2 * MINUTE);
+          log.push(event(11));
+          await change();
+          expect(text()).toContain('1 new event');
+          await wait(10 * MINUTE);
+          await click('Newest first');
+          await loadAll();
+          expect(shown()).toEqual(['1', '3', '8', '11']);
+          expect(totals()).toEqual([4, 4]);
+        });
+      });
+    });
+
+    it('catches up after the connection was lost', async () => {
+      await open();
+      await goLive();
+      log.push(event(3));
+      await act(async () => realtime.reconnect());
+      expect(shown()).toEqual(['3', '2', '1']);
+    });
+
+    it('says when new events could not be loaded', async () => {
+      await open();
+      await goLive();
+      const answerRest = answer;
+      answer = () => ({ ok: false, error: 'Database away.' });
+      log.push(event(3));
+      await change();
+      expect(text()).toContain('New events could not be loaded: Database away.');
+      answer = answerRest;
+      await click('Load new events');
+      expect(shown()).toEqual(['3', '2', '1']);
+      expect(text()).not.toContain('Database away.');
+    });
+
+    describe('when Blackout changes under an open page', () => {
+      const other = { mainId: '5', mainName: 'Dorn Hallix', actingId: '5', actingName: 'Dorn' };
+      const choices = [['actor%3ASable'], ['Sable']];
+
+      beforeEach(() => {
+        log = [1, 2, 3, 4, 5, 6].map((id) =>
+          event(id, id % 2 ? { actor: other, note: 'owned by Dorn Hallix' } : {}),
+        );
+        now = '2026-12-31T20:06:30.000Z';
+      });
+
+      it('reads the whole view again when it starts', async () => {
+        await open('?event=6');
+        await reachEnd();
+        await goLive();
+        await scrollAway();
+        log.push(event(7));
+        await change();
+        expect(text()).toContain('1 new event');
+        expect(text()).toMatch(/Sable.*Dorn/);
+        const before = [asked('events') - liveRequests().length, asked('summary')];
+
+        isHidden = true;
+        await change();
+        expect(text()).toContain('Blackout is in effect.');
+        expect(text()).not.toMatch(/Sable|Dorn/);
+        expect(shown()).toEqual(['7', '6']);
+        expect(text()).not.toMatch(/\d new event/);
+        expect([asked('events') - liveRequests().length, asked('summary')]).toEqual(
+          before.map((n) => n + 1),
+        );
+        expect(requests.filter((request) => request === 'events/6')).toHaveLength(2);
+      });
+
+      // The API matches free text against pilot names too, while actors are shown.
+      describe.each(choices)('with the query %s', (q) => {
+        it.each([
+          ['scrolling', reachEnd],
+          ['Live', goLive],
+          [
+            'sorting twice',
+            async () => {
+              await click('Newest first');
+              await click('Oldest first');
+            },
+          ],
+        ])('reads the whole view again when %s shows that it lifted', async (_, act) => {
+          isHidden = true;
+          await open(`?q=${q}`);
+          expect(shown()).toEqual(['6', '5']);
+          expect(totals()).toEqual([6, 2]);
+          isHidden = false;
+          await act();
+          expect(text()).not.toContain('Blackout is in effect.');
+          expect(shown()).toEqual(['6', '4']);
+          expect(totals()).toEqual([3, 2]);
+        });
+
+        it('reads the whole view again when sorting shows that it started', async () => {
+          await open(`?q=${q}`);
+          expect(totals()).toEqual([3, 2]);
+          isHidden = true;
+          await click('Newest first');
+          expect(text()).toContain('Blackout is in effect.');
+          expect(shown()).toEqual(['1', '2']);
+          expect(totals()).toEqual([6, 2]);
+        });
+      });
+
+      it('names no pilot in the open details through a second one', async () => {
+        await open('?event=6');
+        await goLive();
+        const panel = () => container.querySelector('aside')!.textContent;
+        for (const hidden of [true, false, true, false, true]) {
+          isHidden = hidden;
+          await change();
+          if (hidden) expect(panel()).not.toContain('Sable');
+          else expect(panel()).toContain('Sable Rourke');
+        }
+      });
+
+      it('lets the details alone show it', async () => {
+        await open();
+        isHidden = true;
+        await click('Open details of event 6');
+        expect(text()).toContain('Blackout is in effect.');
+        expect(text()).not.toMatch(/Sable|Dorn/);
+      });
+
+      it('ignores what was asked for before the view was read again', async () => {
+        await open();
+        await goLive();
+        let arrive = () => {};
+        answer = (route, p) => {
+          const reply = serve(route, p);
+          return p.has('cursor')
+            ? new Promise((resolve) => (arrive = () => resolve(reply)))
+            : reply;
+        };
+        await reachEnd();
+        isHidden = true;
+        await click('Open details of event 6');
+        const before = requests.length;
+        await act(async () => arrive());
+        expect(shown()).toEqual(['6', '5']);
+        expect(text()).not.toMatch(/Sable|Dorn/);
+        // Apart from what Live asks for once the page above has made way.
+        expect(requests.slice(before).every((request) => request.includes('after='))).toBe(true);
+      });
+
+      const orders = [true, false].flatMap((starts) =>
+        ['summary', 'events'].flatMap((second) =>
+          ['summary', 'events'].map((first) => ({ starts, second, first })),
+        ),
+      );
+      describe.each(orders)(
+        'between the list and its counts (starts: $starts, seen by $second, $first first)',
+        ({ starts, second, first }) => {
+          it.each([['type%3Asignature'], ...choices])('reads %s again once', async (q) => {
+            const isFirst = { summary: true, events: true };
+            let arrive = () => {};
+            answer = (route, p) => {
+              const early = isFirst[route as keyof typeof isFirst];
+              isFirst[route as keyof typeof isFirst] = false;
+              isHidden = early && route !== second ? !starts : starts;
+              const reply = serve(route, p);
+              if (!early || route === first) return reply;
+              return new Promise((resolve) => (arrive = () => resolve(reply)));
+            };
+            await open(`?q=${q}`);
+            await act(async () => arrive());
+            expect([asked('events'), asked('summary')]).toEqual([2, 2]);
+            expect(text().includes('Blackout is in effect.')).toBe(starts);
+            expect(/Sable/.test(bodyRows()[0]!.textContent!)).toBe(!starts);
+            const isNarrowed = !starts && q !== 'type%3Asignature';
+            expect(shown()).toEqual(isNarrowed ? ['6', '4'] : ['6', '5']);
+            expect(totals()).toEqual([isNarrowed ? 3 : 6, 2]);
+          });
+        },
+      );
+    });
+  });
+
   describe('suggestions', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
@@ -748,7 +1537,7 @@ describe('AuditConsole', () => {
     it('offers no pilots and says so while actors are hidden', async () => {
       answer = (route) =>
         route === 'summary'
-          ? { ok: true, data: SUMMARY }
+          ? { ok: true, data: { ...SUMMARY, actorsHidden: true } }
           : { ok: true, data: { ...ok([]).data, actorsHidden: true } };
       await open();
       expect(text()).toContain('actor filters are unavailable');

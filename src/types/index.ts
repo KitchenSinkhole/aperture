@@ -1247,16 +1247,6 @@ export type {
   IntegrationOnlineSummary,
 } from '@/lib/integrations/presence';
 
-// Manager audit-console view-models + query contract (src/lib/map/audit.ts).
-export type {
-  AuditEventCategory,
-  AuditEventRow,
-  AuditActor,
-  ActorSummary,
-  AuditQueryParams,
-  AuditPage,
-} from '@/lib/map/audit';
-
 // Audit console row model (src/lib/map/auditDescribe.ts).
 
 export type AuditSubjectType = 'system' | 'connection' | 'signature' | 'note' | 'map' | 'access';

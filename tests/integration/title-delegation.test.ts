@@ -14,7 +14,8 @@ import {
   apUser,
 } from '@/db/schema';
 import { hasMapCapability } from '@/lib/auth/rights';
-import { queryAuditEvents } from '@/lib/map/audit';
+import { queryAuditLog } from '@/lib/map/auditFeed';
+import { parseAuditQuery } from '@/lib/map/auditQuery';
 
 /**
  * Per-title feature delegation (R4) — the `mapRoles` Server Actions end-to-end
@@ -155,11 +156,21 @@ describe.skipIf(!run)('per-title feature delegation actions (real Postgres)', ()
     expect(events).toHaveLength(1);
     expect(events[0]!.payload).toMatchObject({ roleName: 'Logistics', capability: 'audit_view' });
 
-    const page = await queryAuditEvents({ mapId: corpMapId, kinds: ['access.granted'] });
+    const page = await queryAuditLog({
+      mapId: corpMapId,
+      query: parseAuditQuery('type:access action:added').query,
+      from: null,
+      to: null,
+      hideActors: false,
+      sort: 'desc',
+      limit: 10,
+    });
     expect(page.rows).toHaveLength(1);
     expect(page.rows[0]).toMatchObject({
-      category: 'access',
-      summary: 'Granted title **Logistics** audit-log access.',
+      kind: 'access.granted',
+      verb: 'Granted',
+      noun: 'audit-log access',
+      targets: [{ kind: 'title', label: 'Logistics' }],
     });
   });
 

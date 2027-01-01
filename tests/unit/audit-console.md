@@ -1,6 +1,6 @@
 ## audit-console.test.tsx
 
-**Purpose:** Component coverage for the audit page in `src/components/audit/`, with the API, `IntersectionObserver` and Next.js navigation stubbed.
+**Purpose:** Component coverage for the audit page in `src/components/audit/`, with the API, the realtime hooks, `IntersectionObserver` and Next.js navigation stubbed.
 **File:** `tests/unit/audit-console.test.tsx`
 
 - Requests carry the view without the page-only parameters. A view that cannot be read shows its errors and requests nothing.
@@ -15,4 +15,7 @@
 - Local times survive hydration from a server in another zone.
 - Suggestions for `actor:`, `system:` and `sig:` after a pause, chosen by keyboard or click; none for pilots while actors are hidden. The list keeps still while a suggestion is chosen.
 - Typing `actor:` on a first view that is unreadable or refused finds out whether actors are hidden.
-- No pilot is named while actors are hidden.
+- Live: one request per change and none without one, each new row once and in its place, rows that wait while scrolled away, both sort orders, a range that has ended or ends, recounting, reconnects, failures, a catch-up larger than the limit, and a page that is read while an event commits.
+- Live on a preset, with a clock that runs: old events leave the list and the counts on an idle map, how often counts are read, the window held while scrolled away, standing still once Live stops, details of an event that leaves, and choosing the same preset again.
+- A view that is left and returned to, by sorting twice or through a filter, with answers arriving in either order: no event that waited or commits meanwhile is lost, and the counts and shown ends are those of the list. Also after a failed or pending first page, and for a range that ended. Sorting alone keeps the window and its counts.
+- Blackout that starts or lifts under an open page, noticed by scrolling, Live, a new sort or the details: the whole view is read again, and names, rows, counts and notice agree. Also when the list and its counts are read on either side of the change, in every order of arrival, with exactly one more request each.

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import {
   Background,
   ConnectionMode,
@@ -119,7 +120,7 @@ import {
   User,
 } from 'lucide-react';
 import { Tooltip } from '@base-ui/react/tooltip';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -144,7 +145,6 @@ import { SoundToolbarButton } from './SoundToolbarButton';
 import { SystemOverlayButton } from './SystemOverlayButton';
 import { MapShareIndicator } from './MapShareIndicator';
 import { MapSettingsDialog } from '@/components/dialogs/MapSettingsDialog';
-import { MapAuditDialog } from '@/components/map/manage/MapAuditDialog';
 import { SignatureSearchModule } from '@/components/sidebar/SignatureSearchModule';
 import { AddSystemDialog } from './AddSystemDialog';
 import { ConnectionEdge, type ConnectionEdgeData } from './ConnectionEdge';
@@ -392,7 +392,6 @@ export function MapCanvas({
   const [disconnectedPreview, setDisconnectedPreview] = useState<{ count: number } | null>(null);
   const [mapInfoOpen, setMapInfoOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [auditOpen, setAuditOpen] = useState(false);
   const [addSystemOpen, setAddSystemOpen] = useState(false);
   const [sigSearchFilters, setSigSearchFilters] = useState<SigSearchFilters>({
     name: '',
@@ -2433,10 +2432,14 @@ export function MapCanvas({
                       Settings
                     </Button>
                     {capabilities.includes('audit_view') && (
-                      <Button variant="ghost" size="sm" onClick={() => setAuditOpen(true)}>
+                      <Link
+                        href={`/map/${mapId}/audit`}
+                        target="_blank"
+                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                      >
                         <ScrollText />
                         Audit log
-                      </Button>
+                      </Link>
                     )}
                   </div>
                 </div>
@@ -2479,14 +2482,6 @@ export function MapCanvas({
                 apiScopes={viewData.map.apiScopes}
                 onImported={onBulkPaste}
               />
-              {capabilities.includes('audit_view') && (
-                <MapAuditDialog
-                  open={auditOpen}
-                  onOpenChange={setAuditOpen}
-                  mapId={mapId}
-                  mapName={settings.name}
-                />
-              )}
               <AddSystemDialog
                 open={addSystemOpen}
                 onOpenChange={setAddSystemOpen}

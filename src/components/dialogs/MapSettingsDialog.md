@@ -29,7 +29,7 @@ A wide, height-capped tabbed dialog (`Tabs`); the tab-panel area scrolls on its 
 - Export → `exportMapOnServer({ mapId })`; on success builds a `Blob` and triggers a download named `aperture-map-<id>-<YYYY-MM-DD>.json`.
 - Import → reads the chosen file, `JSON.parse`s it, posts via `importMapOnServer`; on success calls `onImported(payloads)` and toasts a summary, then resets the file input. Invalid JSON / schema-invalid files toast an error (the client wrapper handles HTTP errors).
 - Scope is shown as a descriptive label of what kinds of systems the map is meant to hold; type (visibility) is shown read-only and immutable post-create.
-- **Management tabs** are revealed per delegated capability (`capabilities`) — a manager holds all; a delegated title-holder sees only the tabs for the features granted to their title. Every tab is re-checked server-side by its capability regardless of what the UI shows. **Roles & Permissions** (delegating features to titles) is manager-only and shown only on a corp map. The audit log lives in its own dialog (`MapAuditDialog`), not here.
+- **Management tabs** are revealed per delegated capability (`capabilities`) — a manager holds all; a delegated title-holder sees only the tabs for the features granted to their title. Every tab is re-checked server-side by its capability regardless of what the UI shows. **Roles & Permissions** (delegating features to titles) is manager-only and shown only on a corp map. The audit log is its own page (`/map/<id>/audit`), not here.
 
 ### Emits / Calls
 - `updateMapSettingsAction`, `exportMapOnServer`, `importMapOnServer`.

@@ -1,16 +1,25 @@
 'use client';
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowDownUp } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp } from 'lucide-react';
 import { AuditDetailPanel } from '@/components/audit/AuditDetailPanel';
+import { MAX_LOADED_ROWS } from '@/components/audit/auditFeedState';
 import { AuditFacets } from '@/components/audit/AuditFacets';
 import { AuditQueryBar } from '@/components/audit/AuditQueryBar';
 import { AuditZoneSwitch } from '@/components/audit/AuditRangePicker';
 import { AuditTable, type EditAuditQuery } from '@/components/audit/AuditTable';
 import { AuditTimeControls } from '@/components/audit/AuditTimeControls';
-import { MAX_LOADED_ROWS, useAuditFeed, useAuditSummary } from '@/components/audit/useAuditData';
+import { useAuditFeed, useAuditReading, useAuditSummary } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import { groupAuditBursts } from '@/lib/map/auditBursts';
 import {
@@ -21,7 +30,8 @@ import {
   serializeAuditView,
 } from '@/lib/map/auditQuery';
 import { auditSpanAround } from '@/lib/map/auditTime';
-import type { AuditView } from '@/types';
+import { cn } from '@/lib/utils';
+import type { AuditLogRow, AuditRange, AuditView } from '@/types';
 
 /** How far below the screen the end of the list may be when the next page is fetched. */
 const LOAD_AHEAD = '800px';
@@ -94,10 +104,22 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
       ...change,
     }).toString();
   const feedParams = isReadable ? paramsFor({}) : null;
-  const feed = useAuditFeed(mapId, feedParams);
-  const summary = useAuditSummary(mapId, isReadable ? paramsFor({ sort: 'desc' }) : null);
+  const [wantsLive, setWantsLive] = useState(false);
+  const reading = useAuditReading();
+  const feed = useAuditFeed(mapId, reading, feedParams, wantsLive);
+  const summary = useAuditSummary(
+    mapId,
+    reading,
+    isReadable ? paramsFor({ sort: 'desc' }) : null,
+    feed,
+  );
 
   const problems = [...errors, ...feed.refused];
+  const changeRange = (next: AuditRange) => {
+    // The same preset counts back from a later now.
+    if ('preset' in next && 'preset' in range && next.preset === range.preset) reading.reload();
+    else updateView({ range: next });
+  };
 
   return (
     <div className="flex flex-col gap-3 text-[13px]">
@@ -107,8 +129,9 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
           {mapName}
         </Link>
         {isReadable && (
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
             <AuditZoneSwitch tz={view.tz} onChange={changeZone} />
+            <LiveToggle isOn={feed.isLive} isAvailable={feed.canFollow} onChange={setWantsLive} />
           </div>
         )}
       </div>
@@ -118,7 +141,7 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
         query={query}
         errors={problems}
         rangeParams={paramsFor({ q: AUDIT_DEFAULT_QUERY, sort: 'desc' })}
-        actorsHidden={feed.actorsHidden}
+        actorsHidden={reading.actorsHidden}
         onEditQuery={editQuery}
         onClear={() => updateView({ q: '' })}
       />
@@ -129,7 +152,7 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
           range={range}
           tz={view.tz}
           summary={summary.data}
-          onChangeRange={(next) => updateView({ range: next })}
+          onChangeRange={changeRange}
           onChangeZone={changeZone}
         />
       )}
@@ -139,6 +162,7 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
           mapId={mapId}
           view={view}
           feedParams={feedParams}
+          reading={reading}
           feed={feed}
           summary={summary}
           countsPilots={!query.filters.some((f) => f.key === 'actor')}
@@ -165,6 +189,7 @@ function AuditLog({
   mapId,
   view,
   feedParams,
+  reading,
   feed,
   summary,
   countsPilots,
@@ -172,6 +197,7 @@ function AuditLog({
   mapId: string;
   view: AuditView;
   feedParams: string | null;
+  reading: ReturnType<typeof useAuditReading>;
   feed: ReturnType<typeof useAuditFeed>;
   summary: ReturnType<typeof useAuditSummary>;
   /** The pilot count ignores `actor:` filters, so it is left out while one is set. */
@@ -195,7 +221,7 @@ function AuditLog({
             'Counting events…'
           )}
           {rows.length > 0 &&
-            ` · ${rows.length.toLocaleString('en-US')} loaded in ${groups.length.toLocaleString('en-US')} rows`}
+            ` · ${rows.length.toLocaleString('en-US')} loaded in ${count(groups.length, 'row')}`}
         </p>
         <div className="ml-auto flex gap-2">
           <ToggleButton isOn={view.group} onClick={() => updateView({ group: !view.group })}>
@@ -213,26 +239,20 @@ function AuditLog({
       </div>
 
       <div className="flex items-start gap-3.5">
-        <div className="min-w-0 flex-1">
-          <div className="overflow-x-auto rounded-lg border border-border bg-card/50">
-            <AuditTable
-              // A new view starts with every burst closed.
-              key={feedParams}
-              groups={groups}
-              tz={view.tz}
-              selectedId={view.event}
-              onSelect={openEvent}
-              onEditQuery={editQuery}
-            />
-          </div>
-          {/* Outside the scroll box above, which would cut off the observer's margin. */}
-          {feed.loadMore && <LoadMoreMarker onReach={feed.loadMore} />}
-          <ListEnd feed={feed} />
-        </div>
+        {/* A new view starts at its first row, with every burst closed. */}
+        <AuditList
+          key={`${reading.id} ${feedParams}`}
+          view={view}
+          groups={groups}
+          feed={feed}
+          onStartOver={reading.reload}
+        />
         {view.event !== null && (
           <AuditDetailPanel
-            key={view.event}
+            // What another reading showed must not stay: it can name a pilot who is hidden now.
+            key={`${reading.id} ${view.event}`}
             mapId={mapId}
+            ask={reading.ask}
             eventId={view.event}
             loadedRow={rows.find((row) => row.id === view.event) ?? null}
             onEditQuery={editQuery}
@@ -242,6 +262,131 @@ function AuditLog({
         )}
       </div>
     </>
+  );
+}
+
+function AuditList({
+  view,
+  groups,
+  feed,
+  onStartOver,
+}: {
+  view: AuditView;
+  groups: AuditLogRow[][];
+  feed: ReturnType<typeof useAuditFeed>;
+  onStartOver: () => void;
+}) {
+  const { rows, isLive, waitingCount, catchUp, isAtNewest } = feed;
+  const isNewestFirst = view.sort === 'desc';
+  const markerRef = useRef<HTMLDivElement>(null);
+  // Rows joining at the end of the list push the marker off the screen.
+  const keepsMarker = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!keepsMarker.current) return;
+    keepsMarker.current = false;
+    markerRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [rows]);
+  useLayoutEffect(() => {
+    if (!isAtNewest || waitingCount === 0) return;
+    keepsMarker.current = !isNewestFirst;
+    catchUp();
+  }, [isAtNewest, waitingCount, isNewestFirst, catchUp]);
+
+  const newestEnd = (isLive || waitingCount > 0) && (
+    <>
+      <NewestMarker
+        ref={markerRef}
+        // Below the screen, as on a small window, the top of the list is still ahead.
+        rootMargin={isNewestFirst ? '0px 0px 100000px 0px' : '0px'}
+        onSeen={feed.setIsNewestSeen}
+      />
+      {waitingCount > 0 && !isAtNewest && (
+        <div
+          role="status"
+          className={cn(
+            'sticky z-10 flex h-0 justify-center',
+            isNewestFirst ? 'top-3 items-start' : 'bottom-3 items-end',
+          )}
+        >
+          <Button
+            size="sm"
+            className="shadow-lg"
+            onClick={() => {
+              keepsMarker.current = true;
+              catchUp();
+            }}
+          >
+            {isNewestFirst ? <ArrowUp /> : <ArrowDown />}
+            {count(waitingCount, 'new event', feed.hasMoreWaiting)}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="min-w-0 flex-1">
+      {isNewestFirst && newestEnd}
+      {isLive && feed.liveError !== null && (
+        <div role="alert" className="flex items-center justify-center gap-3 pb-3 text-destructive">
+          New events could not be loaded: {feed.liveError}
+          <Button variant="outline" size="sm" onClick={feed.retryLive}>
+            Load new events
+          </Button>
+        </div>
+      )}
+      {feed.isCut && (
+        <div className="flex items-center justify-center gap-3 pb-3 text-muted-foreground">
+          The list no longer starts at the oldest event.
+          <Button variant="outline" size="sm" onClick={onStartOver}>
+            Start over
+          </Button>
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-lg border border-border bg-card/50">
+        <AuditTable
+          groups={groups}
+          tz={view.tz}
+          selectedId={view.event}
+          onSelect={openEvent}
+          onEditQuery={editQuery}
+        />
+      </div>
+      {/* Outside the scroll box above, which would cut off the observer's margin. */}
+      {feed.loadMore && <LoadMoreMarker onReach={feed.loadMore} />}
+      {!isNewestFirst && newestEnd}
+      <ListEnd feed={feed} />
+    </div>
+  );
+}
+
+function LiveToggle({
+  isOn,
+  isAvailable,
+  onChange,
+}: {
+  isOn: boolean;
+  isAvailable: boolean;
+  onChange: (isOn: boolean) => void;
+}) {
+  return (
+    // A disabled button shows no title of its own.
+    <span title={isAvailable ? undefined : 'Only a range that ends now or later can be followed.'}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-pressed={isOn}
+        disabled={!isAvailable}
+        onClick={() => onChange(!isOn)}
+      >
+        <span
+          aria-hidden
+          className={cn('size-[7px] rounded-full', isOn ? 'bg-emerald-400' : 'bg-muted-foreground')}
+        />
+        {isOn ? 'Live: following new events' : 'Live tail off'}
+      </Button>
+    </span>
   );
 }
 
@@ -264,8 +409,8 @@ function Counts({
   );
 }
 
-const count = (n: number, noun: string): string =>
-  `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`;
+const count = (n: number, noun: string, isAtLeast = false): string =>
+  `${n.toLocaleString('en-US')}${isAtLeast ? '+' : ''} ${noun}${n === 1 && !isAtLeast ? '' : 's'}`;
 
 /** Calls `onReach` when it nears the screen. A new `onReach` is called even if it never left. */
 function LoadMoreMarker({ onReach }: { onReach: () => void }) {
@@ -280,6 +425,32 @@ function LoadMoreMarker({ onReach }: { onReach: () => void }) {
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, [onReach]);
+  return <div ref={ref} aria-hidden />;
+}
+
+/**
+ * Stands where new events join the list, and reports whether that place is on the screen. It
+ * is not until the browser has said so, and not once this is gone.
+ */
+function NewestMarker({
+  ref,
+  rootMargin,
+  onSeen,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  rootMargin: string;
+  onSeen: (isSeen: boolean) => void;
+}) {
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => onSeen(entries.at(-1)!.isIntersecting), {
+      rootMargin,
+    });
+    observer.observe(ref.current!);
+    return () => {
+      observer.disconnect();
+      onSeen(false);
+    };
+  }, [ref, rootMargin, onSeen]);
   return <div ref={ref} aria-hidden />;
 }
 

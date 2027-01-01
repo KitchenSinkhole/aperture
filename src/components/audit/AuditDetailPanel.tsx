@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { targetSeparator, type EditAuditQuery } from '@/components/audit/AuditTable';
-import { useAuditEvent } from '@/components/audit/useAuditData';
+import { useAuditEvent, type useAuditReading } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import { duration } from '@/lib/map/auditDescribe';
 import { auditActorFilter, withAuditFilter } from '@/lib/map/auditQuery';
@@ -12,6 +12,8 @@ import type { AuditLogRow, AuditView } from '@/types';
 
 export interface AuditDetailPanelProps {
   mapId: string;
+  /** Requests the event as part of what the page shows. */
+  ask: ReturnType<typeof useAuditReading>['ask'];
   eventId: string;
   /** The event's row when the table has it, shown while the rest loads. */
   loadedRow: AuditLogRow | null;
@@ -23,14 +25,18 @@ export interface AuditDetailPanelProps {
 
 export function AuditDetailPanel({
   mapId,
+  ask,
   eventId,
   loadedRow,
   onEditQuery,
   onShowAround,
   onClose,
 }: AuditDetailPanelProps) {
-  const { data, error } = useAuditEvent(mapId, eventId);
-  const row = data?.row ?? loadedRow;
+  const { data, error } = useAuditEvent(mapId, ask, eventId);
+  // The table can lose the row while the panel is open.
+  const [lastLoaded, setLastLoaded] = useState(loadedRow);
+  if (loadedRow !== null && loadedRow !== lastLoaded) setLastLoaded(loadedRow);
+  const row = data?.row ?? loadedRow ?? lastLoaded;
 
   return (
     <aside

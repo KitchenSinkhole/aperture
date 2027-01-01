@@ -5,7 +5,6 @@
 **References:** CLAUDE.md: exactly one `INSERT INTO ap_map_event` per mutation (and its exception for a column that never crosses the wire), history lives in `ap_map_event`, the WebSocket is broadcast-only, shared types live in `src/types/index.ts`, Zod at boundaries, all time columns `timestamptz`.
 - `src/db/schema/ap/map_event.md`, `src/lib/map/mutations/core.md` (`commitMapEvent`, the single insert site)
 - `src/lib/realtime/protocol.md` (`mapEventPayloadSchema`, the kind vocabulary)
-- `src/lib/map/audit.md`, `src/app/api/map/[mapId]/audit/route.md`, `src/components/map/manage/MapAuditBrowser.md` (the surface being replaced)
 - `src/lib/auth/blackout.md` (actor hiding)
 - **Design reference:** `docs/plans/audit-console/Main.dc.html`, `Trace.dc.html`, `Controls.dc.html`. These are the approved mock-ups, kept as source: read them for layout, labels, colours and sample rows. They load a canvas runtime (`./support.js`) and do not open standalone in a browser. The template between `<x-dc>` tags is the markup; the `<script type="text/x-dc">` block is mock logic over invented data, not code to port.
 
@@ -40,7 +39,7 @@ Measured on a live map with about two million events, roughly 11k a day:
 
 - `/map/<id>/audit` is the log. `/map/<id>/audit/trace/<type>/<subjectId>` is the lifespan of one entity, `type` being `system`, `connection`, `signature` or `note`.
 - Both are gated by the `audit_view` capability, like the API. A viewer without it gets the same not-found state the map page uses.
-- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `zoomed` beside `from` + `to` (the range "Reset zoom" goes back to: a preset or `<from>/<to>`; the API has no use for it), `sort=asc`, `tz=local`, `group=off` (bursts not grouped), `event=<id>` (the open detail panel). Defaults are omitted.
+- The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `zoomed` beside `from` + `to` (the range "Reset zoom" goes back to: a preset or `<from>/<to>`; the API has no use for it), `sort=asc`, `tz=local`, `group=off` (bursts not grouped), `event=<id>` (the open detail panel). Defaults are omitted. Live is not part of the view: it is off whenever the page opens.
 - Page layout follows `Main.dc.html`: header with EVE/Local switch and Live toggle, query bar, facet row, time card with histogram, result line with "Group bursts" and sort, then the table beside a detail panel.
 
 ### Row model
@@ -138,9 +137,19 @@ Layout follows `Trace.dc.html`: summary tiles, state lanes, then a timeline olde
 - **A system** persists across visibility cycles, so its trace is the whole history with each added-to-removed stint visible.
 - **A signature** is traced by row id. The same in-game ID scanned again after a delete is a new subject; the `sig:` filter covers "this ID over time".
 
+### Live
+
+- Live off: the list, the counts and the histogram stay on the range as it was when the view was read. Nothing moves.
+- Live on with a preset: a rolling window that ends now. New events join at the newest end and those older than the preset leave at the other, also when nothing new happens. The counts and the histogram cover the same window. They may trail it by half a minute, and on an idle map they are read no more often than one histogram bucket passes.
+- "All" and a custom range that ends ahead have no moving start, so they only gain events.
+- While the list is scrolled away from its newest end the window is held: nothing leaves, and new events wait behind a counter. Going back to the newest end, or clicking the counter, catches up.
+- Turning Live off freezes the window where it is.
+
 ### Blackout
 
 While Blackout restricts the viewer, every route runs with actors hidden, as the feed does today: rows carry no actor, `actor:` filters are ignored and the bar says so, free text does not match actor names, actor suggestions are empty, the trace has no "Who touched it" and its jumps name no pilot, exports have no actor columns, and the event detail drops payload keys that name a character and the pilot id (`c`) of each `audit.jumps` entry.
+
+When Blackout starts or lifts while the page is open, the page reads its whole view again from the start. Losing the scroll position is accepted.
 
 ### Deferred
 
@@ -263,11 +272,11 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 13 — Live tail and retiring the dialog
 **Mode:** Execute
-**Status:** blocked — both repair passes used, needs two calls. (1) What the page does when Blackout starts or lifts while it is open: read the whole view again on any change, either way, vs keep mending single orderings; after a lift, a list with an `actor:` filter now skips events while scrolling or on Live. (2) What Live means on a preset range: the counts cover everything the list holds, vs the list drops what leaves the preset; now `range=15m` ends up with fewer events counted than listed
+**Status:** done — 3985bb50
 **Goal:** The page follows new events when asked, and it is the only audit surface.
-**References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`
-**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/useAuditData.ts` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
-**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, without dropping loaded pages; a page left on Live holds no more than `MAX_LOADED_ROWS` events, counting those that wait, by letting the oldest go, and scrolling can load them again where the sort puts them last; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past, and stops when the end of one that lies ahead passes; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; once a response says actors are hidden, rows loaded before it lose their pilot names too, so the Blackout notice is true of the whole list; lint, typecheck and build pass.
+**References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`, `auditFeedState.md`, `AuditTimeControls.md`, the Live and Blackout sections above
+**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/useAuditData.ts` (+ `.md`), `src/components/audit/auditFeedState.ts` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/components/audit/AuditTimeControls.tsx` (+ `.md`), `src/lib/map/auditDescribe.ts` (+ `.md`), `tests/unit/audit-console.test.tsx` and `audit-feed-state.test.ts` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
+**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, and no loaded row still inside the window is dropped for it; on a preset the window rolls as the Live section says, on an idle map too, with the list, the counts, the histogram and the shown ends of the range over the same window, and with Live off none of them moves; an open event that leaves the window keeps its detail panel; choosing the preset that is already selected reads it again from now; a page left on Live holds no more than `MAX_LOADED_ROWS` events, counting those that wait, by letting the oldest go, and scrolling can load them again where the sort puts them last, no event that the limit cuts off leaves the counter unseen, and a catch-up larger than the limit does not pass for the whole view; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past, and stops when the end of one that lies ahead passes; no timer requests rows; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; when any response shows that Blackout started or lifted since the view was read, the whole view is read again, whatever order the responses arrive in and without requests that repeat forever, so rows, counts, filters, the open details and the notice never mix the two states; lint, typecheck and build pass.
 
 ## Stage 14 — Trace read layer
 **Mode:** Execute
@@ -281,7 +290,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** `/map/<id>/audit/trace/<type>/<subjectId>` renders the lifespan view.
-**References:** `docs/plans/audit-console/Trace.dc.html`, `src/lib/map/auditTrace.md`, `src/components/audit/AuditConsole.md`, `src/app/(app)/map/[mapId]/audit/page.md` (the gate to repeat), `src/components/map/MapEmptyState.md`
+**References:** `docs/plans/audit-console/Trace.dc.html`, `src/lib/map/auditTrace.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md` (`useAuditReading` reads a page again when Blackout changes; the detail panel needs its `ask`), `src/app/(app)/map/[mapId]/audit/page.md` (the gate to repeat), `src/components/map/MapEmptyState.md`
 **Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditTrace.tsx`, `AuditTraceLanes.tsx`, `AuditTraceTimeline.tsx` (+ companions), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`)
 **Done when:** the route builds and is gated like the log; the detail panel's "Trace lifespan" links to the trace of the event's subject and is absent for map and access events; the include toggles refetch and round-trip through the URL; quiet gaps collapse with their duration; "Open these events in the log" returns to the log with a matching query and range; a collapsed connection with no stored jumps says so; an automated test covers the page gate of both audit routes (a map viewer without `audit_view` gets the not-found state); lint, typecheck and build pass.
 
@@ -289,9 +298,9 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** The current view exports as CSV or JSON, and a view or a single event can be copied as a link.
-**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md` (`queryAuditLog` does not cap `limit`)
+**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md` (`queryAuditLog` does not cap `limit`), `src/components/audit/useAuditData.md` (`window`)
 **Touches:** `src/app/api/map/[mapId]/audit/export/route.ts` (+ `.md`), `src/components/audit/AuditExportMenu.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`), `tests/integration/audit-export.test.ts` (+ `.md`)
-**Done when:** an integration test exports a filtered range in both formats, finds the same events the feed returns in the same order, a hard stop at 10,000, CSV cells that begin with a formula character neutralised, and no actor columns while actors are hidden; the menu states how many events will export; "Copy link to this view" and "Copy link to this event" produce URLs that reopen the same state; lint, typecheck and build pass.
+**Done when:** an integration test exports a filtered range in both formats, finds the same events the feed returns in the same order, a hard stop at 10,000, CSV cells that begin with a formula character neutralised, and no actor columns while actors are hidden; the menu states how many events will export, and the export covers the window the page shows, not the preset counted back from the click; "Copy link to this view" and "Copy link to this event" produce URLs that reopen the same state; lint, typecheck and build pass.
 
 ## Stage 17 — Row menu and keyboard
 **Mode:** Execute
@@ -299,7 +308,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
 **References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`
 **Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
-**Done when:** the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus or the time picker is open, whose own `Esc` leaves the details open; lint, typecheck and build pass.
+**Done when:** with Live on, which can take the open event out of the list, `J` and `K` still move to a row; the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus or the time picker is open, whose own `Esc` leaves the details open; lint, typecheck and build pass.
 
 ## Stage 18 — History links from the map
 **Mode:** Execute
@@ -323,6 +332,8 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 12:** the time card reads like `Main.dc.html`, and the "Custom" popover holds the range and "Around a moment" forms of `Controls.dc.html`.
 - **Stage 12:** set a custom range in Local, switch to EVE, and confirm the same instants are shown in both.
 - **Stage 13:** with Live on in one tab, edit the map in another and watch the row arrive; scroll down, edit again, and see the counter instead.
+- **Stage 13:** the same sorted oldest first: at the end of the list a new row appears and the list scrolls along. The automated tests stub scrolling, so neither order has been checked in a browser.
+- **Stage 13:** with Live on and 15m selected, watch an event leave the list after 15 minutes without anything new happening; scroll down and see that nothing leaves until you return to the newest end; turn Live off and see everything stand still.
 - **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
 - **Stage 13 and 15:** under Blackout as a restricted viewer, no pilot name appears in the log, the detail panel, the trace or an export.
 - **Stage 18:** right-click a system and a connection on the map and open History for each.
@@ -398,3 +409,16 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 12, for Stage 13: a range with a fixed end can end ahead of now: one typed so, or the minutes around a recent event.
 - Stage 12: `vi.stubEnv('TZ', …)` changes the zone of `Date` in the unit tests, on Windows too.
 - Stage 12: a pasted time followed by a word spelled like a zone abbreviation (`20:06 west hole`) is refused on purpose. Reading abbreviations in upper case only was rejected: a zone typed in lower case would then silently give another time.
+- Stage 13: the kinds in `AUDIT_ONLY_EVENT_KINDS` (API tokens created, revoked and suspended) are never broadcast, so a page on Live shows them only with the next change that is.
+- Stage 13: Live subscribes to the map like an open map tab does, so the account counts as viewing it, and a first-ever subscription turns on tracking for its characters. For that reason the page subscribes only while Live is on. An event that commits in the instant between the first catch-up request and the server accepting the subscription shows up with the next change.
+- Stage 13: a preset counts back from now on every request, so pages, a new sort and later counts are asked for with both ends of the window the list shows, not with the preset. Only the first list and its counts carry the preset. They are asked for together but each is read at its own instant, milliseconds apart, so an event that commits right between the two is counted without being listed.
+- Stage 13: a page and a fetch for new events must not run at once. An event that commits between the two, with a time on that page, is in neither answer: the page was read too early, and the fetch leaves it to the page.
+- Stage 13: an observer reports only after the first paint. Until it has, the list counts as scrolled away, or turning Live on further down would drop the rows being read.
+- Stage 13: a live page that grows past 2,000 events is cut to 1,500, not to 2,000, because a full list may not load more on scroll. At most 1,000 of those wait behind the counter, so that the rows being read do not all go; the rest stay counted and load by scrolling after the counter is clicked.
+- Stage 13: counts are read again 30 seconds after live events join the list, once however many there were. On an idle map they follow the window only once a histogram bar has passed, 24 minutes on the 24 hour preset. Until then the result line, the histogram and the shown ends are behind the list.
+- Stage 13: the unit tests' fake server must give the same `actorsHidden` on every route at any one time. One that always disagrees makes the page read the view again forever, which the real routes cannot do: each reads the same database row.
+- Stage 13: following Blackout by mending the loaded state (stripping names, rereading only lists chosen by pilot) was rejected after three reviews each found another order of answers it got wrong.
+- Stage 13: the `Done when` only followed a view that stays open. What is kept from one that was left is the other half: state found again under the same view key carried an old live position and old counts into the new reading. The list therefore starts over on every change of view, and its counts go by `windowId`, not by the view.
+- Stage 13: the token phrases and `tokenOwnerName` in `src/lib/webhooks/formatters.ts` are now reached only by unit tests: the old log was their one caller, and the dispatcher never posts token events. Left in place.
+- Stage 13: after deleting a route, `pnpm typecheck` and `pnpm build` fail on the stale `.next/dev/types/validator.ts` of an earlier `pnpm dev`. Delete `.next/dev/types`.
+- Stage 13 review, not planned in any stage: with Live on while the socket is down, the window and the counts keep rolling though no rows can arrive, so the counts can exceed the list until it reconnects; the app's "Live updates are unavailable" banner shows meanwhile. A browser without `SharedWorker` would stay that way. Holding the window while the connection is not open would fix both.
