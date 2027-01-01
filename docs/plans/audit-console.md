@@ -255,7 +255,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 12 — Time controls
 **Mode:** Execute
-**Status:** todo
+**Status:** blocked — both repair passes used, needs a call on pasted times followed by a lower-case word that is also a zone abbreviation (`20:06 west hole`), which `NAMED_ZONE` in `src/lib/map/auditTime.ts` refuses: match zone abbreviations in upper case only, vs keep refusing them and correct `auditTime.md`
 **Goal:** Presets, the histogram, the custom range picker and "around a moment" set the range.
 **References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`
 **Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/lib/map/auditTime.ts` (+ `.md`; it only renders instants so far)
