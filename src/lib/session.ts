@@ -97,6 +97,15 @@ export async function getConnectionTravelAnimation(userId: number): Promise<bool
   return row?.enabled ?? true;
 }
 
+/** Whether the account lets the route planner route *through* Zarzakh. */
+export async function getRouteAllowZarzakh(userId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ enabled: apUser.routeAllowZarzakh })
+    .from(apUser)
+    .where(eq(apUser.id, userId));
+  return row?.enabled ?? false;
+}
+
 /**
  * The account's stored map dashboard layout (map-layout-builder), or `null` when
  * unset — the client then falls back to `DEFAULT_MAP_LAYOUT`. One global layout

@@ -201,6 +201,7 @@ async function renderOpenPanel(): Promise<void> {
         characters={[{ id: CHAR, name: 'Pilot', status: 'active', authzLevel: 'member' }]}
         mainCharacterId={CHAR}
         travelAnimation={false}
+        routeAllowZarzakh={false}
         signatureIndicators={{} as never}
         soundPrefs={{} as never}
       />,

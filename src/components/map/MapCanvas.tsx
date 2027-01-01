@@ -313,6 +313,7 @@ export function MapCanvas({
   mainCharacterId,
   viewerUserId,
   routePrefs,
+  routeAllowZarzakh,
   routeDestinations,
   mapLayout,
 }: {
@@ -355,6 +356,8 @@ export function MapCanvas({
   viewerUserId: number;
   /** Per-account route-planner settings (routes-module). */
   routePrefs: RoutePrefs;
+  /** The account's Account-settings opt-in to route through Zarzakh. */
+  routeAllowZarzakh: boolean;
   /** The account's saved route destinations (routes-module). */
   routeDestinations: RouteDestinationView[];
   /**
@@ -2223,6 +2226,7 @@ export function MapCanvas({
             mapId={mapId}
             selectedSystemId={selectedSystem?.systemId ?? null}
             initialPrefs={routePrefs}
+            allowZarzakh={routeAllowZarzakh}
             initialDestinations={routeDestinations}
             systems={viewData.systems}
             connections={viewData.connections}

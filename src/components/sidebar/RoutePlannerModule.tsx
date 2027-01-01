@@ -112,6 +112,7 @@ export function RoutePlannerModule({
   mapId,
   selectedSystemId,
   initialPrefs,
+  allowZarzakh,
   initialDestinations,
   systems,
   connections,
@@ -120,6 +121,8 @@ export function RoutePlannerModule({
   mapId: string;
   selectedSystemId: number | null;
   initialPrefs: RoutePrefs;
+  /** Read by the server, not sent; only re-plans when Account settings flips it. */
+  allowZarzakh: boolean;
   initialDestinations: RouteDestinationView[];
   systems: MapSystemNode[];
   connections: MapConnectionEdge[];
@@ -217,7 +220,7 @@ export function RoutePlannerModule({
     // `connectionsKey`/`destKey`/`prefsKey`/`signaturesKey`/`tagsKey` stand in
     // for the array/object deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapId, sourceSystemId, destKey, prefsKey, connectionsKey, signaturesKey, tagsKey]);
+  }, [mapId, sourceSystemId, destKey, prefsKey, allowZarzakh, connectionsKey, signaturesKey, tagsKey]);
 
   const updatePrefs = useCallback(
     (patch: Partial<RoutePrefs>) => {

@@ -6,6 +6,7 @@ import {
   getActiveCharacter,
   getConnectionTravelAnimation,
   getMainCharacterId,
+  getRouteAllowZarzakh,
   getSignatureIndicatorAccountSettings,
   getSoundPrefs,
   requireSession,
@@ -29,6 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const characters = await getAccountCharacters(session.userId);
   const mainCharacterId = await getMainCharacterId(session.userId);
   const travelAnimation = await getConnectionTravelAnimation(session.userId);
+  const routeAllowZarzakh = await getRouteAllowZarzakh(session.userId);
   const signatureIndicators = await getSignatureIndicatorAccountSettings(session.userId);
   const soundPrefs = await getSoundPrefs(session.userId);
   const sdeStatus = await getSdeStatus();
@@ -47,6 +49,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             characters={characters}
             mainCharacterId={mainCharacterId}
             travelAnimation={travelAnimation}
+            routeAllowZarzakh={routeAllowZarzakh}
             signatureIndicators={signatureIndicators}
             soundPrefs={soundPrefs}
           />

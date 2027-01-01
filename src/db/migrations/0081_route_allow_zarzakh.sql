@@ -1,0 +1,1 @@
+ALTER TABLE "ap_user" ADD COLUMN "route_allow_zarzakh" boolean DEFAULT false NOT NULL;

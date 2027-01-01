@@ -23,6 +23,9 @@ The account's `ap_user.main_character_id` as a string (bigint isn't JSON-safe), 
 ### getConnectionTravelAnimation(userId: number): Promise<boolean>
 The account's `ap_user.connection_travel_animation` toggle (defaults to `true` when the row is missing). Threaded through the app layout to the Account Settings toggle and to `MapCanvas`, where it gates whether jump-traversals play the moving-dot animation.
 
+### getRouteAllowZarzakh(userId: number): Promise<boolean>
+The account's `ap_user.route_allow_zarzakh` opt-in (defaults to `false` when the row is missing). Threaded through the app and admin layouts to the Account Settings toggle, and read per request by the `route-plan` endpoint to decide whether routes may pass through Zarzakh.
+
 ### getMapLayout(userId: number): Promise<MapLayoutConfig | null>
 The account's `ap_user.map_layout` — the free-form map dashboard arrangement (map-layout-builder), or `null` when unset (the client then falls back to `DEFAULT_MAP_LAYOUT`). One global layout per account, applied to every map. Loaded in `map/[[...slug]]/page.tsx` and passed to `MapCanvas`; written by `setMapLayoutAction` (`actions/account.ts`).
 

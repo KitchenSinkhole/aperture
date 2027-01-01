@@ -87,6 +87,7 @@ describe('RoutePlannerModule — path waypoints', () => {
           mapId="1"
           selectedSystemId={null}
           initialPrefs={PREFS}
+          allowZarzakh={false}
           initialDestinations={[
             { id: 5, systemId: 4, name: 'K4', label: null, security: 'H', securityStatus: 0.9 },
           ]}

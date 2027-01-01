@@ -70,6 +70,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [10],
       prefs: { ...BASE_PREFS, safety: 'shortest' },
+      allowZarzakh: false,
     });
     expect(plan.reachable).toBe(true);
     expect(plan.jumps).toBe(2);
@@ -85,6 +86,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [10],
       prefs: { ...BASE_PREFS, safety: 'safer' },
+      allowZarzakh: false,
     });
     expect(plan.reachable).toBe(true);
     expect(hopIds(plan)).toEqual([1, 2, 4, 10]);
@@ -99,6 +101,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [11],
       prefs: { ...BASE_PREFS, safety: 'safer' },
+      allowZarzakh: false,
     });
     expect(plan.reachable).toBe(true);
     expect(hopIds(plan)).toEqual([1, 3, 11]);
@@ -116,6 +119,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [20],
       prefs: { ...BASE_PREFS, minShipClass: null },
+      allowZarzakh: false,
     })[0]!;
     expect(reachable.reachable).toBe(true);
     expect(reachable.hops[1]).toMatchObject({ systemId: 20, via: 'wh', connectionId: 100, onMap: true });
@@ -128,6 +132,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [20],
       prefs: { ...BASE_PREFS, minShipClass: 'l' },
+      allowZarzakh: false,
     })[0]!;
     expect(blocked.reachable).toBe(false);
   });
@@ -144,6 +149,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [21],
       prefs: { ...BASE_PREFS, avoidEol: false },
+      allowZarzakh: false,
     })[0]!;
     expect(allowed.reachable).toBe(true);
 
@@ -155,6 +161,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [21],
       prefs: { ...BASE_PREFS, avoidEol: true },
+      allowZarzakh: false,
     })[0]!;
     expect(avoided.reachable).toBe(false);
   });
@@ -171,6 +178,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [22],
       prefs: BASE_PREFS,
+      allowZarzakh: false,
     });
     expect(plan.reachable).toBe(true);
     expect(plan.hops[1]).toMatchObject({ systemId: 22, via: 'eve_scout', connectionId: null });
@@ -185,6 +193,7 @@ describe('planRoutesOnGraph', () => {
       sourceSystemId: 1,
       destinationSystemIds: [999],
       prefs: BASE_PREFS,
+      allowZarzakh: false,
     });
     expect(plan.reachable).toBe(false);
     expect(plan.hops).toEqual([]);
