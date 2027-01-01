@@ -182,7 +182,7 @@ describe.skipIf(!run)('ap_connection_lifecycle view (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'eol',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolAt: sql`now() - interval '6 hours'`,
         createdAt: sql`now() - interval '20 hours'`,
         updatedAt: sql`now() - interval '20 hours'`,
         confirmedAt: sql`now() - interval '20 hours'`,

@@ -68,8 +68,8 @@ export const routeSafety = pgEnum('route_safety', ['shortest', 'safer', 'less_sa
  * + EOL-expiry reap (`WORMHOLE_EOL_LIFETIME_MS` vs `WORMHOLE_EOL_CRITICAL_LIFETIME_MS`).
  * `expired` is the terminal manual stage (EVE's "expiration imminent" / Expired):
  * set only by a scout. It shows an elapsed-since readout rather than a countdown,
- * and the EOL-expiry reaper purges it a generous `WORMHOLE_EXPIRED_LIFETIME_MS`
- * after `eol_at` (on opt-in maps) — long enough to be confident the hole is dead.
+ * and the EOL-expiry reaper purges it `WORMHOLE_EXPIRED_LIFETIME_MS`
+ * after `eol_at` (on opt-in maps).
  */
 export const eolStage = pgEnum('eol_stage', ['none', 'eol', 'critical', 'expired']);
 

@@ -198,7 +198,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
   // ─── eol-expiry ────────────────────────────────────────────────────────────
 
   it('eolExpiry deletes EOL connections past their per-stage threshold on opted-in maps', async () => {
-    // Active map, `eol` (4h15m) stage: stale (5h, dies) + fresh (1h, survives).
+    // Active map, `eol` (5h) stage: stale (6h, dies) + fresh (4h45m, survives).
     const [staleEol] = await db
       .insert(apMapConnection)
       .values({
@@ -208,7 +208,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'eol',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolAt: sql`now() - interval '6 hours'`,
         createdAt: sql`now() - interval '20 hours'`,
         isStatic: true,
       })
@@ -235,12 +235,12 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'eol',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '1 hour'`,
+        eolAt: sql`now() - interval '285 minutes'`,
       })
       .returning({ id: apMapConnection.id });
-    // Active map, `critical` (1h15m) stage: stale (90m, dies) + fresh (30m,
+    // Active map, `critical` (2h) stage: stale (2h15m, dies) + fresh (1h45m,
     // survives) — proving the shorter critical threshold, since both would
-    // survive under the 4h15m `eol` threshold.
+    // survive under the 5h `eol` threshold.
     const [staleCritical] = await db
       .insert(apMapConnection)
       .values({
@@ -250,7 +250,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'critical',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '90 minutes'`,
+        eolAt: sql`now() - interval '135 minutes'`,
         // Mid-roll when reaped: the cron cause stands; roll state rides isRolling.
         isRolling: true,
       })
@@ -264,10 +264,10 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'critical',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '30 minutes'`,
+        eolAt: sql`now() - interval '105 minutes'`,
       })
       .returning({ id: apMapConnection.id });
-    // Active map, manual `expired` (4h) stage: stale (5h, dies) + fresh (1h,
+    // Active map, manual `expired` (1h) stage: stale (75m, dies) + fresh (45m,
     // survives) — proving the expired window is measured from eol_at too.
     const [staleExpired] = await db
       .insert(apMapConnection)
@@ -278,7 +278,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'expired',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolAt: sql`now() - interval '75 minutes'`,
       })
       .returning({ id: apMapConnection.id });
     const [freshExpired] = await db
@@ -290,7 +290,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'expired',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '1 hour'`,
+        eolAt: sql`now() - interval '45 minutes'`,
       })
       .returning({ id: apMapConnection.id });
     // Active map, age-based estimate past the `eol` clock: never reaped, since
@@ -304,7 +304,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'eol',
         eolSource: 'auto',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolAt: sql`now() - interval '6 hours'`,
       })
       .returning({ id: apMapConnection.id });
     // Opt-out map: stale EOL that should survive because the map opted out.
@@ -317,7 +317,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         scope: 'wh',
         eolStage: 'eol',
         eolSource: 'observed',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolAt: sql`now() - interval '6 hours'`,
       })
       .returning({ id: apMapConnection.id });
 
