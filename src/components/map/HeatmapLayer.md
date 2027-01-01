@@ -30,12 +30,12 @@ Very translucent bands with thin outlines around systems with heat, like a conto
 - Zones are recomputed only when a source's position or heat differs, at deferred priority. Moving a system without heat costs no recompute.
 - `HeatmapLayer` reshapes with live node positions, including mid-drag, and re-evaluates staleness and kill age once a minute while mounted.
 - While a system with heat is being dragged, `HeatmapLayer` samples the field coarsely, and redraws it at full detail on drop.
-- Kill data is fetched only while `kills` or `latestKills` is showing, which requires a `RealtimeProvider`.
+- Kill data is fetched only while `kills`, `latestKills` or `iskDestroyed` is showing, which requires a `RealtimeProvider`.
 - The zones are hidden from assistive technology.
 - `HeatmapLayer` follows the viewer's opacity setting (`useHeatmapStrength`) live.
 
 ### Depends On
-- `useRecentKills` (`./useRecentKills`), `computeKillHeat`, `computeLatestKillHeat` (`@/lib/map/killHeat`)
+- `useRecentKills` (`./useRecentKills`), `computeKillHeat`, `computeLatestKillHeat`, `computeIskHeat` (`@/lib/map/killHeat`)
 - `computeScanHeat` (`@/lib/map/scanHeat`), `computeSiteHeat` (`@/lib/map/siteHeat`)
 - `buildHeatZones`, `zoneColor`, `zoneOpacity` (`@/lib/map/heatField`)
 - `heatSpots`, `HEATMAPS`, `DEFAULT_HEAT_STRENGTH`, `withStrength` (`@/lib/map/heatmap`)

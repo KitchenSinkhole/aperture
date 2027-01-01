@@ -17,7 +17,13 @@ At most one row per `visible` system on the map: its newest cached kill within `
 **Parameters:**
 - `mapId` — the map; the caller is responsible for the view check.
 
+### iskDestroyedOnMap(mapId: bigint): Promise<MapSystemIskDestroyed[]>
+The summed `total_value` of cached kills within `ISK_HEAT_WINDOW_MS`, per `visible` system on the map, added up in SQL. Kills without a value are ignored, and a system with no valued kill has no row.
+
+**Parameters:**
+- `mapId` — the map; the caller is responsible for the view check.
+
 ---
 
 ### Depends On
-- `@/db/client` (`db`), `@/db/schema` (`apMapSystem`, `universeKillmail`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK`, `KILL_HEAT_WINDOW_MS`, `LATEST_KILL_WINDOW_MS`)
+- `@/db/client` (`db`), `@/db/schema` (`apMapSystem`, `universeKillmail`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK` and the window lengths)

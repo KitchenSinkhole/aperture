@@ -5,10 +5,17 @@ import { ViewportPortal, useNodes } from '@xyflow/react';
 
 import { buildHeatZones, zoneColor, zoneOpacity } from '@/lib/map/heatField';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatSpots, withStrength } from '@/lib/map/heatmap';
-import { computeKillHeat, computeLatestKillHeat } from '@/lib/map/killHeat';
+import { computeIskHeat, computeKillHeat, computeLatestKillHeat } from '@/lib/map/killHeat';
 import { computeScanHeat } from '@/lib/map/scanHeat';
 import { computeSiteHeat } from '@/lib/map/siteHeat';
-import type { HeatSpot, HeatmapKind, MapSignature, MapSystemNode } from '@/types';
+import type {
+  HeatSpot,
+  HeatmapKind,
+  MapKillRows,
+  MapKillView,
+  MapSignature,
+  MapSystemNode,
+} from '@/types';
 import { useHeatmapStrength } from './useMapHeatmap';
 import { useRecentKills } from './useRecentKills';
 
@@ -86,7 +93,7 @@ function PlacedZones({ kind, heat }: { kind: HeatmapKind; heat: Map<string, numb
   );
 }
 
-type KillKind = 'kills' | 'latestKills';
+type KillKind = 'kills' | 'latestKills' | 'iskDestroyed';
 
 function SignatureHeat({
   kind,
@@ -110,12 +117,16 @@ function SignatureHeat({
   return <PlacedZones kind={kind} heat={heat} />;
 }
 
-function KillHeat({
+function KillHeat<V extends MapKillView>({
   kind,
+  view,
+  compute,
   mapId,
   systems,
 }: {
   kind: KillKind;
+  view: V;
+  compute: (systems: MapSystemNode[], rows: MapKillRows[V][], nowMs: number) => Map<string, number>;
   mapId: string;
   systems: MapSystemNode[];
 }) {
@@ -123,15 +134,9 @@ function KillHeat({
     .map((s) => s.systemId)
     .sort((a, b) => a - b)
     .join();
-  const kills = useRecentKills(mapId, kind === 'latestKills' ? 'latest' : 'hour', systemsKey);
+  const kills = useRecentKills(mapId, view, systemsKey);
   const nowMs = useNow();
-  const heat = useMemo(
-    () =>
-      kind === 'latestKills'
-        ? computeLatestKillHeat(systems, kills, nowMs)
-        : computeKillHeat(systems, kills, nowMs),
-    [kind, systems, kills, nowMs],
-  );
+  const heat = useMemo(() => compute(systems, kills, nowMs), [compute, systems, kills, nowMs]);
   return <PlacedZones kind={kind} heat={heat} />;
 }
 
@@ -149,14 +154,22 @@ export function HeatmapLayer({
   signatures: MapSignature[];
   thresholdMinutes: number;
 }) {
-  return kind === 'kills' || kind === 'latestKills' ? (
-    <KillHeat kind={kind} mapId={mapId} systems={systems} />
-  ) : (
-    <SignatureHeat
-      kind={kind}
-      systems={systems}
-      signatures={signatures}
-      thresholdMinutes={thresholdMinutes}
-    />
-  );
+  const onMap = { mapId, systems };
+  switch (kind) {
+    case 'kills':
+      return <KillHeat kind={kind} view="hour" compute={computeKillHeat} {...onMap} />;
+    case 'latestKills':
+      return <KillHeat kind={kind} view="latest" compute={computeLatestKillHeat} {...onMap} />;
+    case 'iskDestroyed':
+      return <KillHeat kind={kind} view="value" compute={computeIskHeat} {...onMap} />;
+    default:
+      return (
+        <SignatureHeat
+          kind={kind}
+          systems={systems}
+          signatures={signatures}
+          thresholdMinutes={thresholdMinutes}
+        />
+      );
+  }
 }

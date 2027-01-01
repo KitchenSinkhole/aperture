@@ -15,7 +15,7 @@ One spot at the centre of every `system` node whose id is in `heat`. Uses the no
 ---
 
 ### HEATMAPS
-Per `HeatmapKind`: its `label`, the legend's `lowLabel` / `highLabel`, its colour `ramp` and the `opacity` step between one zone band and the next. `scanNeed` runs amber to red, `gas` violet to purple, `ore` grey to brown, `kills` pink to red, `latestKills` dim blue to bright cyan.
+Per `HeatmapKind`: its `label`, the legend's `lowLabel` / `highLabel`, its colour `ramp` and the `opacity` step between one zone band and the next. `scanNeed` runs amber to red, `gas` violet to purple, `ore` grey to brown, `kills` pink to red, `latestKills` dim blue to bright cyan, `iskDestroyed` dark green to bright lime.
 
 ---
 

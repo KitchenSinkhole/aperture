@@ -70,6 +70,7 @@ describe('map heatmap UI', () => {
       'Ore sites',
       'Kills, last hour',
       'Latest kills',
+      'ISK destroyed, last 24h',
       'Off',
     ]);
     expect(options().at(-1)!.getAttribute('aria-checked')).toBe('true');
@@ -91,6 +92,7 @@ describe('map heatmap UI', () => {
     ['Ore sites', 'ore', '14+'],
     ['Kills, last hour', 'kills', '110+'],
     ['Latest kills', 'latestKills', '6h agoNow'],
+    ['ISK destroyed, last 24h', 'iskDestroyed', '≤10M10B+'],
   ])('switches to %s with its own legend', async (label, value, range) => {
     act(() => root.render(<Harness />));
     await choose(label);

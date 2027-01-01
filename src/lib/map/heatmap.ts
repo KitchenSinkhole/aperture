@@ -87,6 +87,16 @@ export const HEATMAPS: Record<
       [180, 100, 68],
     ],
   },
+  iskDestroyed: {
+    label: 'ISK destroyed, last 24h',
+    lowLabel: '≤10M',
+    highLabel: '10B+',
+    opacity: 0.09,
+    ramp: [
+      [155, 60, 34],
+      [90, 95, 62],
+    ],
+  },
 };
 
 /** The viewer's opacity setting, from 0 (invisible) to 1 (opaque), at which `opacity` applies as is. */

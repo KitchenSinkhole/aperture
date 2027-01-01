@@ -21,7 +21,7 @@ import { useHeatmapStrength } from './useMapHeatmap';
 const GROUPS: { label: string; kinds: HeatmapKind[] }[] = [
   { label: 'Scanning', kinds: ['scanNeed'] },
   { label: 'Sites', kinds: ['gas', 'ore'] },
-  { label: 'Activity', kinds: ['kills', 'latestKills'] },
+  { label: 'Activity', kinds: ['kills', 'latestKills', 'iskDestroyed'] },
 ];
 
 const STRENGTH_STEP = 0.05;

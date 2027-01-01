@@ -195,4 +195,19 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     );
     expect(container.querySelector('path[data-heat-level="0.8"]')).not.toBeNull();
   });
+
+  it("draws the ISK heatmap from each system's total, and clears it when switched away", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      Response.json({
+        ok: true,
+        kills: url.endsWith('view=value') ? [{ systemId: 31000005, iskDestroyed: 20e9 }] : [],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await render(nodeAt(0), NO_SIGNATURES, 'iskDestroyed');
+    expect(fetchMock).toHaveBeenCalledWith('/api/map/7/recent-kills?view=value', expect.anything());
+    expect(container.querySelector('path[data-heat-level="0.8"]')).not.toBeNull();
+    await render(nodeAt(0), NO_SIGNATURES, 'kills');
+    expect(zone()).toBeNull();
+  });
 });

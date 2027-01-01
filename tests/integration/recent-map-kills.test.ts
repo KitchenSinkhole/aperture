@@ -11,7 +11,7 @@ import {
   universeRegion,
   universeSystem,
 } from '@/db/schema';
-import { latestMapKills, recentMapKills } from '@/lib/map/recentKills';
+import { iskDestroyedOnMap, latestMapKills, recentMapKills } from '@/lib/map/recentKills';
 
 const REGION = 98730001;
 const CONSTELLATION = 98730001;
@@ -21,7 +21,9 @@ const ELSEWHERE = 98730003;
 const QUIET = 98730004;
 const STALE = 98730005;
 const BUSY = 98730006;
-const SYSTEM_IDS = [SHOWN, HIDDEN, ELSEWHERE, QUIET, STALE, BUSY];
+const VALUED = 98730007;
+const UNVALUED = 98730008;
+const SYSTEM_IDS = [SHOWN, HIDDEN, ELSEWHERE, QUIET, STALE, BUSY, VALUED, UNVALUED];
 const RECENT = 987300001n;
 const NEWEST = 987300002n;
 const EXPIRED = 987300003n;
@@ -30,6 +32,7 @@ const IN_ELSEWHERE = 987300005n;
 const OLD = 987300006n;
 const PAST_SIX_HOURS = 987300007n;
 const BUSY_IDS = Array.from({ length: 12 }, (_, i) => 987300100n + BigInt(i));
+const VALUED_IDS = Array.from({ length: 6 }, (_, i) => 987300200n + BigInt(i));
 const KILL_IDS = [
   RECENT,
   NEWEST,
@@ -39,15 +42,22 @@ const KILL_IDS = [
   OLD,
   PAST_SIX_HOURS,
   ...BUSY_IDS,
+  ...VALUED_IDS,
 ];
 
 let mapIds: bigint[] = [];
 
-const kill = (id: bigint, systemId: number, minutesAgo: number) => ({
+const kill = (
+  id: bigint,
+  systemId: number,
+  minutesAgo: number,
+  totalValue: number | null = null,
+) => ({
   id,
   hash: 'recent-kills-test',
   body: { solar_system_id: systemId },
   killmailTime: new Date(Date.now() - minutesAgo * 60_000),
+  totalValue,
 });
 
 async function cleanup() {
@@ -80,7 +90,7 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
     const maps = await db
       .insert(apMap)
       .values(
-        ['Kills Test Map', 'Kills Test Other'].map((name) => ({
+        ['Kills Test Map', 'Kills Test Other', 'Kills Test Value'].map((name) => ({
           name,
           scope: 'all' as const,
           type: 'private' as const,
@@ -88,7 +98,7 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
       )
       .returning({ id: apMap.id });
     mapIds = maps.map((m) => m.id);
-    const [mapId, otherMapId] = mapIds as [bigint, bigint];
+    const [mapId, otherMapId, valueMapId] = mapIds as [bigint, bigint, bigint];
     await db.insert(apMapSystem).values([
       { mapId, systemId: SHOWN, visible: true },
       { mapId, systemId: HIDDEN, visible: false },
@@ -96,6 +106,9 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
       { mapId, systemId: STALE, visible: true },
       { mapId: otherMapId, systemId: ELSEWHERE, visible: true },
       { mapId: otherMapId, systemId: BUSY, visible: true },
+      { mapId: valueMapId, systemId: VALUED, visible: true },
+      { mapId: valueMapId, systemId: UNVALUED, visible: true },
+      { mapId: valueMapId, systemId: HIDDEN, visible: false },
     ]);
     await db
       .insert(universeKillmail)
@@ -108,6 +121,12 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
         kill(OLD, QUIET, 300),
         kill(PAST_SIX_HOURS, STALE, 361),
         ...BUSY_IDS.map((id, i) => kill(id, BUSY, i + 10)),
+        kill(VALUED_IDS[0]!, VALUED, 5, 1_500_000_000.5),
+        kill(VALUED_IDS[1]!, VALUED, 1439, 250_000_000),
+        kill(VALUED_IDS[2]!, VALUED, 1441, 9_000_000_000),
+        kill(VALUED_IDS[3]!, VALUED, 10, null),
+        kill(VALUED_IDS[4]!, UNVALUED, 10, null),
+        kill(VALUED_IDS[5]!, HIDDEN, 10, 4_000_000_000),
       ]);
   });
 
@@ -138,6 +157,12 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
     expect(kills.map((k) => [k.killmailId, k.systemId])).toEqual([
       [NEWEST.toString(), SHOWN],
       [OLD.toString(), QUIET],
+    ]);
+  });
+
+  it('sums the known value of the last 24 hours per visible system', async () => {
+    expect(await iskDestroyedOnMap(mapIds[2]!)).toEqual([
+      { systemId: VALUED, iskDestroyed: 1_750_000_000.5 },
     ]);
   });
 });

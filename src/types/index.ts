@@ -858,13 +858,26 @@ export type SignatureIndicatorPrefs = {
 };
 
 /** A heatmap the map canvas can draw. */
-export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills';
-
-/** Which kills a map heatmap asks for: every one in the last hour, or each system's newest. */
-export type MapKillView = 'hour' | 'latest';
+export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills' | 'iskDestroyed';
 
 /** One recent killmail in a system on a map. */
 export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
+
+/** ISK destroyed in a system on a map over the last day. */
+export type MapSystemIskDestroyed = { systemId: number; iskDestroyed: number };
+
+/**
+ * The row each view of a map's recent kills answers with: every kill in the last
+ * hour, each system's newest, or each system's ISK destroyed.
+ */
+export type MapKillRows = {
+  hour: RecentMapKill;
+  latest: RecentMapKill;
+  value: MapSystemIskDestroyed;
+};
+
+/** Which view of a map's recent kills a heatmap asks for. */
+export type MapKillView = keyof MapKillRows;
 
 /** Which heatmap the map canvas is showing. */
 export type MapHeatmap = 'off' | HeatmapKind;

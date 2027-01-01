@@ -38,3 +38,13 @@ Heat in (0, 1] for a kill of that age. 1 up to a minute old (negative ages inclu
 ### computeLatestKillHeat(systems: MapSystemNode[], kills: RecentMapKill[], nowMs: number): Map<string, number>
 `latestKillHeat` per `ap_map_system.id`, from the newest kill in the system's solar system. Older kills add nothing. Systems with no kill within `LATEST_KILL_WINDOW_MS` of `nowMs` are absent.
 
+
+---
+
+### ISK_HEAT_WINDOW_MS
+How far back destroyed ISK counts: 24 hours.
+
+---
+
+### computeIskHeat(systems: MapSystemNode[], destroyed: MapSystemIskDestroyed[]): Map<string, number>
+Heat in (0, 1] per `ap_map_system.id` from the ISK destroyed in the system's solar system. Logarithmic: weakest at 10M ISK or less, 1 at 10B or more. Systems with no ISK destroyed are absent. Takes every row as given; the window is applied where the rows are read.

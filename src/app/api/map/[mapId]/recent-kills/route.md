@@ -6,9 +6,15 @@
 ---
 
 ### `GET /api/map/[mapId]/recent-kills`
-Read-only. Returns `{ ok, kills: RecentMapKill[] }`. `?view=hour` (the default) gives `recentMapKills`; `?view=latest` gives `latestMapKills`; any other value is a 400.
+Read-only. Returns `{ ok, kills }`, where `kills` holds the view's `MapKillRows` type. Any other `?view=` is a 400.
+
+| `?view=` | Read | Rows |
+|---|---|---|
+| `hour` (default) | `recentMapKills` | `RecentMapKill[]` |
+| `latest` | `latestMapKills` | `RecentMapKill[]` |
+| `value` | `iskDestroyedOnMap` | `MapSystemIskDestroyed[]` |
 
 **Access:** `map_view`.
 
 ### Depends On
-- `@/lib/session` (`getSession`), `@/lib/map/recentKills` (`recentMapKills`, `latestMapKills`), `../../utils` (`requireMapView`), `@/lib/metrics/httpInstrumentation` (`withApiMetrics`)
+- `@/lib/session` (`getSession`), `@/lib/map/recentKills` (`recentMapKills`, `latestMapKills`, `iskDestroyedOnMap`), `../../utils` (`requireMapView`), `@/lib/metrics/httpInstrumentation` (`withApiMetrics`)

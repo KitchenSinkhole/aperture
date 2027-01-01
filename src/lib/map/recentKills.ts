@@ -1,9 +1,14 @@
 import 'server-only';
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, lte, sql, sum } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apMapSystem, universeKillmail } from '@/db/schema';
-import { KILL_HEAT_PEAK, KILL_HEAT_WINDOW_MS, LATEST_KILL_WINDOW_MS } from '@/lib/map/killHeat';
-import type { RecentMapKill } from '@/types';
+import {
+  ISK_HEAT_WINDOW_MS,
+  KILL_HEAT_PEAK,
+  KILL_HEAT_WINDOW_MS,
+  LATEST_KILL_WINDOW_MS,
+} from '@/lib/map/killHeat';
+import type { MapSystemIskDestroyed, RecentMapKill } from '@/types';
 
 const killColumns = {
   id: universeKillmail.id,
@@ -57,4 +62,20 @@ export async function latestMapKills(mapId: bigint): Promise<RecentMapKill[]> {
     .where(onMapSince(mapId, LATEST_KILL_WINDOW_MS))
     .orderBy(apMapSystem.systemId, desc(universeKillmail.killmailTime));
   return rows.map(toKill);
+}
+
+/**
+ * ISK destroyed in each of the map's visible systems over the last 24 hours, from
+ * cached kills with a known value; systems with no such kill are absent.
+ */
+export async function iskDestroyedOnMap(mapId: bigint): Promise<MapSystemIskDestroyed[]> {
+  return db
+    .select({
+      systemId: apMapSystem.systemId,
+      iskDestroyed: sum(universeKillmail.totalValue).mapWith(Number),
+    })
+    .from(apMapSystem)
+    .innerJoin(universeKillmail, eq(universeKillmail.solarSystemId, apMapSystem.systemId))
+    .where(and(onMapSince(mapId, ISK_HEAT_WINDOW_MS), isNotNull(universeKillmail.totalValue)))
+    .groupBy(apMapSystem.systemId);
 }

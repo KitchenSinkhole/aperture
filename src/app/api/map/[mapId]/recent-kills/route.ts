@@ -1,16 +1,28 @@
 import 'server-only';
 import { type NextRequest } from 'next/server';
 import { getSession } from '@/lib/session';
-import { latestMapKills, recentMapKills } from '@/lib/map/recentKills';
+import { iskDestroyedOnMap, latestMapKills, recentMapKills } from '@/lib/map/recentKills';
 import { requireMapView } from '../../utils';
 import { withApiMetrics } from '@/lib/metrics/httpInstrumentation';
+import type { MapKillRows, MapKillView } from '@/types';
 
 /**
  * GET /api/map/[mapId]/recent-kills: the last hour's kills in the map's systems,
- * or with `?view=latest` each system's newest kill of the last six hours.
+ * with `?view=latest` each system's newest kill of the last six hours, or with
+ * `?view=value` each system's ISK destroyed over the last 24 hours.
  */
 
 export const runtime = 'nodejs';
+
+const READS: {
+  [V in MapKillView]: (mapId: bigint) => Promise<MapKillRows[V][]>;
+} = {
+  hour: recentMapKills,
+  latest: latestMapKills,
+  value: iskDestroyedOnMap,
+};
+
+const isView = (view: string): view is MapKillView => Object.hasOwn(READS, view);
 
 export const GET = withApiMetrics(
   '/api/map/:mapId/recent-kills',
@@ -22,10 +34,9 @@ export const GET = withApiMetrics(
       return Response.json({ ok: false, error: guard.error }, { status: guard.status });
     }
     const view = request.nextUrl.searchParams.get('view') ?? 'hour';
-    if (view !== 'hour' && view !== 'latest') {
+    if (!isView(view)) {
       return Response.json({ ok: false, error: 'Unknown view' }, { status: 400 });
     }
-    const read = view === 'latest' ? latestMapKills : recentMapKills;
-    return Response.json({ ok: true, kills: await read(guard.mapId) });
+    return Response.json({ ok: true, kills: await READS[view](guard.mapId) });
   },
 );

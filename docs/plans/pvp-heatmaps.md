@@ -27,7 +27,7 @@ The issue that started this, #327 (gas and ore by ISK value), is **not** part of
 
 ## Stage 1 — ISK destroyed
 **Mode:** Execute
-**Status:** todo
+**Status:** done — f77de9c0
 **Goal:** The map can shade systems by ISK destroyed in the last 24 hours.
 **References:** `src/lib/map/killHeat.md`, `src/lib/map/recentKills.md`, `src/components/map/useRecentKills.md`, `src/app/api/map/[mapId]/recent-kills/route.md`, `src/db/schema/universe/killmail.md`
 **Touches:** `src/types/index.ts` (`HeatmapKind`, `MapKillView`, the per-system value row), `src/lib/map/recentKills.ts` (sum of `total_value` per visible system, in SQL), `src/lib/map/killHeat.ts`, `src/lib/map/heatmap.ts`, `src/app/api/map/[mapId]/recent-kills/route.ts` (`view=value`), `src/components/map/useRecentKills.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx` (+ companions)
