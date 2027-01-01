@@ -8,6 +8,7 @@
 - The last answer stays while the next is pending; a failure can be tried again, and one without an answer names the lifespan.
 - No pause before a connection began while its end systems are included.
 - A birth without an event in the log.
+- "Audit log" leads back to the view the page was opened from, also after a toggle.
 - The link to the log carries a readable view with the range of the life and the zone.
 - Jumps that are not recorded, none, hidden during Blackout, or only a minimum.
 - No pilot and no jump while actors are hidden.

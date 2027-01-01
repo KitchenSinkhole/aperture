@@ -10,7 +10,7 @@
 | mapId | string | yes | The map the event belongs to |
 | ask | `useAuditReading().ask` | yes | Requests the event as part of what the page shows |
 | eventId | string | yes | The event to show |
-| tz | 'eve' \| 'local' | yes | The zone "Trace lifespan" opens in |
+| view | AuditView | yes | The view of the log, which "Trace lifespan" carries along for the way back |
 | loadedRow | AuditLogRow \| null | yes | Its row when the table has it, shown while the rest loads |
 | onEditQuery | EditAuditQuery | yes | Applies a change to the query |
 | onShowAround | (iso: string) => void | yes | "Show ±5 min around this" was clicked, with the event's time |

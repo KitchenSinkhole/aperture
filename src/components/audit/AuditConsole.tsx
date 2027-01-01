@@ -325,7 +325,7 @@ function AuditLog({
             mapId={mapId}
             ask={reading.ask}
             eventId={view.event}
-            tz={view.tz}
+            view={view}
             loadedRow={openRow}
             onEditQuery={editQuery}
             onShowAround={showAround}
@@ -428,7 +428,7 @@ function AuditList({
           mapId={mapId}
           groups={groups}
           isNewestFirst={isNewestFirst}
-          tz={view.tz}
+          view={view}
           openId={view.event}
           selection={selection}
           onSelect={onSelect}

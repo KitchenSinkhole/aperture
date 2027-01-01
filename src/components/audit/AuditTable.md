@@ -12,7 +12,7 @@
 | isNewestFirst | boolean | yes | The order of `groups` |
 | openId | string \| null | yes | The event whose details are open, to highlight |
 | selection | AuditSelection \| null | yes | The row the keyboard acts on |
-| tz | 'eve' \| 'local' | yes | Zone of the Time column |
+| view | AuditView | yes | The view of the log: its zone is that of the Time column, and traces carry it along for the way back |
 | onSelect | (selection: AuditSelection) => void | yes | A row was clicked, moved to, or its menu opened. Must be stable |
 | onOpen | (eventId: string) => void | yes | An event's details were asked for |
 | onEditQuery | EditAuditQuery | yes | Applies a change to the query |

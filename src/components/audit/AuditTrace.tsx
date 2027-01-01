@@ -13,9 +13,9 @@ import { useAuditTrace } from '@/components/audit/useAuditData';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { formatWormholeMass } from '@/lib/eve/wormholeFormat';
 import { AUDIT_CAUSE_LABELS, count, duration } from '@/lib/map/auditDescribe';
-import { AUDIT_DEFAULT_QUERY } from '@/lib/map/auditQuery';
 import { auditClock } from '@/lib/map/auditTime';
 import {
+  auditBackHref,
   auditCompleteFrom,
   auditJumpRuns,
   auditLogHref,
@@ -70,7 +70,7 @@ export function AuditTrace({ mapId, mapName, type, subjectId }: AuditTraceProps)
     <div className="flex flex-col gap-4 text-[13px]">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
         <Link
-          href={auditLogHref(mapId, { q: AUDIT_DEFAULT_QUERY, tz })}
+          href={auditBackHref(mapId, params.get('log'), tz)}
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
           <ArrowLeft />

@@ -64,7 +64,7 @@ interface RowHandlers {
 }
 
 export interface AuditTableProps
-  extends RowHandlers, Omit<AuditRowActions, 'onNavigate' | 'onCopyRow'> {
+  extends Omit<RowHandlers, 'tz'>, Omit<AuditRowActions, 'onNavigate' | 'onCopyRow'> {
   /** One entry per row: a single event, or the events of a burst. */
   groups: AuditLogRow[][];
   isNewestFirst: boolean;
@@ -91,7 +91,7 @@ export function AuditTable({
   openId,
   selection,
   mapId,
-  tz,
+  view,
   onSelect,
   onOpen,
   onEditQuery,
@@ -100,6 +100,7 @@ export function AuditTable({
   onCopyText,
   onReachNewest,
 }: AuditTableProps) {
+  const { tz } = view;
   const router = useRouter();
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   // Holds events rather than bursts: a burst grows as more of it loads, and stays open
@@ -165,7 +166,7 @@ export function AuditTable({
   const pivotsOf = (rows: AuditLogRow[]) =>
     auditRowPivots(rows, {
       mapId,
-      tz,
+      view,
       onNavigate: (href) => router.push(href),
       onEditQuery,
       onShowAround,

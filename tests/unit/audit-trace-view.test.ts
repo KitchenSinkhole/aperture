@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseAuditView } from '@/lib/map/auditQuery';
 import {
+  auditBackHref,
   auditCompleteFrom,
   auditEventHref,
   auditJumpRuns,
@@ -64,11 +66,35 @@ afterEach(() => vi.unstubAllEnvs());
 describe('addresses', () => {
   it('names the trace of what has a lifespan, and nothing for the rest', () => {
     expect(auditTraceHref('7', { type: 'note', id: '3' })).toBe('/map/7/audit/trace/note/3');
-    expect(auditTraceHref('7', { type: 'system', id: '3' }, 'local')).toBe(
-      '/map/7/audit/trace/system/3?tz=local',
-    );
     expect(auditTraceHref('7', { type: 'map', id: null })).toBeNull();
     expect(auditTraceHref('7', { type: 'signature', id: null })).toBeNull();
+  });
+
+  it.each([
+    '',
+    'range=30d',
+    'q=&range=all&sort=asc&group=off&event=42',
+    'q=actor%3A%22Sable+Rourke%22+%26%3D%25&from=2026-12-01T00%3A00%3A00.000Z&to=2026-12-02T00%3A00%3A00.000Z&zoomed=30d',
+  ])('leads from a trace back to the log as it was: %s', (search) => {
+    const { view } = parseAuditView(new URLSearchParams(search));
+    for (const tz of ['eve', 'local'] as const) {
+      const href = auditTraceHref('7', { type: 'system', id: '3' }, { ...view, tz })!;
+      const trace = new URL(href, 'http://test').searchParams;
+      expect(trace.get('tz')).toBe(tz === 'local' ? tz : null);
+      // The zone was switched on the trace.
+      const other = tz === 'eve' ? 'local' : 'eve';
+      const back = new URL(auditBackHref('7', trace.get('log'), other), 'http://test');
+      expect(back.pathname).toBe('/map/7/audit');
+      expect(parseAuditView(back.searchParams)).toEqual({
+        view: { ...view, tz: other },
+        errors: [],
+      });
+    }
+  });
+
+  it('leads back to the defaults where the view cannot be read', () => {
+    expect(auditBackHref('7', null, 'eve')).toBe('/map/7/audit');
+    expect(auditBackHref('7', 'range=5y&event=x', 'eve')).toBe('/map/7/audit');
   });
 
   it('opens an event in the log, whoever made it', () => {

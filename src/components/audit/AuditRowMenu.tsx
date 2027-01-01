@@ -18,8 +18,8 @@ type QueryEdit = (query: AuditQuery) => AuditQuery;
 /** What the pivots of a row do. */
 export interface AuditRowActions {
   mapId: string;
-  /** The zone that a trace opens in. */
-  tz: AuditView['tz'];
+  /** The log as it is shown, which a trace leads back to. */
+  view: AuditView;
   onNavigate: (href: Route) => void;
   onEditQuery: EditAuditQuery;
   /** Show everything that happened around this instant. */
@@ -70,7 +70,7 @@ export function auditRowPivots(rows: AuditLogRow[], actions: AuditRowActions): A
   const row = rows[0]!;
   const isOneSubject = rows.every(({ subjectId }) => subjectId === row.subjectId);
   const href = isOneSubject
-    ? auditTraceHref(actions.mapId, { type: row.subjectType, id: row.subjectId }, actions.tz)
+    ? auditTraceHref(actions.mapId, { type: row.subjectType, id: row.subjectId }, actions.view)
     : null;
   const actor = auditActorEdits(row);
   const who = row.actor?.mainName ?? 'automation';

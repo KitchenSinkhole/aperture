@@ -2,6 +2,7 @@ import type { Route } from 'next';
 import { UNKNOWN_SIGNATURE, UNKNOWN_SYSTEM } from '@/lib/map/auditDescribe';
 import {
   AUDIT_DEFAULT_PRESET,
+  parseAuditView,
   serializeAuditQuery,
   serializeAuditView,
 } from '@/lib/map/auditQuery';
@@ -36,17 +37,29 @@ const TRACED: ReadonlySet<AuditSubjectType> = new Set<AuditTraceType>([
 const withSearch = (path: string, search: URLSearchParams) =>
   (search.size > 0 ? `${path}?${search}` : path) as Route;
 
-/** The address of an entity's lifespan, or null for a subject that has none. */
+/**
+ * The address of an entity's lifespan, or null for a subject that has none. Opened from the
+ * log, it carries the log's view in `log`, for the way back.
+ */
 export function auditTraceHref(
   mapId: string,
   subject: { type: AuditSubjectType; id: string | null },
-  tz: Zone = 'eve',
+  from?: AuditView,
 ): Route | null {
   if (subject.id === null || !TRACED.has(subject.type)) return null;
-  return withSearch(
-    `/map/${mapId}/audit/trace/${subject.type}/${subject.id}`,
-    new URLSearchParams(tz === 'local' ? { tz } : {}),
-  );
+  const search = new URLSearchParams();
+  if (from) {
+    if (from.tz === 'local') search.set('tz', from.tz);
+    // The zone can be switched on the way, so only the trace's own counts.
+    const log = serializeAuditView({ ...from, tz: 'eve' }).toString();
+    if (log) search.set('log', log);
+  }
+  return withSearch(`/map/${mapId}/audit/trace/${subject.type}/${subject.id}`, search);
+}
+
+/** The address of the log as it was left for a trace, from the `log` parameter of that. */
+export function auditBackHref(mapId: string, log: string | null, tz: Zone): Route {
+  return auditLogHref(mapId, { ...parseAuditView(new URLSearchParams(log ?? '')).view, tz });
 }
 
 /** The address of the log, at its defaults apart from what is given. */

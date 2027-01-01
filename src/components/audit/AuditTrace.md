@@ -17,6 +17,7 @@ A header with the entity's name (systems with their tag, in the colour of their 
 
 ### Behaviour & Interactions
 - The URL holds the zone (`tz=local`) and the toggles: `signatures=off` and `nearby=on`, which request the trace again, and `jumps=off`, which only takes the jumps out of the timeline. Any other value means the default. Toggles add a history entry; the zone replaces the current one.
+- "Audit log" leads back to the view of the log that the page was opened from, which the URL carries as `log`, in the page's zone. Without it the log opens at its defaults.
 - The last answer stays while the next one is pending. A failed request replaces it with the error and "Try again".
 - Signature and jump toggles are for connections, and "everything in" for connections and systems.
 - "Open these events in the log" leads to the log with the query and range of `auditTraceLogView`.
@@ -27,4 +28,4 @@ A header with the entity's name (systems with their tag, in the colour of their 
 
 ### Depends On
 - `useAuditData` (`useAuditTrace`), `AuditTraceLanes`, `AuditTraceTimeline`, `AuditRangePicker` (`AuditZoneSwitch`), `AuditTable` (`targetSeparator`), `AuditTargetLabel`
-- `@/components/ui/button`, `@/lib/map/auditTraceView`, `@/lib/map/auditQuery`, `@/lib/map/auditTime`, `@/lib/map/auditDescribe`, `@/lib/eve/wormholeFormat`
+- `@/components/ui/button`, `@/lib/map/auditTraceView`, `@/lib/map/auditTime`, `@/lib/map/auditDescribe`, `@/lib/eve/wormholeFormat`

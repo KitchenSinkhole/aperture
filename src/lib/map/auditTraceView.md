@@ -7,8 +7,13 @@ Imports neither `server-only` nor the DB client.
 
 ---
 
-### auditTraceHref(mapId: string, subject: { type, id }, tz?: 'eve' | 'local'): Route | null
-The address of an entity's lifespan page. Null for map and access events, and without an id.
+### auditTraceHref(mapId: string, subject: { type, id }, from?: AuditView): Route | null
+The address of an entity's lifespan page. Null for map and access events, and without an id. With `from`, the view of the log it is opened from, it has that zone and carries the rest of the view in the `log` parameter, which is absent at the defaults.
+
+---
+
+### auditBackHref(mapId: string, log: string | null, tz: 'eve' | 'local'): Route
+The address of the log in the view a trace's `log` parameter holds, in the given zone. Whatever is absent or cannot be read there is at its default.
 
 ---
 

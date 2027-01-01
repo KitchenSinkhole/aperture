@@ -19,8 +19,8 @@ export interface AuditDetailPanelProps {
   /** Requests the event as part of what the page shows. */
   ask: ReturnType<typeof useAuditReading>['ask'];
   eventId: string;
-  /** The zone that the trace opens in. */
-  tz: AuditView['tz'];
+  /** The log as it is shown, which the trace leads back to. */
+  view: AuditView;
   /** The event's row when the table has it, shown while the rest loads. */
   loadedRow: AuditLogRow | null;
   onEditQuery: EditAuditQuery;
@@ -35,7 +35,7 @@ export function AuditDetailPanel({
   mapId,
   ask,
   eventId,
-  tz,
+  view,
   loadedRow,
   onEditQuery,
   onShowAround,
@@ -47,7 +47,8 @@ export function AuditDetailPanel({
   const [lastLoaded, setLastLoaded] = useState(loadedRow);
   if (loadedRow !== null && loadedRow !== lastLoaded) setLastLoaded(loadedRow);
   const row = data?.row ?? loadedRow ?? lastLoaded;
-  const traceHref = row && auditTraceHref(mapId, { type: row.subjectType, id: row.subjectId }, tz);
+  const traceHref =
+    row && auditTraceHref(mapId, { type: row.subjectType, id: row.subjectId }, view);
 
   return (
     <aside

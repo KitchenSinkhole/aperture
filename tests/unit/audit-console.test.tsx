@@ -405,7 +405,7 @@ describe('AuditConsole', () => {
         .filter((a) => a.textContent === 'Trace lifespan')
         .map((a) => a.getAttribute('href'));
     await open('?event=2&tz=local');
-    expect(links()).toEqual(['/map/7/audit/trace/signature/92?tz=local']);
+    expect(links()).toEqual(['/map/7/audit/trace/signature/92?tz=local&log=event%3D2']);
 
     await click('Close details');
     row = event(2, { subjectType: 'map', subjectId: null, kind: 'map.update', targets: [] });
@@ -876,7 +876,9 @@ describe('AuditConsole', () => {
       await press('j');
       await press('j');
       await press('t');
-      expect(routerPush.mock.calls).toEqual([['/map/7/audit/trace/signature/92']]);
+      expect(routerPush.mock.calls).toEqual([
+        ['/map/7/audit/trace/signature/92?log=q%3Dactor%253AKet%2Bsystem%253Ahek'],
+      ]);
       await press('l');
       expect(new URL(copied()).searchParams.get('event')).toBe('2');
       await press('f');

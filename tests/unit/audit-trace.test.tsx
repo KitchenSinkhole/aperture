@@ -320,6 +320,19 @@ describe('AuditTrace', () => {
     expect(tile('Born')).toBe('2026-12-31 08:00:00No event of its birth was found in the log.');
   });
 
+  it('leads back to the view of the log it was opened from, also after a toggle', async () => {
+    const back = () =>
+      [...container.querySelectorAll('a')].find((a) => a.textContent === 'Audit log')!.search;
+    await open(ENDED, { search: '?log=range%3D30d%26q%3Dtype%253Aconnection' });
+    await flip('Jumps from the mass log');
+    expect(Object.fromEntries(new URLSearchParams(back()))).toEqual({
+      range: '30d',
+      q: 'type:connection',
+    });
+    await open(ENDED);
+    expect(back()).toBe('');
+  });
+
   it('opens its events in the log, automation included', async () => {
     await open(ENDED, { search: '?tz=local' });
     const link = [...container.querySelectorAll('a')].find(
