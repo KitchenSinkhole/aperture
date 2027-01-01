@@ -1,0 +1,134 @@
+# PvP Heatmaps
+
+**Goal:** Four new map heatmaps that tell a pilot where to fight and where not to fly: ISK destroyed, Danger, Hunting grounds and Prime time.
+**References:** CLAUDE.md (database, background jobs, config, code style), `src/lib/map/heatmap.md`, `src/components/map/HeatmapLayer.md`, `src/components/map/HeatmapControl.md`.
+
+**Background:** v1.4.0 shipped five heatmaps (`HeatmapKind`). One shows at a time, chosen in `HeatmapControl`; `HeatmapLayer` turns "heat per `ap_map_system.id`" into zones. A new heatmap is a kind, an entry in `HEATMAPS`, a pure scoring function and, where the map's own data is not enough, a read route. The layer and the zone drawing stay as they are.
+
+The issue that started this, #327 (gas and ore by ISK value), is **not** part of this plan.
+
+**Key design decisions (agreed up front):**
+
+- **The existing kill heatmaps stay.** The new kinds are `iskDestroyed`, `danger`, `hunting` and `primeTime`. The menu keeps "Activity" (`kills`, `latestKills`, `iskDestroyed`) and gains "PvP" (`danger`, `hunting`, `primeTime`).
+- **ISK destroyed** covers the last 24 hours, on a logarithmic scale from 10M to 10B ISK. Kills with no value are ignored.
+- **Danger scores gangs, not kills.** Kills in one system that share player attackers belong to one gang. A gang's heat comes from its number of distinct pilots and how recently it last killed; a system takes its hottest gang, so ten kills by one pilot never outrank a fleet. Kills with no player attacker are ignored, and so are gangs that include the viewer's own corporation or alliance.
+- **"Possible camp"** marks a gang with at least two kills five or more minutes apart, the last within 30 minutes. It is worded as a guess, because a long fight looks the same.
+- **Hunting grounds** scores each k-space system on the map by NPC kills in the newest hour of `ap_system_stats`, over every system within 5 gate jumps, nearer ones counting more. Highsec systems are travelled through but never counted as prey: mission running there is not huntable. J-space systems never get heat, since the game publishes no hourly activity for them.
+- **Prime time uses zKillboard's weekly grid everywhere**, k-space included, so it works from the first day on a new install and has one code path. `ap_system_stats` is not used for it.
+  - K-space systems use the system's own grid.
+  - J-space systems use the summed grids of the corporations that own structures there, as recorded in structure intel. With no usable owner grid they fall back to the system's own.
+  - **Which owners count depends on the viewer.** Structure intel is scoped, so the read route resolves owners through `structuresForSystems` for that viewer. A corporation from intel they cannot read must not show in any name, heat or flag.
+- **Viewers never cause a zKillboard request.** A background job fills a cache table; routes only read it.
+- **Prime time heat is relative to the source's own peak**, with a minimum number of kills. Below it a system has no heat and is counted as "not enough data", because unknown must not read as quiet.
+- **One fight must not look like a habit.** Counts are compressed (logarithm) before smoothing over neighbouring hours and blending with the hour's all-week average.
+- **All times are EVE time.**
+
+**Non-goals:** following a gang across systems, alerts or Discord posts, heatmaps on public share pages, prime time by alliance, any new realtime task name.
+
+## Stage 1 — ISK destroyed
+**Mode:** Execute
+**Status:** todo
+**Goal:** The map can shade systems by ISK destroyed in the last 24 hours.
+**References:** `src/lib/map/killHeat.md`, `src/lib/map/recentKills.md`, `src/components/map/useRecentKills.md`, `src/app/api/map/[mapId]/recent-kills/route.md`, `src/db/schema/universe/killmail.md`
+**Touches:** `src/types/index.ts` (`HeatmapKind`, `MapKillView`, the per-system value row), `src/lib/map/recentKills.ts` (sum of `total_value` per visible system, in SQL), `src/lib/map/killHeat.ts`, `src/lib/map/heatmap.ts`, `src/app/api/map/[mapId]/recent-kills/route.ts` (`view=value`), `src/components/map/useRecentKills.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx` (+ companions)
+The hook and the layer are written for two kill views that share one row shape. Generalise them just enough that Stage 3 can add a view with its own row shape.
+**Done when:** unit tests cover the scale's ends, its middle, a system with no valued kill, and the route's new view; the DB test `recent-map-kills` covers the 24-hour edge, a null value and a hidden system; the existing heatmap tests pass. CI green.
+
+## Stage 2 — Gangs behind recent kills
+**Mode:** Execute
+**Status:** todo
+**Goal:** The server can report the gangs active in a map's systems.
+**References:** `src/lib/map/recentKills.md`, `src/app/api/map/[mapId]/recent-kills/route.md`, `src/lib/esi/decoders/killmail.md`, `src/lib/session.md`
+**Touches:** new `src/lib/map/gangs.ts` (+ `.md`; pure: kills with attackers in, `{ systemId, pilots, kills, firstAt, lastAt }` per gang out), `src/lib/map/recentKills.ts`, `src/app/api/map/[mapId]/recent-kills/route.ts` (`view=gangs`), `src/types/index.ts` (+ companions), tests
+Kills of the last two hours count. The cached killmail body holds attackers as unknown values, so they are decoded at this boundary, and an unreadable attacker is skipped rather than failing the kill. The answer names no pilot or corporation.
+**Done when:** unit tests cover: two kills sharing pilots are one gang; two kills sharing none are two; grouping does not depend on the order of the kills; a kill by NPCs alone gives none; a gang with a pilot of the viewer's corporation or alliance is left out; a malformed attacker is skipped. CI green.
+
+## Stage 3 — Danger on the map
+**Mode:** Execute
+**Status:** todo
+**Goal:** The Danger heatmap shows where gangs are, with a mark on a possible camp.
+**References:** `src/lib/map/gangs.md`, `src/lib/map/killHeat.md`, `src/components/map/useRecentKills.md`
+**Touches:** new `src/lib/map/dangerHeat.ts` (+ `.md`; heat and the camp rule, both against a given `nowMs`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/types/index.ts` (+ companions), tests
+The camp mark is a small label by the system reading "Possible camp", with the number of pilots. The heat layer draws it, only while Danger shows, and it takes no pointer events. `SystemNode` is not changed.
+**Done when:** unit tests cover: a fresh 15-pilot gang is hotter than a fresh solo kill; heat falls with age and ends with the window; ten kills by one pilot stay below one kill by a fleet; each edge of the camp rule; the label shows for a camp and disappears once the last kill is over 30 minutes old. CI green.
+
+## Stage 4 — Hunting scores
+**Mode:** Execute
+**Status:** todo
+**Goal:** The server can score the k-space systems of a map by huntable activity nearby.
+**References:** `src/lib/map/gateGraph.md`, `src/lib/map/stats.md`, `src/lib/jobs/tasks/systemStatsRefresh.md`, `src/lib/userApi/cache.md` (in-process cache precedent)
+**Touches:** new `src/lib/map/hunting.ts` (+ `.md`), new `src/app/api/map/[mapId]/hunting/route.ts` (+ `.md`, gated by `requireMapView`), `src/types/index.ts`, tests
+The answer holds, per k-space system on the map, its score and its best nearby targets (system, jumps, NPC kills), plus the hour the data is for. Data older than three hours gives no scores. The gate graph and the newest hour are shared by all maps, so they are loaded once per new hour and kept in process.
+**Done when:** unit tests over a small graph cover: a nearer target outweighs an equal one further away; a target beyond 5 jumps does not count; highsec is passed through but not counted; a target near two exits counts for both; a DB test covers the newest hour, stale data and a J-space system. CI green.
+
+## Stage 5 — Hunting grounds on the map
+**Mode:** Execute
+**Status:** todo
+**Goal:** The Hunting grounds heatmap shows which exits to roam from, and names the best targets.
+**References:** `src/lib/map/hunting.md`, `src/app/api/map/[mapId]/hunting/route.md`, `src/components/map/useRecentKills.md` (fetching precedent)
+**Touches:** new `src/lib/map/huntingHeat.ts` (+ `.md`), new `src/components/map/useHunting.ts` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx` (+ companions), tests
+Under the scale, the key lists up to three targets for the whole map, each with its exit, jumps and NPC kills, and the time of the data. Full heat is set near the 90th percentile of real scores, measured with a query in this stage.
+**Done when:** unit tests cover the scale, the target list (including one target near two exits, listed once at its nearer exit), and the empty states: no k-space system on the map, and no recent data. CI green.
+
+## Stage 6 — Store zKillboard's weekly activity
+**Mode:** Execute
+**Status:** todo
+**Goal:** A system's or corporation's weekly activity grid can be fetched, decoded and stored.
+**References:** `src/lib/integrations/zkb.md`, `src/db/schema/universe/killmail.md`; see "zKillboard activity format" in Notes
+**Touches:** new `src/db/schema/universe/activity_grid.ts` (+ `.md`) and the schema index, migration via `pnpm db:generate` plus a hand-written `.rollback.sql`, `src/lib/integrations/zkb.ts` (+ `.md`), new `src/lib/map/activityGrid.ts` (+ `.md`; the grid type and its pure helpers), tests
+`universe_activity_grid`: `entity_type` (`pgEnum`: `system`, `corporation`) and `entity_id` as the primary key, `hours` (`integer[]` of 168, Sunday 00:00 EVE first, null when zKillboard has no grid), `fetched_at`. A missing grid is stored, so it is not asked for again at once.
+**Done when:** decoder tests cover a day as an array, a day as a sparse object, a missing day, a missing `activity`, an error body sent with status 200, and a rate-limit response; the migration applies and rolls back on the dev database; a stored grid reads back unchanged. CI green.
+
+## Stage 7 — Keep the grids fresh
+**Mode:** Execute
+**Status:** todo
+**Goal:** A background job keeps the grids of every system in use up to date, gently.
+**References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`; memory: modules the job runner reaches must not import `server-only`
+**Touches:** new `src/lib/jobs/tasks/activityGridRefresh.ts` (+ `.md`), `src/lib/jobs/registry.ts`, `aperture.config.ts` (+ companions), a DB test
+In use means: visible systems on maps that are not deleted, and the owner corporations of structures in their J-space systems. Every 5 minutes the job takes the entities never fetched, then the oldest over 24 hours, at most 60 per run and one request per second. A rate limit ends the run; other failures skip the entity. Rows not in use and older than 30 days are deleted. `maxAttempts: 1`, since the next run supersedes a failed one.
+**Done when:** DB tests with a stubbed fetch cover: never-fetched before stale; fresh ones skipped; the cap; a rate limit stops the run and keeps what was stored; one failing entity does not stop the others; cleanup spares rows in use. CI green.
+
+## Stage 8 — Prime time scores
+**Mode:** Execute
+**Status:** todo
+**Goal:** A viewer can get the weekly activity of each system on a map, from the right source.
+**References:** `src/lib/map/activityGrid.md`, `src/lib/structures/read.md`, `src/lib/structures/guard.md`
+**Touches:** new `src/lib/map/primeTime.ts` (+ `.md`; server read), new `src/lib/map/primeTimeHeat.ts` (+ `.md`; pure: smoothing, heat for a weekday and hour, busiest hours), new `src/app/api/map/[mapId]/prime-time/route.ts` (+ `.md`), `src/types/index.ts`, tests
+Per system the answer holds the grid, its source (the system, or corporations by name) and whether there is enough data. It sends grids rather than heat, so the time slider needs no request.
+**Done when:** unit tests cover: one burst of 13 kills in one hour does not outrank a modest count spread over that hour on five weekdays; smoothing wraps from Saturday 23:00 to Sunday 00:00; too few kills gives no heat; busiest hours can span midnight. DB tests cover: two owners are summed; fallback to the system's own grid; **an owner from a structure the viewer cannot read changes nothing in the answer**. CI green.
+
+## Stage 9 — Prime time on the map
+**Mode:** Execute
+**Status:** todo
+**Goal:** The Prime time heatmap shows what is usually active now, or at a chosen weekday and hour.
+**References:** `src/lib/map/primeTimeHeat.md`, `src/app/api/map/[mapId]/prime-time/route.md`
+**Touches:** new `src/components/map/usePrimeTime.ts` (+ `.md`), new `src/components/map/PrimeTimePicker.tsx` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx` (+ companions), tests
+The picker sits in the key: weekday, an hour slider in EVE time, and "Now", which follows the clock. It starts at "Now" and is not remembered. The key also says how many systems lack data, and that quiet does not mean safe.
+**Done when:** component tests cover: "Now" moves on with the hour; a chosen time stays put; moving the slider makes no request and does not pan the map; the keyboard can operate it; the count of systems without data. CI green.
+
+## Stage 10 — A system's week in the killboard panel
+**Mode:** Execute
+**Status:** todo
+**Goal:** The System Killboard panel shows the selected system's usual week.
+**References:** `src/components/sidebar/SystemKillboardModule.md`, `src/lib/map/primeTimeHeat.md`, `src/components/map/usePrimeTime.md`
+**Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), tests
+A compact grid of seven days by 24 hours in one hue, the current hour outlined, and a line such as "Usually busiest 18:00 to 22:00 EVE". It names its source ("Based on kills by <corporation>" or "in this system") and "last 90 days or so". With too little data it says so in place of the grid. It works whichever heatmap is showing.
+**Done when:** component tests cover a full grid, both sources, too little data, a system not fetched yet, and a text alternative for screen readers. CI green.
+
+## Manual verification
+_(worked by the user once, after the run — the plan is not complete until it passes)_
+- **Stage 1:** a system with an expensive loss glows clearly hotter than one with several cheap ones.
+- **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges.
+- **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby.
+- **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems without rate-limit warnings.
+- **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map.
+- **Stage 10:** the panel stays usable at its narrowest width.
+- **All:** the four new colour ramps can be told apart from each other and from the existing five, also with a colour-blindness filter.
+
+## Notes
+_(appended by executing sessions — non-obvious findings only)_
+- **zKillboard activity format**, checked 2027-01-01. `GET https://zkillboard.com/api/stats/solarSystemID/<id>/kills/` and `.../corporationID/<id>/kills/`. Without the `/kills/` ending the API answers with a redirect. `activity` is keyed by weekday (`"0"` is Sunday), plus `max` and `days`. A day is an array of 24 counts when every hour has kills, and otherwise an object holding only the hours that do. Days with no kills are absent. An alliance tested had no `activity` at all. An unknown type or id answers status 200 with `{"error": ...}`.
+- **The grid is in EVE time and covers about 90 days.** Compared with the kill times of J-system 31002222: a kill 82 days old was counted in its UTC hour, and kills 92 days old were not. The exact length is zKillboard's to change.
+- **Why J-space needs the owner's grid:** that system had 19 kills in its grid, 13 of them from one fight on one morning.
+- **Kill history has gaps.** `universe_killmail` holds live kills only from the time a system was on an active map, plus what the killboard panel fetched. ISK destroyed and Danger therefore read low for a system that was just mapped.
+- **Scale of NPC kills** on the dev database: summed over 5 jumps without highsec and without distance weighting, one hour has a median of 500 and a 90th percentile of about 2,200 (60 random k-space systems).
