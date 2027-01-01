@@ -68,5 +68,10 @@ Whether Blackout hides actors from the viewer, for a page whose view has not bee
 
 ---
 
+### useAuditTrace(mapId: string, subject: { type, id }, include: { signatures, nearby })
+`{ data, error, isLoading, retry }` of one entity's lifespan (`AuditTrace` and `now`). The last answer for the same entity, a failure included, stands until the next one, and `isLoading` says that one is pending. `retry` asks again.
+
+---
+
 ### useAuditEvent(mapId: string, ask, eventId: string)
 `{ data, error }` of one event in full (`AuditLogEvent`), both null while pending.

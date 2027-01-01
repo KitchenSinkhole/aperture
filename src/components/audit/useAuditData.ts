@@ -33,6 +33,8 @@ import type {
   AuditSpan,
   AuditSuggestion,
   AuditSummary,
+  AuditTrace,
+  AuditTraceType,
   AuditView,
 } from '@/types';
 
@@ -62,7 +64,11 @@ type Answer<T> =
   /** `errors` says which parts of the view or query the API refused. */
   | { data: null; error: string; errors?: AuditQueryError[] };
 
-async function getAudit<T>(url: string, signal?: AbortSignal): Promise<Answer<T>> {
+async function getAudit<T>(
+  url: string,
+  signal?: AbortSignal,
+  failure = 'Failed to load the audit log.',
+): Promise<Answer<T>> {
   try {
     const res = await fetch(url, { signal });
     const json = (await res.json()) as {
@@ -74,13 +80,16 @@ async function getAudit<T>(url: string, signal?: AbortSignal): Promise<Answer<T>
     if (json.ok && json.data) return { data: json.data, error: null };
     return {
       data: null,
-      error: json.error ?? 'Failed to load the audit log.',
+      error: json.error ?? failure,
       errors: json.errors,
     };
   } catch {
-    return { data: null, error: 'Failed to load the audit log.' };
+    return { data: null, error: failure };
   }
 }
+
+const getTrace = <T>(url: string, signal?: AbortSignal) =>
+  getAudit<T>(url, signal, 'Failed to load this lifespan.');
 
 type Ask = <T>(url: string, signal?: AbortSignal) => Promise<Answer<T & Envelope>>;
 
@@ -233,6 +242,28 @@ export function useAuditEvent(mapId: string, ask: Ask, eventId: string) {
   return useAuditGet<AuditLogEvent & Envelope>(`/api/map/${mapId}/audit/events/${eventId}`, {
     ask,
   });
+}
+
+/**
+ * The lifespan of one entity. One answer is all there is to show, so it is always of one
+ * state of Blackout. The last one stands until the next, for which `isLoading` is set.
+ */
+export function useAuditTrace(
+  mapId: string,
+  subject: { type: AuditTraceType; id: string },
+  include: { signatures: boolean; nearby: boolean },
+) {
+  const [attempt, setAttempt] = useState(0);
+  const params = new URLSearchParams(subject);
+  if (!include.signatures) params.set('signatures', 'off');
+  if (include.nearby) params.set('nearby', 'on');
+  const asked = `${attempt} ${params}`;
+  const { data, error, version } = useAuditGet<AuditTrace & Envelope, string>(
+    `/api/map/${mapId}/audit/trace?${params}`,
+    { ask: getTrace, key: `${mapId} ${subject.type} ${subject.id}`, version: asked },
+  );
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { data, error, isLoading: version !== asked, retry };
 }
 
 /**

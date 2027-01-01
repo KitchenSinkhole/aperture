@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { X } from 'lucide-react';
 import { targetSeparator, type EditAuditQuery } from '@/components/audit/AuditTable';
 import { useAuditEvent, type useAuditReading } from '@/components/audit/useAuditData';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { duration } from '@/lib/map/auditDescribe';
 import { auditActorFilter, withAuditFilter } from '@/lib/map/auditQuery';
 import { auditClock, localUtcOffset } from '@/lib/map/auditTime';
+import { auditTraceHref } from '@/lib/map/auditTraceView';
 import type { AuditLogRow, AuditView } from '@/types';
 
 export interface AuditDetailPanelProps {
@@ -15,6 +17,8 @@ export interface AuditDetailPanelProps {
   /** Requests the event as part of what the page shows. */
   ask: ReturnType<typeof useAuditReading>['ask'];
   eventId: string;
+  /** The zone that the trace opens in. */
+  tz: AuditView['tz'];
   /** The event's row when the table has it, shown while the rest loads. */
   loadedRow: AuditLogRow | null;
   onEditQuery: EditAuditQuery;
@@ -27,6 +31,7 @@ export function AuditDetailPanel({
   mapId,
   ask,
   eventId,
+  tz,
   loadedRow,
   onEditQuery,
   onShowAround,
@@ -37,6 +42,7 @@ export function AuditDetailPanel({
   const [lastLoaded, setLastLoaded] = useState(loadedRow);
   if (loadedRow !== null && loadedRow !== lastLoaded) setLastLoaded(loadedRow);
   const row = data?.row ?? loadedRow ?? lastLoaded;
+  const traceHref = row && auditTraceHref(mapId, { type: row.subjectType, id: row.subjectId }, tz);
 
   return (
     <aside
@@ -82,6 +88,11 @@ export function AuditDetailPanel({
           </dl>
           {row.changes.length > 0 && <Changes changes={row.changes} />}
           <div className="flex flex-wrap gap-1.5">
+            {traceHref && (
+              <Link href={traceHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                Trace lifespan
+              </Link>
+            )}
             <Button variant="outline" size="sm" onClick={() => onShowAround(row.occurredAt)}>
               Show ±5 min around this
             </Button>

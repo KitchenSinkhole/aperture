@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { ReactElement } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -13,7 +14,10 @@ import {
   apRole,
   apUser,
 } from '@/db/schema';
-import { hasMapCapability } from '@/lib/auth/rights';
+import { AuditConsole } from '@/components/audit/AuditConsole';
+import { AuditTrace } from '@/components/audit/AuditTrace';
+import { MapEmptyState, MapNotFound } from '@/components/map/MapEmptyState';
+import { canViewMap, hasMapCapability } from '@/lib/auth/rights';
 import { queryAuditLog } from '@/lib/map/auditFeed';
 import { parseAuditQuery } from '@/lib/map/auditQuery';
 
@@ -36,6 +40,9 @@ vi.mock('@/lib/session', () => ({
 
 // Imported after the mock so the actions bind the mocked `requireSession`.
 const { getMapDelegationState, setMapDelegation } = await import('@/app/(app)/actions/mapRoles');
+const { default: MapAuditPage } = await import('@/app/(app)/map/[mapId]/audit/page');
+const { default: MapAuditTracePage } =
+  await import('@/app/(app)/map/[mapId]/audit/trace/[type]/[subjectId]/page');
 
 const CORP_A = 98100001n;
 const CORP_B = 98100002n;
@@ -56,6 +63,15 @@ let privateMapId = 0n;
 
 function actAs(id: bigint) {
   h.actingCharacterId = id.toString();
+}
+
+/** What the audit log's page and the trace page render at the top. */
+async function auditPages(mapId = corpMapId.toString(), type = 'system', subjectId = '5') {
+  const log: ReactElement = await MapAuditPage({ params: Promise.resolve({ mapId }) });
+  const trace: ReactElement = await MapAuditTracePage({
+    params: Promise.resolve({ mapId, type, subjectId }),
+  });
+  return [log.type, trace.type];
 }
 
 describe.skipIf(!run)('per-title feature delegation actions (real Postgres)', () => {
@@ -127,6 +143,23 @@ describe.skipIf(!run)('per-title feature delegation actions (real Postgres)', ()
     expect(result).toMatchObject({ ok: false, error: 'Forbidden.' });
   });
 
+  it('shows both audit pages as not found to a viewer without audit_view', async () => {
+    expect(await canViewMap(MEMBER_ID, corpMapId)).toBe(true);
+    actAs(MEMBER_ID);
+    expect(await auditPages()).toEqual([MapNotFound, MapNotFound]);
+    // Not even that the rest of the address is wrong.
+    expect(await auditPages(corpMapId.toString(), 'map', 'x')).toEqual([MapNotFound, MapNotFound]);
+
+    actAs(DIRECTOR_ID);
+    expect(await auditPages()).toEqual([AuditConsole, AuditTrace]);
+    expect(await auditPages(corpMapId.toString(), 'map')).toEqual([AuditConsole, MapEmptyState]);
+    expect(await auditPages(corpMapId.toString(), 'note', 'x')).toEqual([
+      AuditConsole,
+      MapEmptyState,
+    ]);
+    expect(await auditPages('x')).toEqual([MapNotFound, MapNotFound]);
+  });
+
   it('grants a capability to a title; state reflects it and the holder gains it', async () => {
     actAs(DIRECTOR_ID);
     const granted = await setMapDelegation({
@@ -146,6 +179,8 @@ describe.skipIf(!run)('per-title feature delegation actions (real Postgres)', ()
     // The member holding that title now passes the delegated feature gate.
     expect(await hasMapCapability(MEMBER_ID, corpMapId, 'audit_view')).toBe(true);
     expect(await hasMapCapability(MEMBER_ID, corpMapId, 'webhooks_manage')).toBe(false);
+    actAs(MEMBER_ID);
+    expect(await auditPages()).toEqual([AuditConsole, AuditTrace]);
   });
 
   it('the grant lands exactly one access.granted audit event naming the title', async () => {

@@ -29,12 +29,12 @@ The lifespan of one entity. Null when this map has neither the entity nor an eve
 **Summary**
 - `born` is the first create event; later ones only put an entity back on the map. It is the row's creation time, without an event, when the row is over a minute older than that event or there is none.
 - `status` is `lost` when the row is gone and no event says when. A connection deleted with its system before such links had a delete event is one. Its lanes and nearby events run to the last event of its own or of a signature linked to it, also when those signatures are left out.
+- `isHidden` is set while the `status` is `alive` but the map does not show the entity. For a connection an end system is off the map, whatever the link's scope, or a wormhole has not been confirmed since; for a signature its system is off the map. A note is never hidden, and a system off the map is `ended`.
 - A signature without a delete event ends with the connection it was last linked to.
 - `stints` lists each time a system was on the map, and `livedMs` adds them up. The system ends with the removal that closed the last stint. An add while it is on the map, or a removal while it is off, is an event that changes neither.
 - `changes` and `people` count the `own` and `signature` events, not the `nearby` ones.
 
 **Connection**
-- `isDormant` is set while the row exists but the map does not show it: an end system is off the map, whatever the link's scope, or a wormhole has not been confirmed since. Its `status` is `alive`.
 - `lanes` are folded from the create events and updates and tile the life. Time before the first stated value takes the previous value that the first change recorded, else its value is null. A field the stored event lacks is never taken from the reader's placeholder.
 - `jumps` come from `ap_map_connection_log` while the row exists and from `audit.jumps` of the delete event after that. Null means unknown, an empty list means none was logged. A jump whose pilot or ship no longer resolves is kept without the name.
 - `isJumpListCapped` is set when the stored list is full, so older jumps may be missing.

@@ -35,4 +35,4 @@ A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditF
 
 ### Depends On
 - `AuditQueryBar`, `AuditFacets`, `AuditTimeControls`, `AuditRangePicker` (`AuditZoneSwitch`), `AuditTable`, `AuditDetailPanel`, `useAuditData` (`useAuditReading`, `useAuditFeed`, `useAuditSummary`), `auditFeedState` (`MAX_LOADED_ROWS`)
-- `@/lib/map/auditQuery`, `@/lib/map/auditBursts`, `@/lib/map/auditTime` (`auditSpanAround`), `@/components/ui/button`
+- `@/lib/map/auditQuery`, `@/lib/map/auditBursts`, `@/lib/map/auditDescribe` (`count`), `@/lib/map/auditTime` (`auditSpanAround`), `@/components/ui/button`

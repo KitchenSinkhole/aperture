@@ -40,6 +40,7 @@ Measured on a live map with about two million events, roughly 11k a day:
 - `/map/<id>/audit` is the log. `/map/<id>/audit/trace/<type>/<subjectId>` is the lifespan of one entity, `type` being `system`, `connection`, `signature` or `note`.
 - Both are gated by the `audit_view` capability, like the API. A viewer without it gets the same not-found state the map page uses.
 - The view is fully encoded in the URL so it can be shared: `q` (the query string), `range` (a preset) or `from` + `to` (ISO instants), `zoomed` beside `from` + `to` (the range "Reset zoom" goes back to: a preset or `<from>/<to>`; the API has no use for it), `sort=asc`, `tz=local`, `group=off` (bursts not grouped), `event=<id>` (the open detail panel). Defaults are omitted. Live is not part of the view: it is off whenever the page opens.
+- The trace page keeps its own parameters: `signatures=off`, `jumps=off`, `nearby=on` (the include toggles; `jumps` only takes the jumps out of the timeline, and the API has no use for it) and `tz=local`.
 - Page layout follows `Main.dc.html`: header with EVE/Local switch and Live toggle, query bar, facet row, time card with histogram, result line with "Group bursts" and sort, then the table beside a detail panel.
 
 ### Row model
@@ -290,17 +291,17 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 
 ## Stage 15 — Trace page
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 67bec12d
 **Goal:** `/map/<id>/audit/trace/<type>/<subjectId>` renders the lifespan view.
 **References:** `docs/plans/audit-console/Trace.dc.html`, `src/lib/map/auditTrace.md`, `src/app/api/map/[mapId]/audit/trace/route.md`, `src/lib/map/auditDescribe.md` (its labels for a cause of death and an EOL stage are private so far; the trace carries raw values), `src/components/audit/AuditConsole.md`, `useAuditData.md` (`useAuditReading` reads a page again when Blackout changes; the detail panel needs its `ask`), `src/app/(app)/map/[mapId]/audit/page.md` (the gate to repeat), `src/components/map/MapEmptyState.md`
-**Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditTrace.tsx`, `AuditTraceLanes.tsx`, `AuditTraceTimeline.tsx` (+ companions), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/lib/map/auditDescribe.ts` (+ `.md`; export the labels)
+**Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditTrace.tsx`, `AuditTraceLanes.tsx`, `AuditTraceTimeline.tsx` (+ companions), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`), `src/lib/map/auditDescribe.ts` (+ `.md`; export the labels), `src/lib/map/auditTrace.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-trace.test.ts` (+ `.md`)
 **Done when:** the route builds and is gated like the log; the detail panel's "Trace lifespan" links to the trace of the event's subject and is absent for map and access events; the include toggles refetch and round-trip through the URL; quiet gaps collapse with their duration; "Open these events in the log" returns to the log with the range of the life and the closest query there is, automation included (no filter selects one entity: two `system:` filters mean either system, and only a signature has its own key); a collapsed connection with no stored jumps says so, one whose jumps Blackout hides says that instead, without jump markers, count or mass, and a full jump list reads as a minimum; a `lost` subject reads as gone at an unknown time, a dormant connection, which can be a stargate or jump-bridge link as well as a wormhole, as hidden rather than collapsed, a lane segment without a value as unknown, and a capped `nearby` list says that older events are left out; an automated test covers the page gate of both audit routes (a map viewer without `audit_view` gets the not-found state); lint, typecheck and build pass.
 
 ## Stage 16 — Export and links
 **Mode:** Execute
 **Status:** todo
 **Goal:** The current view exports as CSV or JSON, and a view or a single event can be copied as a link.
-**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md` (`queryAuditLog` does not cap `limit`), `src/components/audit/useAuditData.md` (`window`)
+**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md` (`queryAuditLog` does not cap `limit`), `src/components/audit/useAuditData.md` (`window`), `src/lib/map/auditTraceView.md` (`auditLogHref`; its `auditEventHref` drops the filters, which a link to an event in the current view must not)
 **Touches:** `src/app/api/map/[mapId]/audit/export/route.ts` (+ `.md`), `src/components/audit/AuditExportMenu.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`), `tests/integration/audit-export.test.ts` (+ `.md`)
 **Done when:** an integration test exports a filtered range in both formats, finds the same events the feed returns in the same order, a hard stop at 10,000, CSV cells that begin with a formula character neutralised, and no actor columns while actors are hidden; the menu states how many events will export, and the export covers the window the page shows, not the preset counted back from the click; "Copy link to this view" and "Copy link to this event" produce URLs that reopen the same state; lint, typecheck and build pass.
 
@@ -308,7 +309,7 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 **Mode:** Execute
 **Status:** todo
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
-**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`
+**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`, `src/lib/map/auditTraceView.md` (`auditTraceHref` gives the address of a trace, or null where there is none)
 **Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
 **Done when:** with Live on, which can take the open event out of the list, `J` and `K` still move to a row; the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus or the time picker is open, whose own `Esc` leaves the details open; lint, typecheck and build pass.
 
@@ -316,7 +317,7 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 **Mode:** Execute
 **Status:** todo
 **Goal:** A system or connection on the map opens its lifespan in the audit page.
-**References:** `src/components/map/MapContextMenu.md`, `src/components/map/MapCanvas.md`
+**References:** `src/components/map/MapContextMenu.md`, `src/components/map/MapCanvas.md`, `src/lib/map/auditTraceView.md` (`auditTraceHref`)
 **Touches:** `src/components/map/MapContextMenu.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`)
 **Done when:** the system and connection context menus show "History" only to holders of `audit_view`; it opens the subject's trace in a new tab; lint, typecheck and build pass.
 
@@ -337,6 +338,7 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 13:** the same sorted oldest first: at the end of the list a new row appears and the list scrolls along. The automated tests stub scrolling, so neither order has been checked in a browser.
 - **Stage 13:** with Live on and 15m selected, watch an event leave the list after 15 minutes without anything new happening; scroll down and see that nothing leaves until you return to the newest end; turn Live off and see everything stand still.
 - **Stage 14:** on the prod-size map after the backfill, `GET trace` for the Home system with `nearby=on`, and for a connection of Home that lived a day or more, each answer within about two seconds.
+- **Stage 15:** the trace page reads like `Trace.dc.html`, and its lanes, markers and time labels line up, also for a life of several weeks. The automated tests lay nothing out.
 - **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
 - **Stage 13 and 15:** under Blackout as a restricted viewer, no pilot name appears in the log, the detail panel, the trace or an export, and no jump appears in the trace or the detail panel.
 - **Stage 18:** right-click a system and a connection on the map and open History for each.
@@ -432,3 +434,9 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 14, for Stage 15: the local dev DB has not been backfilled (no event has a `subject_id`), so nothing from before can be traced there. Run `audit:backfill` first, or on a copy of it; it takes about a second.
 - Stage 14: `audit-prev-sites` fails on this dev DB in one test, because `ap_map.track_abyssal_jumps` still defaults to true there, where migration 0069 set it to false.
 - Stage 14: `lastAliveAt` in a `connection.delete` payload is the time of the last jump when nothing happened after it, so the event detail leaves it out for a restricted viewer. The live `mapUpdate` broadcast of that event still carries it to them, because `filterSessionMessage` in `src/lib/realtime/wsServer.ts` does not redact map events. That predates the plan and no stage covers it.
+- Stage 15: "the closest query there is" means the narrowest one that still finds every event of the trace. For a connection without its signatures that is its two system names as free text, which the text of each of its events holds, and not two `system:` filters, which also find every other link of either end.
+- Stage 15: the trace does not carry the connection's scope, so the page calls an ended connection "Removed" and never "Collapsed", which would be wrong for a stargate or jump bridge.
+- Stage 15: the page shows one answer at a time, so it cannot mix two states of Blackout and does not need `useAuditReading`. It has no detail panel; the time of each event opens its details in the log instead.
+- Stage 15: the gate test of both audit pages is in `title-delegation`, which needs `RUN_DB_TESTS=1`, so CI skips it like every other permission test.
+- Stage 15: its `Done when` named the hidden state for a dormant connection only and asked only for a notice on a capped `nearby` list. A signature whose system is off the map keeps its row and is hidden too, and no pause may be claimed where nearby events were not loaded: before the oldest one kept, or before a connection began, which its signatures' scans can precede.
+- Stage 15 review, not planned in any stage: for a life of a few minutes the axis labels repeat, because they show no seconds; a jump of a very light ship reads "0 kt", because `formatWormholeMass` rounds to whole kilotonnes.

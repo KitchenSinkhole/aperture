@@ -197,7 +197,6 @@ export async function traceAuditSubject(
   if (type === 'connection') {
     connection = {
       cause: deletion?.cause ?? null,
-      isDormant: !removal && current?.isOnMap === false,
       isStatic: deletion?.isStatic ?? current?.isStatic ?? null,
       wormholeCode: deletion?.wormholeCode ?? current?.wormholeCode ?? null,
       lanes: stateLanes(facts, lifeFrom, lifeTo),
@@ -209,6 +208,7 @@ export async function traceAuditSubject(
     subject: { type, id: id.toString(), targets: current?.targets ?? lastKnownTargets(ownRows) },
     summary: {
       status,
+      isHidden: status === 'alive' && current?.isOnMap === false,
       born,
       died,
       livedMs:
@@ -227,7 +227,7 @@ export async function traceAuditSubject(
 interface Current {
   createdAt: Date;
   targets: AuditTarget[];
-  /** False for a removed system and for a dormant connection, whose rows stay. */
+  /** False for a removed system, its signatures and a dormant connection, whose rows stay. */
   isOnMap: boolean;
   /** `ap_map_system` ids that its nearby and linked events carry. */
   systemIds: string[];
@@ -300,6 +300,7 @@ async function readCurrent(
           createdAt: apMapSignature.createdAt,
           sigId: apMapSignature.sigId,
           mapSystemId: apMapSignature.mapSystemId,
+          isOnMap: apMapSystem.visible,
           systemName: universeSystem.name,
         })
         .from(apMapSignature)
@@ -309,7 +310,7 @@ async function readCurrent(
       if (!row) return null;
       return {
         createdAt: row.createdAt,
-        isOnMap: true,
+        isOnMap: row.isOnMap,
         systemIds: [row.mapSystemId.toString()],
         targets: [
           { kind: 'signature', label: row.sigId },

@@ -1549,8 +1549,6 @@ export type AuditTraceJump = {
 export type AuditTraceConnection = {
   /** Null while it lives, and for deaths recorded without a cause. */
   cause: ConnectionDeathCause | null;
-  /** Hidden from the map because an end system was removed, but kept for a restore. */
-  isDormant: boolean;
   isStatic: boolean | null;
   /** The hole type its signatures give, as in `ConnectionDeathSnapshot`. */
   wormholeCode: string | null;
@@ -1585,6 +1583,12 @@ export type AuditTrace = {
   summary: {
     /** `lost`: it is gone, and no event says when. */
     status: 'alive' | 'ended' | 'lost';
+    /**
+     * It is `alive` but off the map: a connection because an end system was removed, which
+     * for a wormhole lasts until it is confirmed again, even with that system back; a
+     * signature with its system. Never set for a system, whose removal ends it.
+     */
+    isHidden: boolean;
     /** Null when unknown. */
     born: AuditTraceMoment | null;
     /** Null unless `ended`. */

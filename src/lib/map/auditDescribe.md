@@ -43,8 +43,14 @@ Distinct stringified `ap_map_system` ids the event touches, including the far en
 ### AUDIT_FIELD_LABELS: Record<AuditFieldKey, string>
 Display label per canonical field key.
 
+### AUDIT_EOL_LABELS, AUDIT_CAUSE_LABELS
+Display label per EOL stage, and per cause of a connection's death.
+
 ### duration(ms: number): string
 The two largest units of a time span: `41s`, `41m`, `22h 23m`, `3d 4h`. A negative span is `0s`.
+
+### count(n: number, noun: string, isAtLeast?: boolean): string
+A number with its noun, plural where needed: `1 event`, `2,000 events`. With `isAtLeast` it reads as a minimum: `500+ jumps`.
 
 ---
 

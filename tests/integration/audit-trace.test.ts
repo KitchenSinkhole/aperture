@@ -29,7 +29,11 @@ import {
   updateConnection,
   type UpdateConnectionPatch,
 } from '@/lib/map/mutations/connections';
+import { queryAuditLog } from '@/lib/map/auditFeed';
+import { auditRangeBounds, parseAuditQuery } from '@/lib/map/auditQuery';
+import { auditTraceLogView } from '@/lib/map/auditTraceView';
 import type { ActionResult } from '@/lib/map/mutations/core';
+import { createNote, updateNote } from '@/lib/map/mutations/notes';
 import { restoreConnection } from '@/lib/map/mutations/restoreConnection';
 import { createSignature, updateSignature } from '@/lib/map/mutations/signatures';
 import { addSystem, removeSystem, updateSystem } from '@/lib/map/mutations/systems';
@@ -347,7 +351,6 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     expect(alive.summary).toMatchObject({ status: 'alive', died: null, changes: 7 });
     expect(alive.connection).toMatchObject({
       cause: null,
-      isDormant: false,
       isStatic: true,
       wormholeCode: HOLE_CODE,
       jumps: NAMED_JUMPS,
@@ -371,6 +374,7 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     const deleted = ended.events.at(-1)!;
     expect(ended.summary).toEqual({
       status: 'ended',
+      isHidden: false,
       born: { at: created!.occurredAt, eventId: created!.id },
       died: { at: deleted.occurredAt, eventId: deleted.id },
       livedMs: Date.parse(deleted.occurredAt) - Date.parse(created!.occurredAt),
@@ -510,7 +514,7 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     await store('connection.update', id, hour(2), { ...ends(), massStatus: 'reduced' });
     const { summary, connection } = await trace('connection', id);
     expect(summary).toMatchObject({ status: 'lost', died: null, livedMs: null });
-    expect(connection).toMatchObject({ jumps: null, cause: null, isDormant: false });
+    expect(connection).toMatchObject({ jumps: null, cause: null });
     expectTiles(connection!.lanes.mass, hour(0).toISOString(), hour(2).toISOString());
   });
 
@@ -591,13 +595,12 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     const id = await connect(a, c);
     await commit(() => removeSystem({ mapId, mapSystemId: c, characterId: MAIN }));
     const dormant = await trace('connection', id);
-    expect(dormant.summary.status).toBe('alive');
-    expect(dormant.connection!.isDormant).toBe(true);
+    expect(dormant.summary).toMatchObject({ status: 'alive', isHidden: true });
 
     const restored = await restoreConnection({ mapId, connectionId: id, characterId: MAIN });
     expect(restored.ok).toBe(true);
     const back = await trace('connection', id);
-    expect(back.connection!.isDormant).toBe(false);
+    expect(back.summary.isHidden).toBe(false);
     expect(back.events.map((event) => event.kind)).toEqual([
       'connection.create',
       'connection.create',
@@ -610,7 +613,7 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
   });
 
   it.each(['stargate', 'jumpbridge'] as const)(
-    'reports a %s link dormant while an end system is off the map',
+    'reports a %s link hidden while an end system is off the map',
     async (scope) => {
       for (const [source, target] of [
         [a, c],
@@ -625,20 +628,30 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
             scope,
           }),
         );
-        const isDormant = async () => {
-          const { summary, connection } = await trace('connection', id);
+        const isHidden = async () => {
+          const { summary } = await trace('connection', id);
           expect(summary).toMatchObject({ status: 'alive', died: null });
-          return connection!.isDormant;
+          return summary.isHidden;
         };
-        expect(await isDormant()).toBe(false);
+        expect(await isHidden()).toBe(false);
         await commit(() => removeSystem({ mapId, mapSystemId: c, characterId: MAIN }));
-        expect(await isDormant()).toBe(true);
+        expect(await isHidden()).toBe(true);
         await commit(() => addSystem({ mapId, systemId: SYSTEM_C, characterId: MAIN }));
-        expect(await isDormant()).toBe(false);
+        expect(await isHidden()).toBe(false);
         await collapse(id);
       }
     },
   );
+
+  it('reports a signature hidden while its system is off the map', async () => {
+    const id = await scan('TRC-150', c);
+    const summaryOf = async () => (await trace('signature', id)).summary;
+    expect(await summaryOf()).toMatchObject({ status: 'alive', isHidden: false });
+    await commit(() => removeSystem({ mapId, mapSystemId: c, characterId: MAIN }));
+    expect(await summaryOf()).toMatchObject({ status: 'alive', isHidden: true, died: null });
+    await commit(() => addSystem({ mapId, systemId: SYSTEM_C, characterId: MAIN }));
+    expect(await summaryOf()).toMatchObject({ status: 'alive', isHidden: false });
+  });
 
   it('dates a birth the log does not hold from the row', async () => {
     const id = await connect();
@@ -814,7 +827,12 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
       .returning({ id: apMapNote.id });
     const { subject, summary, people } = await trace('note', note!.id);
     expect(subject.targets).toEqual([{ kind: 'title', label: 'Trace note' }]);
-    expect(summary).toMatchObject({ status: 'alive', born: { eventId: null }, changes: 0 });
+    expect(summary).toMatchObject({
+      status: 'alive',
+      isHidden: false,
+      born: { eventId: null },
+      changes: 0,
+    });
     expect(people).toEqual([]);
 
     const gone = goneId();
@@ -825,6 +843,74 @@ describe.skipIf(!run)('audit trace route (real Postgres)', () => {
     expect(old.people).toEqual([
       { who: 'automation', mainId: null, mainName: null, changes: 1, jumps: 0 },
     ]);
+  });
+
+  it('is found in the log again by the query and range made from it', async () => {
+    const signatureId = await scan('TRC-600');
+    const id = await connect();
+    await link(signatureId, id, HOLE_TYPE);
+    await change(id, { massStatus: 'reduced' });
+    await commit(() =>
+      updateSystem({ mapId, mapSystemId: a, characterId: MAIN, patch: { status: 'hostile' } }),
+    );
+    await commit(() =>
+      updateSignature({
+        mapId,
+        signatureId,
+        characterId: MAIN,
+        patch: { sigId: 'TRC-601' },
+      }),
+    );
+    // Shares an end and the time, and must not pass for the connection.
+    await connect(a, c);
+    await collapse(id);
+    const noteId = await commit(() =>
+      createNote({
+        mapId,
+        characterId: MAIN,
+        title: 'A "quoted" note',
+        content: '',
+        severity: 'neutral',
+        positionX: 0,
+        positionY: 0,
+      }),
+    );
+    const editNote = (patch: { title?: string; locked?: boolean }) =>
+      commit(() => updateNote({ mapId, noteId, characterId: MAIN, patch }));
+    await editNote({ locked: true });
+
+    const inLog = async (type: string, subjectId: bigint, params: Record<string, string> = {}) => {
+      const traced = await trace(type, subjectId, params);
+      const { q, range } = auditTraceLogView(traced);
+      const { query, errors } = parseAuditQuery(q);
+      expect(errors).toEqual([]);
+      const { rows } = await queryAuditLog({
+        mapId,
+        query,
+        ...auditRangeBounds(range, new Date()),
+        hideActors: false,
+        sort: 'asc',
+        limit: 200,
+      });
+      const found = rows.map((row) => row.id);
+      const expected = traced.events.map((event) => event.id);
+      expect(expected.length).toBeGreaterThan(0);
+      expect(found).toEqual(expect.arrayContaining(expected));
+      return { found, expected };
+    };
+    const own = await inLog('connection', id, { signatures: 'off' });
+    expect(own.found).toEqual(own.expected);
+    await inLog('connection', id);
+    await inLog('connection', id, { nearby: 'on' });
+    await inLog('system', a);
+    await inLog('system', a, { nearby: 'on' });
+    const signature = await inLog('signature', signatureId);
+    expect(signature.found).toEqual(signature.expected);
+    const note = await inLog('note', noteId);
+    expect(note.found).toEqual(note.expected);
+    // No title finds both the events from before and those since.
+    await editNote({ title: 'Renamed' });
+    await inLog('note', noteId);
   });
 
   it('finds nothing of another map, of another type, or that never was', async () => {

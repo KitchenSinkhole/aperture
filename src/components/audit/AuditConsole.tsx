@@ -22,6 +22,7 @@ import { AuditTimeControls } from '@/components/audit/AuditTimeControls';
 import { useAuditFeed, useAuditReading, useAuditSummary } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import { groupAuditBursts } from '@/lib/map/auditBursts';
+import { count } from '@/lib/map/auditDescribe';
 import {
   AUDIT_DEFAULT_QUERY,
   parseAuditQuery,
@@ -254,6 +255,7 @@ function AuditLog({
             mapId={mapId}
             ask={reading.ask}
             eventId={view.event}
+            tz={view.tz}
             loadedRow={rows.find((row) => row.id === view.event) ?? null}
             onEditQuery={editQuery}
             onShowAround={showAround}
@@ -408,9 +410,6 @@ function Counts({
     </>
   );
 }
-
-const count = (n: number, noun: string, isAtLeast = false): string =>
-  `${n.toLocaleString('en-US')}${isAtLeast ? '+' : ''} ${noun}${n === 1 && !isAtLeast ? '' : 's'}`;
 
 /** Calls `onReach` when it nears the screen. A new `onReach` is called even if it never left. */
 function LoadMoreMarker({ onReach }: { onReach: () => void }) {

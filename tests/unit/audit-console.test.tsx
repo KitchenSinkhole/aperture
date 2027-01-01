@@ -345,6 +345,30 @@ describe('AuditConsole', () => {
     expect(params().get('q')).toBe('-actor:"Sable Rourke" hek');
   });
 
+  it('links the details to the trace of what has a lifespan', async () => {
+    let row = event(2);
+    answer = (route) => {
+      if (route === 'summary') return { ok: true, data: SUMMARY };
+      if (route !== 'events/2') return ok([row]);
+      return {
+        ok: true,
+        data: { row, payload: {}, audit: null, now: '2027-01-01T00:00:00.000Z' },
+      };
+    };
+    const links = () =>
+      [...container.querySelectorAll('aside a')]
+        .filter((a) => a.textContent === 'Trace lifespan')
+        .map((a) => a.getAttribute('href'));
+    await open('?event=2&tz=local');
+    expect(links()).toEqual(['/map/7/audit/trace/signature/92?tz=local']);
+
+    await click('Close details');
+    row = event(2, { subjectType: 'map', subjectId: null, kind: 'map.update', targets: [] });
+    await open('?q=type%3Amap&event=2');
+    expect(text()).toContain('map.update');
+    expect(links()).toEqual([]);
+  });
+
   it('says in the details that Blackout hides the jumps', async () => {
     let extra: object = { audit: { jumps: [] } };
     answer = (route) =>

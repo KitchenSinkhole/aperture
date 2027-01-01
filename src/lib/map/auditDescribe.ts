@@ -97,14 +97,14 @@ const SIZE_LABEL: Record<WhJumpMass, string> = {
   xl: 'x-large',
 };
 
-const EOL_LABEL: Record<NonNullable<AuditPrev['eol']>, string> = {
+export const AUDIT_EOL_LABELS: Record<NonNullable<AuditPrev['eol']>, string> = {
   none: 'none',
   eol: '~4h',
   critical: 'critical (~1h)',
   expired: 'expired',
 };
 
-const CAUSE_LABEL: Record<ConnectionDeathCause, string> = {
+export const AUDIT_CAUSE_LABELS: Record<ConnectionDeathCause, string> = {
   manual_removed: 'by hand',
   rolled: 'rolled',
   sig_orphaned: 'signature gone',
@@ -466,7 +466,8 @@ function connectionChanges(
   if (ev.jumpMassClass !== undefined) {
     changes.push(change(prev, 'size', ev.jumpMassClass, (v) => SIZE_LABEL[v]));
   }
-  if (ev.eolStage !== undefined) changes.push(change(prev, 'eol', ev.eolStage, (v) => EOL_LABEL[v]));
+  if (ev.eolStage !== undefined)
+    changes.push(change(prev, 'eol', ev.eolStage, (v) => AUDIT_EOL_LABELS[v]));
   if (ev.isRolling !== undefined) changes.push(change(prev, 'rolling', ev.isRolling, onOff));
   if (ev.preserveMass !== undefined) {
     changes.push(change(prev, 'preserve_mass', ev.preserveMass, onOff));
@@ -526,7 +527,8 @@ function signatureChanges(
       to: linked ? far : EMPTY,
     });
   }
-  if (ev.eolStage !== undefined) changes.push(change(prev, 'eol', ev.eolStage, (v) => EOL_LABEL[v]));
+  if (ev.eolStage !== undefined)
+    changes.push(change(prev, 'eol', ev.eolStage, (v) => AUDIT_EOL_LABELS[v]));
   if (ev.description !== undefined) changes.push(change(prev, 'notes', ev.description, oneLine));
   if (ev.expiresAt !== undefined) changes.push(change(prev, 'lifetime', ev.expiresAt, eveMinute));
   return changes;
@@ -588,13 +590,13 @@ function mapChanges(ev: EventOf<'map.update'>, prev: AuditPrev): AuditChange[] {
 function deathFacts(ev: EventOf<'connection.delete'>, occurredAt: Date): string | null {
   const isHole = ev.scope === undefined || ev.scope === 'wh';
   return joinFacts([
-    ev.cause && CAUSE_LABEL[ev.cause],
+    ev.cause && AUDIT_CAUSE_LABELS[ev.cause],
     ev.bornAt && `lived ${duration(occurredAt.getTime() - Date.parse(ev.bornAt))}`,
     !isHole && ev.scope && SCOPE_LABEL[ev.scope],
     isHole && ev.massStatus && `mass ${ev.massStatus}`,
     isHole &&
       ev.eolStage &&
-      `EOL ${EOL_LABEL[ev.eolStage]}${ev.eolStage === 'eol' && ev.eolSource === 'auto' ? ', estimated' : ''}`,
+      `EOL ${AUDIT_EOL_LABELS[ev.eolStage]}${ev.eolStage === 'eol' && ev.eolSource === 'auto' ? ', estimated' : ''}`,
     ev.wormholeCode && `hole type ${ev.wormholeCode}`,
   ]);
 }
@@ -629,6 +631,11 @@ export function duration(ms: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ${minutes % 60}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/** `1 event`, `2,000 events`, or `500+ jumps` where there can be more than `n`. */
+export function count(n: number, noun: string, isAtLeast = false): string {
+  return `${n.toLocaleString('en-US')}${isAtLeast ? '+' : ''} ${noun}${n === 1 && !isAtLeast ? '' : 's'}`;
 }
 
 function oneLine(text: string): string {
