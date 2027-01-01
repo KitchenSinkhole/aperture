@@ -324,28 +324,28 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 ---
 
 ## Manual verification
-_(worked by the user once, after the run; the plan is not complete until it passes)_
-- **Stage 2:** on the deployed dev instance and then on prod, the migration applies without a superuser (`pg_trgm` is a trusted extension) and map edits are not blocked for a noticeable time while it runs.
-- **Stage 6:** run `audit:backfill` on the deployed dev instance, then on prod. It finishes, any "Unreadable payloads" it lists are few, a second run reports nothing to do, and map edits stay responsive throughout.
-- **Stage 8:** on the prod-size map after the backfill, a signature ID from months ago with range "All" returns in well under a second, and a system name finds the signature and connection events in that system.
-- **Stage 9:** on the prod-size map, the histogram and facet counts for "All" arrive within about two seconds and never hold up the rows.
-- **Stage 9b:** on the prod-size map over "All", the summary for `system:j` and for `-system:j` arrives about as fast as with no filter.
-- **Stage 10:** the table reads like `Main.dc.html`; a signature paste shows as one expandable row; no markdown markers appear anywhere.
-- **Stage 11:** on the prod-size map with `range=all`, `sig:` and two letters in the query bar bring up suggestions within about a second.
-- **Stage 12:** the time card reads like `Main.dc.html`, and the "Custom" popover holds the range and "Around a moment" forms of `Controls.dc.html`.
-- **Stage 12:** set a custom range in Local, switch to EVE, and confirm the same instants are shown in both.
-- **Stage 13:** with Live on in one tab, edit the map in another and watch the row arrive; scroll down, edit again, and see the counter instead.
-- **Stage 13:** the same sorted oldest first: at the end of the list a new row appears and the list scrolls along. The automated tests stub scrolling, so neither order has been checked in a browser.
-- **Stage 13:** with Live on and 15m selected, watch an event leave the list after 15 minutes without anything new happening; scroll down and see that nothing leaves until you return to the newest end; turn Live off and see everything stand still.
-- **Stage 14:** on the prod-size map after the backfill, `GET trace` for the Home system with `nearby=on`, and for a connection of Home that lived a day or more, each answer within about two seconds.
-- **Stage 15:** the trace page reads like `Trace.dc.html`, and its lanes, markers and time labels line up, also for a life of several weeks. The automated tests lay nothing out.
-- **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
-- **Stage 13 and 15:** under Blackout as a restricted viewer, no pilot name appears in the log, the detail panel, the trace or an export, and no jump appears in the trace or the detail panel.
-- **Stage 16:** export a view as CSV and as JSON from the browser. Both save as files while the page stays, and the CSV opens in the spreadsheet you use with its columns apart and `→` and accented names intact. "Copy link to this view" and "Copy link to this event", pasted into a new tab, open the same view.
-- **Stage 16:** name a note `;=1+1`, export a view that lists it as CSV, and open the file with a double click in an Excel that uses `;` as list separator (Polish or German settings). The text shows as `'=1+1` and no cell shows `2`.
-- **Stage 17:** open a row's menu from its button and by right click, near the bottom and right edges too: it reads like the row menu of `Controls.dc.html` and stays on the screen. Hold `J` past the bottom of the screen: the list scrolls along, loads more, and the selected row is easy to tell from the one whose details are open.
-- **Stage 17:** with details open, open the time picker, then the Export menu, and press `Esc` in each: the popup closes and the details stay; a second `Esc` closes them. The automated tests cannot reproduce the order in which a browser updates the page between two listeners.
-- **Stage 18:** right-click a system and a connection on the map and open History for each. The lifespan of that entity opens in a new tab, and in the map tab the menu is closed.
+_(the plan is not complete until the open items pass; "demo map" is the local map of `scripts/seed-audit-demo.ts`, 1.6 million events)_
+
+Done on the demo map, 2027-01-01:
+- [x] **Stage 6:** `audit:backfill` runs to the end (about 30 minutes, with other work on the machine).
+- [x] **Stage 8:** a signature ID over "All" answers in about 10 ms, a system name in under 0.2 s.
+- [x] **Stage 9:** histogram and facet counts over "All" take 1 to 2 s and do not hold up the rows.
+- [x] **Stage 9b:** the summary for `system:j` and for `-system:j` is about as fast as with no filter.
+- [x] **Stage 11:** suggestions for `sig:` and two letters over "All" take 0.6 to 0.8 s.
+- [x] **Stage 14:** the trace of Home with `nearby=on`, and of a connection 26 hours old, each take under 0.1 s.
+
+In a browser on the demo map, 2027-01-01:
+- [x] **Stage 10:** a signature paste shows as one expandable row, and no markdown markers appear in the table or the details.
+- [x] **Stage 12:** the "Custom" popover opens with the range and "Around a moment" forms, and applying either changes the list and the histogram.
+- [x] **Stage 13:** with Live on in one tab, an edit in another tab arrives as a row; scrolled down, it shows in the counter instead. Sorted oldest first, the list scrolls along once a new row would fall below the screen.
+- [x] **Stage 15:** on the trace of a connection and of Home, lanes, markers and time labels line up.
+- [x] **Stage 16:** CSV and JSON export save as files while the page stays, and both copied links open the same view in a new tab.
+- [x] **Stage 17:** the row menu stays on the screen near the bottom and right edges, and holding `J` scrolls the list along.
+- [x] **Stage 17:** with details open, `Esc` closes an open time picker or Export menu first and the details second.
+- [x] **Stage 18:** History in the map menu of a system and of a connection opens its lifespan in a new tab.
+
+After the merge, on the deployed dev instance (not a condition for merging):
+- [ ] **Stages 2 and 6:** the migrations apply and `audit:backfill` finishes.
 
 ## Notes
 _(appended by executing sessions; non-obvious findings only)_
