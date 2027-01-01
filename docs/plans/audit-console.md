@@ -95,13 +95,14 @@ One query string, typed or built from chips.
 - A leading `-` excludes: `-source:automation`.
 - Bare words are free text. Every word must match, against `search_text` or the actor's main or acting name.
 - The same key twice is OR. Different keys are AND. Exclusions are AND.
-- `actor` matches the account main or any of its characters. `system` matches any system in `system_ids` by name. `sig` matches a signature ID, whole or partial. `type` is a subject type. `action` is `added`, `changed` or `removed`. `field` is a canonical field key or its label. `source` is `pilot` or `automation`, automation meaning the event has no acting character.
+- `actor` matches the account main or any of its characters. `system` matches any system in `system_ids` by name. For both, a value that is the whole name of a pilot or system in this map's log means only that one; any other value matches every name that contains it. `sig` matches a signature ID, whole or partial. `type` is a subject type. `action` is `added`, `changed` or `removed`. `field` is a canonical field key or its label. `source` is `pilot` or `automation`, automation meaning the event has no acting character.
 - An unknown key is an error shown under the bar, not silently treated as text. `is:` is reserved for the deferred flags and is unknown for now.
 
 ### Time
 
 - Presets: 15m, 1h, 3h, 6h, 24h, 3d, 7d, 30d, All.
 - A custom range takes a date and a time to the second for each end, read in the selected zone.
+- Both ends of a range are inclusive, to the millisecond events are stored with. A range that should stop before an instant, such as one histogram bucket, ends 1 ms earlier.
 - "Around a moment" takes one instant and a half-width (default 5 minutes).
 - The histogram shows event counts for the current filters in about 60 buckets, with removals marked. Clicking a bar zooms to that bucket. A zoomed view offers "Reset zoom".
 - "Show ±5 min around this" on any event clears the filters and sets the range around it.
@@ -114,14 +115,16 @@ All routes sit under `/api/map/[mapId]/audit/`, are read-only, and are gated by 
 
 | Route | Returns |
 |---|---|
-| `GET events` | one keyset page for the view plus `cursor` and `limit` (max 200): `{ rows, nextCursor, now, actorsHidden? }`. An `after` cursor returns only rows newer than it, for the live tail. |
-| `GET events/[eventId]` | one event with its stored payload and `audit` extras, for the detail panel |
+| `GET events` | one keyset page for the view plus `cursor` and `limit` (default 100, max 200): `{ rows, nextCursor, now, actorsHidden? }`. An `after` cursor returns only rows newer than it, for the live tail. `auditCursor` builds one from any row, or from an instant with id `0`. |
+| `GET events/[eventId]` | one event for the detail panel: `{ row, payload, audit, now, actorsHidden? }`, with its payload as stored and its `audit` extras |
 | `GET summary` | for the view: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots } }`. Each facet's counts are computed with that facet's own key left out of the filter. |
 | `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` (here the text typed so far, not a query) + the range: `[{ value, label, hint, count }]` |
 | `GET trace` | the lifespan of `type` + `id`, see below |
 | `GET export` | the view as `format=csv` or `json`, 10,000 events at most |
 
-A row is the descriptor plus `id`, `occurredAt`, `kind`, `source` and, unless actors are hidden, `actor: { mainId, mainName, actingId, actingName }`.
+A row is the descriptor plus `id`, `occurredAt`, `kind`, `source` and, unless actors are hidden, `actor: { mainId, mainName, actingId, actingName }`, which is null for automation. An event whose payload cannot be read is a row with its kind as `verb`, an empty `noun`, and no subject id, targets or changes.
+
+A view that cannot be read gives a 400 with `{ error, errors: [{ token, message }] }`.
 
 ### Lifespan trace
 
@@ -211,7 +214,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 8 — Feed read layer and event routes
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 331b88a2
 **Goal:** `GET events` and `GET events/[eventId]` serve structured rows for any query, range and sort direction.
 **References:** `src/lib/map/audit.md` (the layer being superseded; reuse its account-main roll-up), `src/lib/map/storedMapEvent.md` (read payloads with `parseStoredMapEvent` and leave out drags with `isPositionOnlyEvent`, not with the schema and the exclusion in `audit.ts`), `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/app/api/map/utils.md`, `src/lib/auth/blackout.md`
 **Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/events/[eventId]/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-feed.test.ts` (+ `.md`)
@@ -221,9 +224,9 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** `GET summary` and `GET suggest` serve the histogram, facet counts and typed-filter suggestions.
-**References:** `src/lib/map/auditFeed.md`, `src/lib/map/auditQuery.md`
-**Touches:** `src/lib/map/auditSummary.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/summary/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/suggest/route.ts` (+ `.md`), `tests/integration/audit-summary.test.ts` (+ `.md`)
-**Done when:** integration tests show bucket counts summing to `total` and matching the feed for the same filters, each facet counted with its own key excluded, "All" bucketed from the map's first event, actor suggestions matching an alt's name to its main, and no actor suggestions while actors are hidden; lint, typecheck and build pass.
+**References:** `src/lib/map/auditFeed.md` (`readAuditRequest` reads the view, `auditConditions` selects its events; count a facet by passing it the query without that facet's key), `src/lib/map/auditQuery.md`
+**Touches:** `src/lib/map/auditSummary.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/summary/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/suggest/route.ts` (+ `.md`), `src/lib/map/auditFeed.ts` (+ `.md`; its kind classification is private so far), `tests/integration/audit-summary.test.ts` (+ `.md`)
+**Done when:** integration tests show bucket counts summing to `total` and matching the feed for the same filters, each facet counted with its own key excluded, "All" bucketed from the map's first event, actor suggestions matching an alt's name to its main, and no actor suggestions while actors are hidden; a query is bounded for every route (repeated words count once, and one over a fixed size gets a 400), because each free-text word adds its own match and 300 short words over "All" took 17 s on 1.5 million events; a map viewer without `audit_view` gets a 403 from the audit routes; lint, typecheck and build pass.
 
 ## Stage 10 — Audit page, table and detail panel
 **Mode:** Execute
@@ -247,22 +250,22 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Goal:** Presets, the histogram, the custom range picker and "around a moment" set the range.
 **References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/components/audit/AuditConsole.md`
 **Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
-**Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
+**Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms to exactly the events that bar counts, and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
 
 ## Stage 13 — Live tail and retiring the dialog
 **Mode:** Execute
 **Status:** todo
 **Goal:** The page follows new events when asked, and it is the only audit surface.
 **References:** `src/lib/realtime/useRealtime.md`, `src/components/map/MapCanvas.md`, `src/lib/map/audit.md`, `src/components/audit/AuditConsole.md`
-**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`); deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
-**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list without dropping loaded pages; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; lint, typecheck and build pass.
+**Touches:** `src/components/audit/AuditConsole.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), `src/components/dialogs/MapSettingsDialog.tsx` (+ `.md`) where it mentions the dialog, `src/types/index.ts` (+ `.md`; it re-exports the old feed's types), the four integration tests that read the old feed or its route (`add-character-rehome`, `blackout-attribution`, `title-delegation`, `user-api-map-actions`), moved to the new ones; deletes `src/components/map/manage/MapAuditDialog.tsx`, `MapAuditBrowser.tsx`, `src/lib/map/audit.ts`, `src/app/api/map/[mapId]/audit/route.ts`, their companions, and `tests/unit/audit-actor-summary.test.ts` (+ `.md`)
+**Done when:** with Live on and a range ending now, a `mapUpdate` for the map triggers one `after` fetch and matching rows join the list, each once, without dropping loaded pages; an event that commits after a newer one was already shown still appears; when the list is scrolled away from the newest end the new rows wait behind a counter; Live is unavailable for a range that ends in the past; no timer polls the feed; the toolbar "Audit log" control is a link to the page that opens a new tab; nothing imports the deleted modules; lint, typecheck and build pass.
 
 ## Stage 14 — Trace read layer
 **Mode:** Execute
 **Status:** todo
 **Goal:** `GET trace` returns one entity's lifespan: events, summary, connection state lanes, jumps and people.
 **References:** the Lifespan trace section above, `src/lib/map/auditFeed.md`, `src/lib/map/storedMapEvent.md` (its placeholders are not facts: a lane must not start from a field the stored create lacks), `src/lib/map/connectionMassLog.md`, `src/lib/map/connectionDeathSnapshot.md`
-**Touches:** `src/lib/map/auditTrace.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/trace/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-trace.test.ts` (+ `.md`)
+**Touches:** `src/lib/map/auditTrace.ts` (+ `.md`), `src/lib/map/auditFeed.ts` (+ `.md`; the step from stored events to rows is private so far), `src/app/api/map/[mapId]/audit/trace/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-trace.test.ts` (+ `.md`)
 **Done when:** integration tests trace a connection from create through updates to delete and find its events oldest first, its linked signature's events marked as such, mass, EOL and rolling lanes whose segments tile the life without gaps, jumps from the live log before the delete and from `audit.jumps` after it, a collapsed connection with an empty jump list told apart from one with none stored, and per-person change and jump counts; a connection whose row is gone without a `connection.delete` event (an abyssal link deleted with its system before Stage 6b) is not reported alive; a system trace spans two visibility stints; a subject on another map is not found; with actors hidden there are no people and jumps name no pilot; lint, typecheck and build pass.
 
 ## Stage 15 — Trace page
@@ -277,7 +280,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** The current view exports as CSV or JSON, and a view or a single event can be copied as a link.
-**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md`
+**References:** `docs/plans/audit-console/Controls.dc.html` (export card), `src/lib/map/auditFeed.md` (`queryAuditLog` does not cap `limit`)
 **Touches:** `src/app/api/map/[mapId]/audit/export/route.ts` (+ `.md`), `src/components/audit/AuditExportMenu.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`), `tests/integration/audit-export.test.ts` (+ `.md`)
 **Done when:** an integration test exports a filtered range in both formats, finds the same events the feed returns in the same order, a hard stop at 10,000, CSV cells that begin with a formula character neutralised, and no actor columns while actors are hidden; the menu states how many events will export; "Copy link to this view" and "Copy link to this event" produce URLs that reopen the same state; lint, typecheck and build pass.
 
@@ -349,3 +352,5 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 7, for Stages 10 and 11: `parseAuditQuery` leaves a broken part out of `query`, so adding or removing a filter by parse, edit and serialize deletes what the user was still typing. Edit filters that way only when there are no errors, or keep the unfinished text out of the string being edited.
 - Stage 7 review, for Stage 8: an all-digit `event` id can overflow `bigint`, and a NUL character in `q` passes the parser but Postgres text refuses it; neither may end as a 500. View instants are cut to milliseconds, so if `to` is inclusive an event later within that millisecond is missed: decide the bound and document it.
 - Stage 7 review, for Stages 10 and 11: build `field:` chips from `change.key`, not `change.label`, since some labels shown in a row (a single map toggle, `bubble at <system>`) are not canonical. Skip empty values when building a filter: `actor:` with no value is a parse error. `-"two words"` is read as literal text, not as an exclusion.
+- Stage 8, for Stage 13: an event's time is taken just before its transaction commits, so a slower one can appear with an earlier time than one already shown, and a strict `after` the newest row misses it for good. Start `after` some seconds before the newest row and drop the ids already in the list.
+- Stage 8: on a synthetic map with 1.5 million events, first pages over "All" took under 40 ms for most searches that found something (about 190 ms for `type:map` with three matches). A type, action or field that occurs nowhere on the map took 0.1 to 1.4 s, because the whole history is read. Prod was not measured.

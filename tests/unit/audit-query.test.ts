@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_DEFAULT_QUERY,
   AUDIT_RANGE_PRESETS,
+  auditCursor,
   auditRangeBounds,
+  parseAuditCursor,
   parseAuditQuery,
   parseAuditView,
   serializeAuditQuery,
@@ -282,5 +284,26 @@ describe('auditRangeBounds', () => {
       from: new Date(range.from),
       to: new Date(range.to),
     });
+  });
+});
+
+describe('auditCursor', () => {
+  it('round-trips a position, up to the largest event id', () => {
+    for (const id of ['0', '41', '9223372036854775807']) {
+      const position = { occurredAt: '2026-12-31T20:06:41.123Z', id };
+      expect(parseAuditCursor(auditCursor(position))).toEqual(position);
+    }
+  });
+
+  it.each([
+    '',
+    '41',
+    '2026-12-31T20:06:41.123Z',
+    'yesterday_41',
+    '2026-12-31T20:06:41.123Z_-1',
+    '2026-12-31T20:06:41.123Z_9223372036854775808',
+    '2026-12-31T20:06:41.123Z_41_2',
+  ])('refuses %o', (cursor) => {
+    expect(parseAuditCursor(cursor)).toBeNull();
   });
 });

@@ -48,6 +48,21 @@ The instants a range covers, with null for an open end. A preset counts back fro
 
 ---
 
+### auditCursor({ occurredAt, id }): string
+The position of an event in the log, for the `cursor` and `after` parameters of the event route. Any row's `occurredAt` and `id` will do, as will an instant with id `0`. Events are ordered by time, then id, because ids alone do not follow commit order.
+
+---
+
+### parseAuditCursor(cursor: string): { occurredAt: string; id: string } | null
+Reads a cursor back, or returns null when it is malformed.
+
+---
+
+### isAuditEventId(text: string): boolean
+Whether the text is a number that fits an event id (a Postgres `bigint`).
+
+---
+
 ### Constants
 - `AUDIT_DEFAULT_QUERY`: `-source:automation`.
 - `AUDIT_DEFAULT_PRESET`: `24h`.

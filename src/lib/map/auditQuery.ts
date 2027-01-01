@@ -21,6 +21,8 @@ import type {
 export const AUDIT_DEFAULT_QUERY = '-source:automation';
 export const AUDIT_DEFAULT_PRESET: AuditRangePreset = '24h';
 
+const MAX_EVENT_ID = 9223372036854775807n;
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -200,6 +202,27 @@ export function auditRangeBounds(
   if (!('preset' in range)) return { from: new Date(range.from), to: new Date(range.to) };
   const length = PRESET_MS[range.preset];
   return { from: length === null ? null : new Date(now.getTime() - length), to: null };
+}
+
+/**
+ * The position of an event in the log, for the `cursor` and `after` parameters.
+ * Events are ordered by time, then id: ids alone do not follow commit order.
+ */
+export function auditCursor({ occurredAt, id }: { occurredAt: string; id: string }): string {
+  return `${occurredAt}_${id}`;
+}
+
+/** Null when the text is not a position `auditCursor` could have written. */
+export function parseAuditCursor(cursor: string): { occurredAt: string; id: string } | null {
+  const [instant = '', id = '', ...rest] = cursor.split('_');
+  const occurredAt = toInstant(instant);
+  if (occurredAt === null || rest.length > 0 || !isAuditEventId(id)) return null;
+  return { occurredAt, id };
+}
+
+/** Whether the text is a number that fits an event id, a Postgres `bigint`. */
+export function isAuditEventId(text: string): boolean {
+  return /^\d{1,19}$/.test(text) && BigInt(text) <= MAX_EVENT_ID;
 }
 
 /** The filter, or the message saying why there is none. */

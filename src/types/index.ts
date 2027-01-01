@@ -1409,6 +1409,44 @@ export type AuditView = {
   event: string | null;
 };
 
+// Audit console feed (src/lib/map/auditFeed.ts).
+
+/** Who made a change: the acting character and the main of its account as of now. */
+export type AuditLogActor = {
+  mainId: string;
+  mainName: string;
+  actingId: string;
+  actingName: string;
+};
+
+/** One event of the audit log. `auditCursor` turns it into a paging position. */
+export type AuditLogRow = AuditDescriptor & {
+  id: string;
+  /** ISO instant, to the millisecond events are stored with. */
+  occurredAt: string;
+  kind: string;
+  source: AuditSource;
+  /** Null for automation. Absent while actors are hidden. */
+  actor?: AuditLogActor | null;
+};
+
+export type AuditLogPage = {
+  rows: AuditLogRow[];
+  /** Position of the last row, or null when nothing follows it. */
+  nextCursor: string | null;
+};
+
+type AuditLogJump = Omit<AuditJump, 'c'> & Partial<Pick<AuditJump, 'c'>>;
+
+/** One event with everything stored about it, for the detail panel. */
+export type AuditLogEvent = {
+  row: AuditLogRow;
+  /** The payload as stored, in the shape current when it was written. */
+  payload: unknown;
+  /** Jumps carry no pilot id while actors are hidden. */
+  audit: (Omit<AuditExtras, 'jumps'> & { jumps?: AuditLogJump[] }) | null;
+};
+
 // ESI client decoded-response types.
 export type {
   EsiStatus,

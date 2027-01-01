@@ -8,3 +8,4 @@
 - Serializing: canonical form, and parse-after-serialize identity over pairs of awkward values.
 - View parameters: absent against empty `q`, a full view, every preset, `from`/`to` over a preset, malformed, missing and reversed instants, defaults for other unreadable parameters.
 - `auditRangeBounds` for presets, `all` and a custom range.
+- Cursors: round-trip up to the largest event id, and refusal of malformed or oversized ones.
