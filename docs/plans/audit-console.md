@@ -280,7 +280,7 @@ When Blackout starts or lifts while the page is open, the page reads its whole v
 
 ## Stage 14 — Trace read layer
 **Mode:** Execute
-**Status:** todo
+**Status:** blocked — both repair passes used, needs a call on jumps under Blackout: withhold a connection's jumps from a restricted viewer, as the mass-log route and the socket do, vs show their time, ship and mass without the pilot, as this plan says. If withheld, the jumps in the detail panel of a deleted connection (Stage 8) follow. To fix in the same session: the trace of a `lost` connection leaves out its linked signature's events after its own last event (`src/lib/map/auditTrace.ts`, `lifeTo`)
 **Goal:** `GET trace` returns one entity's lifespan: events, summary, connection state lanes, jumps and people.
 **References:** the Lifespan trace section above, `src/lib/map/auditFeed.md`, `src/lib/map/storedMapEvent.md` (its placeholders are not facts: a lane must not start from a field the stored create lacks), `src/lib/map/connectionMassLog.md`, `src/lib/map/connectionDeathSnapshot.md`
 **Touches:** `src/lib/map/auditTrace.ts` (+ `.md`), `src/lib/map/auditFeed.ts` (+ `.md`; the step from stored events to rows is private so far), `src/app/api/map/[mapId]/audit/trace/route.ts` (+ `.md`), `src/types/index.ts` (+ `.md`), `tests/integration/audit-trace.test.ts` (+ `.md`)
