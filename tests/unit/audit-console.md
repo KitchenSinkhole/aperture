@@ -9,4 +9,8 @@
 - Zone, sort, grouping and the open event round-trip through the URL.
 - Filters from actor, system and signature clicks, and from the detail panel's actor buttons.
 - A burst as one row that opens and marks the selected event it hides.
+- The query bar: typed filters and words become chips that can be removed, a typed error requests nothing, unreadable parts of a shared query are kept until left out, and a refused query shows the API's errors.
+- Facets toggle their filters and show the summary's counts.
+- Suggestions for `actor:`, `system:` and `sig:` after a pause, chosen by keyboard or click; none for pilots while actors are hidden. The list keeps still while a suggestion is chosen.
+- Typing `actor:` on a first view that is unreadable or refused finds out whether actors are hidden.
 - No pilot is named while actors are hidden.

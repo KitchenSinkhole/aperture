@@ -12,6 +12,7 @@ import type {
   AuditRangePreset,
   AuditSource,
   AuditSubjectType,
+  AuditSuggestKey,
   AuditView,
 } from '@/types';
 
@@ -55,6 +56,8 @@ const FILTER_KEYS = keysOf<AuditFilterKey>({
   field: true,
   source: true,
 });
+/** The filter keys whose values the log can suggest. */
+export const AUDIT_SUGGEST_KEYS = keysOf<AuditSuggestKey>({ actor: true, system: true, sig: true });
 const SUBJECT_TYPES = keysOf<AuditSubjectType>({
   system: true,
   connection: true,
@@ -89,28 +92,32 @@ export function parseAuditQuery(q: string): { query: AuditQuery; errors: AuditQu
   const query: AuditQuery = { filters: [], text: [] };
   const errors: AuditQueryError[] = [];
 
-  let at = 0;
-  for (;;) {
-    while (at < q.length && /\s/.test(q[at]!)) at += 1;
-    if (at >= q.length) return { query, errors };
-
-    TOKEN.lastIndex = at;
-    const match = TOKEN.exec(q)!;
-    at = TOKEN.lastIndex;
-
-    const [token, minus, key, quoted, closing, plain] = match;
-    const value = (quoted?.replace(/\\(["\\])/g, '$1') ?? plain ?? '').trim();
-
-    if (quoted !== undefined && !closing) {
+  for (const { token, key, value, exclude, isUnclosed } of tokensOf(q)) {
+    if (isUnclosed) {
       errors.push({ token, message: 'Missing closing quote.' });
     } else if (key === undefined) {
       if (value) query.text.push(value);
     } else {
-      const result = toFilter(key.toLowerCase(), value, minus === '-');
+      const result = toFilter(key, value, exclude);
       if (typeof result === 'string') errors.push({ token, message: result });
       else query.filters.push(result);
     }
   }
+  return { query, errors };
+}
+
+/**
+ * The filter at the very end of a query string that is still being typed, if the log
+ * can suggest values for it. `start` is where it begins, its `-` included.
+ */
+export function auditFilterBeingTyped(
+  q: string,
+): { key: AuditSuggestKey; typed: string; exclude: boolean; start: number } | null {
+  const last = [...tokensOf(q)].at(-1);
+  // A space after a token ends it.
+  if (!last || last.start + last.token.length < q.length) return null;
+  const key = AUDIT_SUGGEST_KEYS.find((known) => known === last.key);
+  return key ? { key, typed: last.value, exclude: last.exclude, start: last.start } : null;
 }
 
 /** The canonical query string of a parsed query: filters first, then free text. */
@@ -136,6 +143,20 @@ export function withAuditFilter(query: AuditQuery, filter: AuditFilter): AuditQu
     ...query,
     filters: [...query.filters.filter((f) => !sameValue.includes(f)), filter],
   };
+}
+
+/** The query without the filter if it has it, else with it added. */
+export function toggleAuditFilter(query: AuditQuery, filter: AuditFilter): AuditQuery {
+  const added = withAuditFilter(query, filter);
+  if (added !== query) return added;
+  return { ...query, filters: query.filters.filter((f) => !isSameFilter(f, filter)) };
+}
+
+/** Whether two filters select the same events. */
+export function isSameFilter(a: AuditFilter, b: AuditFilter): boolean {
+  return (
+    a.key === b.key && a.exclude === b.exclude && a.value.toLowerCase() === b.value.toLowerCase()
+  );
 }
 
 /** The query with a free-text phrase added, unless it is already there. */
@@ -267,6 +288,28 @@ export function parseAuditCursor(cursor: string): { occurredAt: string; id: stri
 /** Whether the text is a number that fits an event id, a Postgres `bigint`. */
 export function isAuditEventId(text: string): boolean {
   return /^\d{1,19}$/.test(text) && BigInt(text) <= MAX_EVENT_ID;
+}
+
+/** The tokens of a query string, in order. `token` is the text as written. */
+function* tokensOf(q: string) {
+  let at = 0;
+  for (;;) {
+    while (at < q.length && /\s/.test(q[at]!)) at += 1;
+    if (at >= q.length) return;
+
+    const start = at;
+    TOKEN.lastIndex = start;
+    const [token, minus, key, quoted, closing, plain] = TOKEN.exec(q)!;
+    at = TOKEN.lastIndex;
+    yield {
+      start,
+      token,
+      exclude: minus === '-',
+      key: key?.toLowerCase(),
+      value: (quoted?.replace(/\\(["\\])/g, '$1') ?? plain ?? '').trim(),
+      isUnclosed: quoted !== undefined && !closing,
+    };
+  }
 }
 
 /** The filter, or the message saying why there is none. */

@@ -25,7 +25,8 @@ export function targetSeparator(type: AuditSubjectType): string {
   return type === 'signature' ? 'in' : '·';
 }
 
-const ACTION_STYLE: Record<AuditAction, { glyph: string; text: string; badge: string }> = {
+/** How each action is marked wherever it is named. */
+export const ACTION_STYLE: Record<AuditAction, { glyph: string; text: string; badge: string }> = {
   added: { glyph: '+', text: 'text-emerald-400', badge: 'bg-emerald-400/15' },
   changed: { glyph: '~', text: 'text-amber-400', badge: 'bg-amber-400/15' },
   removed: { glyph: '−', text: 'text-red-400', badge: 'bg-red-400/15' },

@@ -247,7 +247,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 11 — Query bar and facets
 **Mode:** Execute
-**Status:** todo
+**Status:** done — bf127c4a
 **Goal:** The query bar and facet row edit the query, with suggestions and counts.
 **References:** `docs/plans/audit-console/Main.dc.html` (query bar, facet row), `Controls.dc.html` (suggestions panel), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`, `useAuditData.md`
 **Touches:** `src/components/audit/AuditQueryBar.tsx`, `AuditFacets.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`; it shows the errors of an unreadable view in place of the log so far), `src/components/audit/useAuditData.ts` (+ `.md`; it passes on only the message of a 400, not its `errors`)
@@ -297,8 +297,8 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 **Mode:** Execute
 **Status:** todo
 **Goal:** Each row offers its pivots from a menu and from the keyboard.
-**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`
-**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
+**References:** `docs/plans/audit-console/Controls.dc.html` (row menu, key hints), `src/components/audit/AuditTable.md`, `AuditDetailPanel.md`, `AuditQueryBar.md`
+**Touches:** `src/components/audit/AuditRowMenu.tsx` (+ `.md`), `src/components/audit/AuditQueryBar.tsx` (+ `.md`; its text field is private so far, and `/` has to focus it), `src/components/audit/AuditDetailPanel.tsx` (+ `.md`; its "Only" and "Exclude this actor" edits are private so far), `src/components/audit/AuditTable.tsx` (+ `.md`), `src/components/audit/AuditConsole.tsx` (+ `.md`)
 **Done when:** the menu offers trace, around this, only and exclude this actor, only this system, copy link and copy row as text, omitting what does not apply to the row or is hidden by Blackout; `/` focuses the query bar, `J` and `K` move the selection, `Enter` opens details, `Esc` closes them, and the menu's own keys act on the selected row; no shortcut fires while a text input has focus; lint, typecheck and build pass.
 
 ## Stage 18 — History links from the map
@@ -319,6 +319,7 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 9:** on the prod-size map, the histogram and facet counts for "All" arrive within about two seconds and never hold up the rows.
 - **Stage 9b:** on the prod-size map over "All", the summary for `system:j` and for `-system:j` arrives about as fast as with no filter.
 - **Stage 10:** the table reads like `Main.dc.html`; a signature paste shows as one expandable row; no markdown markers appear anywhere.
+- **Stage 11:** on the prod-size map with `range=all`, `sig:` and two letters in the query bar bring up suggestions within about a second.
 - **Stage 12:** set a custom range in Local, switch to EVE, and confirm the same instants are shown in both.
 - **Stage 13:** with Live on in one tab, edit the map in another and watch the row arrive; scroll down, edit again, and see the counter instead.
 - **Stage 15:** trace a connection that was rolled after Stage 5 shipped and confirm the lanes, the jumps and "Who touched it" tell the same story as the in-game events.
@@ -388,3 +389,5 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 10, for Stage 13: the counts are read once per view, so rows that arrive live do not change them. Decide whether Live refreshes them, and not once per event, since a summary over "All" takes a second or more.
 - Stage 10: to see the page without EVE SSO, run `next start` (no job runner, so nothing calls ESI) on a throwaway database with its own `AUTH_SECRET`, behind a small local proxy that adds a session cookie made with `encode` from `next-auth/jwt`.
 - Stage 10 review, for Stage 11 or 13 if touched: two very fast clicks on sort or "Group bursts" count as one, because the new value comes from the last render; failed counts and a failed detail panel offer no retry; "1 loaded in 1 rows".
+- Stage 11, for Stage 12: every change goes through `updateView`, which reads the URL with defaults for what it cannot read. On a URL with a broken `from` or `to`, editing a filter therefore also resets the range to the last 24 hours, without saying so.
+- Stage 11 review, for Stage 13: when Blackout starts while a page is open, the suggest route answers `actor:` with an empty list and no flag, so the panel says "None in this time range" until the next events answer. Nothing leaks, but the sentence is untrue; an `actorsHidden` flag on the suggest answer would fix it. In `AuditQueryBar.tsx`, Escape and blur keep the highlighted suggestion, so it is highlighted again when the panel reopens.

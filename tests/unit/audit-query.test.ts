@@ -4,12 +4,14 @@ import {
   AUDIT_RANGE_PRESETS,
   auditActorFilter,
   auditCursor,
+  auditFilterBeingTyped,
   auditRangeBounds,
   parseAuditCursor,
   parseAuditQuery,
   parseAuditView,
   serializeAuditQuery,
   serializeAuditView,
+  toggleAuditFilter,
   withAuditFilter,
   withAuditText,
 } from '@/lib/map/auditQuery';
@@ -202,6 +204,20 @@ describe('editing a query', () => {
     expect(withAuditFilter(query, sable)).toBe(query);
   });
 
+  it('toggles a filter', () => {
+    const shown = { key: 'source', value: 'automation', exclude: false } as const;
+    const hidden = { ...shown, exclude: true };
+    expect(edited('hek', (q) => toggleAuditFilter(q, hidden))).toBe('-source:automation hek');
+    expect(edited(AUDIT_DEFAULT_QUERY, (q) => toggleAuditFilter(q, hidden))).toBe('');
+    expect(edited(AUDIT_DEFAULT_QUERY, (q) => toggleAuditFilter(q, shown))).toBe(
+      'source:automation',
+    );
+    const note = { key: 'type', value: 'note', exclude: false } as const;
+    expect(edited('type:note type:map type:note', (q) => toggleAuditFilter(q, note))).toBe(
+      'type:map',
+    );
+  });
+
   it('adds a phrase once', () => {
     expect(edited('type:note', (q) => withAuditText(q, 'Scout rota '))).toBe(
       'type:note "Scout rota"',
@@ -225,6 +241,23 @@ describe('editing a query', () => {
     });
     expect(auditActorFilter({ source: 'pilot' })).toBeNull();
   });
+});
+
+describe('auditFilterBeingTyped', () => {
+  it.each([
+    ['actor:', 'actor', '', false, 0],
+    ['hek -System:J1', 'system', 'J1', true, 4],
+    ['"a b" sig:"KV', 'sig', 'KV', false, 6],
+    ['actor:"Sable Rou', 'actor', 'Sable Rou', false, 0],
+    ['actor:"Sable "', 'actor', 'Sable', false, 0],
+  ])('reads the filter at the end of %j', (q, key, typed, exclude, start) => {
+    expect(auditFilterBeingTyped(q)).toEqual({ key, typed, exclude, start });
+  });
+
+  it.each(['', 'act', 'actor:Sable ', 'actor:Sable hek', 'type:no', '"see actor:Sable'])(
+    'finds none in %j',
+    (q) => expect(auditFilterBeingTyped(q)).toBeNull(),
+  );
 });
 
 describe('audit view parameters', () => {

@@ -26,6 +26,7 @@ A table with Time (`MM-DD HH:MM:SS.mmm`, full date on hover), Actor, Action, Tar
 
 ### Exports
 - `EditAuditQuery`: `(edit: (query: AuditQuery) => AuditQuery) => void`.
+- `ACTION_STYLE`: the glyph and colours of each action.
 - `targetSeparator(type)`: what stands between an event's targets, by subject type.
 
 ### Local State

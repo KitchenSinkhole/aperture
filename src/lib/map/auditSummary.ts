@@ -12,7 +12,7 @@ import {
   KIND_CLASS,
   type AuditSelection,
 } from '@/lib/map/auditFeed';
-import { auditRangeBounds, parseAuditView } from '@/lib/map/auditQuery';
+import { AUDIT_SUGGEST_KEYS, auditRangeBounds, parseAuditView } from '@/lib/map/auditQuery';
 import { mapSystemNames } from '@/lib/map/mutations/core';
 import type { MapEventKind } from '@/lib/realtime/protocol';
 import type {
@@ -189,7 +189,6 @@ async function countPilots(selection: AuditSelection): Promise<number> {
   return row?.count ?? 0;
 }
 
-const SUGGEST_KEYS: AuditSuggestKey[] = ['actor', 'system', 'sig'];
 const MAX_SUGGESTIONS = 10;
 /** Above this many systems, checking each event for them costs more than counting them all. */
 const MAX_SYSTEMS_CHECKED = 100;
@@ -211,11 +210,11 @@ export function readSuggestRequest(
   now: Date,
 ): { ok: true; request: AuditSuggestRequest } | { ok: false; errors: AuditQueryError[] } {
   const { view, errors } = parseAuditView(params);
-  const key = SUGGEST_KEYS.find((known) => known === params.get('key'));
+  const key = AUDIT_SUGGEST_KEYS.find((known) => known === params.get('key'));
   if (!key) {
     errors.push({
       token: `key=${params.get('key') ?? ''}`,
-      message: `Use one of: ${SUGGEST_KEYS.join(', ')}.`,
+      message: `Use one of: ${AUDIT_SUGGEST_KEYS.join(', ')}.`,
     });
   }
   const typed = (params.get('q') ?? '').trim().toLowerCase();

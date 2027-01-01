@@ -343,4 +343,263 @@ describe('AuditConsole', () => {
     expect(requests).toEqual([]);
     expect(container.querySelector('table')).toBeNull();
   });
+
+  const bar = () => container.querySelector<HTMLInputElement>('input[role=combobox]')!;
+  const chips = () =>
+    [...container.querySelectorAll('button[aria-label^="Remove "]')].map((b) =>
+      b.getAttribute('aria-label')!.slice('Remove '.length),
+    );
+  const options = () => [...container.querySelectorAll<HTMLElement>('[role=option]')];
+
+  /** Type into the query bar as a browser would report it. */
+  const typeQuery = (value: string) =>
+    act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setValue.call(bar(), value);
+      bar().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  /** jsdom does not submit a form on Enter, so an Enter nothing handled submits it here. */
+  const press = (key: string) =>
+    act(async () => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      if (bar().dispatchEvent(event) && key === 'Enter') bar().form!.requestSubmit();
+    });
+
+  it('turns typed filters and words into chips that can be removed', async () => {
+    await open();
+    expect(chips()).toEqual(['not source automation']);
+    await typeQuery('system:J1 -action:added "scout rota" hek');
+    expect(requests).toHaveLength(2);
+    await press('Enter');
+    expect(bar().value).toBe('');
+    expect(params().get('q')).toBe('-source:automation system:J1 -action:added "scout rota" hek');
+    expect(chips()).toEqual([
+      'not source automation',
+      'system J1',
+      'not action added',
+      'text scout rota',
+      'text hek',
+    ]);
+    expect(requests).toHaveLength(4);
+
+    await click('Remove not action added');
+    await click('Remove text scout rota');
+    expect(params().get('q')).toBe('-source:automation system:J1 hek');
+    await click('Clear all');
+    expect(window.location.search).toBe('?q=');
+    expect(chips()).toEqual([]);
+  });
+
+  it('shows what is wrong with a typed query and requests nothing', async () => {
+    await open();
+    const before = requests.length;
+    await typeQuery('hek is:odd');
+    await press('Enter');
+    expect(container.querySelector('[role=alert]')!.textContent).toContain(
+      'is:odd: Unknown filter "is".',
+    );
+    expect(bar().value).toBe('hek is:odd');
+    expect(window.location.search).toBe('');
+    expect(requests).toHaveLength(before);
+    expect(bodyRows()).toHaveLength(2);
+
+    await typeQuery('hek');
+    expect(container.querySelector('[role=alert]')!.textContent).toBe('');
+  });
+
+  it('keeps unreadable parts of a shared query until they are left out', async () => {
+    await open('?q=is%3Aodd+hek+actor%3A"Sab');
+    await click('Remove text hek');
+    expect(params().get('q')).toBe('is:odd actor:"Sab');
+    await click('System–');
+    expect(params().get('q')).toBe('type:system is:odd actor:"Sab');
+    expect(requests).toEqual([]);
+    await click('Leave out what cannot be read');
+    expect(params().get('q')).toBe('type:system');
+    expect(requests).toHaveLength(2);
+    expect(bodyRows()).toHaveLength(2);
+  });
+
+  it('shows the errors of a refused query under the bar', async () => {
+    const refusal = {
+      ok: false,
+      error: 'q: Use at most 20 different filters and words.',
+      errors: [{ token: 'q', message: 'Use at most 20 different filters and words.' }],
+    };
+    const answerAll = answer;
+    answer = (route, p) => (p.get('q')?.includes('w20') ? refusal : answerAll(route, p));
+    await open();
+    await typeQuery(Array.from({ length: 21 }, (_, i) => `w${i}`).join(' '));
+    await press('Enter');
+    expect(container.querySelector('[role=alert]')!.textContent).toContain('Use at most 20');
+    expect(text()).not.toContain('Try again');
+    expect(container.querySelector('table')).toBeNull();
+    await click('Remove text w20');
+    expect(container.querySelector('[role=alert]')!.textContent).toBe('');
+    expect(bodyRows()).toHaveLength(2);
+  });
+
+  it('toggles facets and shows their counts', async () => {
+    await open();
+    await click('Signature40');
+    await click('−Removed999');
+    await click('Note0');
+    expect(params().get('q')).toBe('-source:automation type:signature action:removed type:note');
+    await click('Note0');
+    await click('Hide automation0');
+    expect(params().get('q')).toBe('type:signature action:removed');
+    const pressed = [...container.querySelectorAll('[aria-pressed=true]')].map(
+      (b) => b.textContent,
+    );
+    expect(pressed).toEqual(['EVE time', 'Signature40', '−Removed999', 'Group bursts']);
+    await click('Hide automation0');
+    expect(params().get('q')).toBe('type:signature action:removed -source:automation');
+  });
+
+  describe('suggestions', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const pause = () => act(async () => vi.advanceTimersByTimeAsync(300));
+    const asked = () => requests.filter((request) => request.startsWith('suggest'));
+
+    it.each([
+      ['actor', 'Sable Rourke', 'actor:"Sable Rourke"'],
+      ['system', 'J105961', 'system:J105961'],
+      ['sig', 'KVD-204', 'sig:KVD-204'],
+    ])('offers values for %s:', async (key, value, filter) => {
+      const answerRest = answer;
+      answer = (route, p) =>
+        route === 'suggest'
+          ? {
+              ok: true,
+              data: [
+                { value: 'Other', label: 'Other', hint: null, count: 1204 },
+                { value, label: value, hint: 'a hint', count: 3 },
+              ],
+            }
+          : answerRest(route, p);
+      await open('?q=&range=7d');
+      await typeQuery(`hek -${key}:x`);
+      await typeQuery(`hek -${key}:xy`);
+      expect(asked()).toEqual([]);
+      await pause();
+      expect(asked()).toEqual([`suggest?range=7d&key=${key}&q=xy`]);
+      expect(options().map((option) => option.textContent)).toEqual([
+        'Other1,204',
+        `${value}a hint3`,
+      ]);
+
+      await press('ArrowUp');
+      expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      await press('Enter');
+      expect(params().get('q')).toBe(`-${filter}`);
+      // The rest of what was typed waits for its own Enter.
+      expect(bar().value).toBe('hek ');
+      expect(options()).toEqual([]);
+
+      await typeQuery(`${key}:x`);
+      await pause();
+      await act(async () => options()[1]!.click());
+      expect(params().get('q')).toBe(filter);
+    });
+
+    it('applies the text as typed unless a suggestion is chosen', async () => {
+      const answerRest = answer;
+      answer = (route, p) =>
+        route === 'suggest'
+          ? { ok: true, data: [{ value: 'KVD-204', label: 'KVD-204', hint: null, count: 1 }] }
+          : answerRest(route, p);
+      await open('?q=');
+      await typeQuery('sig:KV');
+      await pause();
+      expect(options()).toHaveLength(1);
+      await press('Enter');
+      expect(params().get('q')).toBe('sig:KV');
+    });
+
+    it('keeps the list a suggestion was chosen from until more is typed', async () => {
+      const answerRest = answer;
+      answer = (route, p) =>
+        route !== 'suggest'
+          ? answerRest(route, p)
+          : p.get('q') === 'abc-1'
+            ? { ok: true, data: [{ value: 'ABC-101', label: 'ABC-101', hint: null, count: 1 }] }
+            : new Promise(() => {});
+      await open('?q=');
+      await typeQuery('sig:abc-1');
+      await pause();
+      await typeQuery('sig:abc-10');
+      await press('ArrowDown');
+      await pause();
+      expect(asked()).toHaveLength(1);
+      expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true']);
+
+      await typeQuery('sig:abc-102');
+      await pause();
+      expect(asked().at(-1)).toBe('suggest?key=sig&q=abc-102');
+      await typeQuery('sig:abc-1');
+      await pause();
+      await press('ArrowDown');
+      await press('Enter');
+      expect(params().get('q')).toBe('sig:ABC-101');
+    });
+
+    it('offers no pilots and says so while actors are hidden', async () => {
+      answer = (route) =>
+        route === 'summary'
+          ? { ok: true, data: SUMMARY }
+          : { ok: true, data: { ...ok([]).data, actorsHidden: true } };
+      await open();
+      expect(text()).toContain('actor filters are unavailable');
+      await typeQuery('actor:sa');
+      await pause();
+      expect(asked()).toEqual([]);
+      expect(text()).toContain('Actor filters are unavailable during Blackout.');
+
+      // Still said while the next view loads.
+      answer = () => new Promise(() => {});
+      await press('Enter');
+      expect(chips()).toEqual(['not source automation', 'actor sa']);
+      expect(text()).toContain('actor filters are unavailable');
+    });
+
+    it.each([
+      ['cannot be read', '?q=is%3Aodd'],
+      ['is refused', '?q=refused'],
+    ])('says actors are hidden when the first view %s', async (_, search) => {
+      answer = (route, p) =>
+        route === 'suggest'
+          ? { ok: true, data: [] }
+          : p.get('q') === 'refused'
+            ? { ok: false, error: 'No.', errors: [{ token: 'q', message: 'No.' }] }
+            : { ok: true, data: { ...ok([]).data, actorsHidden: true } };
+      await open(search);
+      const before = requests.length;
+      await typeQuery('hek');
+      expect(requests).toHaveLength(before);
+      await typeQuery('actor:sa');
+      await typeQuery('actor:sab');
+      await pause();
+      expect(requests.slice(before)).toEqual(['events?q=&limit=1']);
+      expect(text()).toContain('Blackout is in effect.');
+      expect(text()).toContain('Actor filters are unavailable during Blackout.');
+      await typeQuery('');
+      expect(text()).toContain('Blackout is in effect.');
+    });
+
+    it('offers pilots on an unreadable view once actors are known to be shown', async () => {
+      const answerRest = answer;
+      answer = (route, p) =>
+        route === 'suggest'
+          ? { ok: true, data: [{ value: 'Sable', label: 'Sable', hint: null, count: 1 }] }
+          : answerRest(route, p);
+      await open('?q=is%3Aodd');
+      await typeQuery('actor:sa');
+      await pause();
+      expect(requests).toEqual(['events?q=&limit=1', 'suggest?key=actor&q=sa']);
+      expect(options()).toHaveLength(1);
+      expect(text()).not.toContain('Blackout');
+    });
+  });
 });

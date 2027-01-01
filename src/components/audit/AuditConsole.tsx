@@ -5,11 +5,14 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowDownUp } from 'lucide-react';
 import { AuditDetailPanel } from '@/components/audit/AuditDetailPanel';
+import { AuditFacets } from '@/components/audit/AuditFacets';
+import { AuditQueryBar } from '@/components/audit/AuditQueryBar';
 import { AuditTable, type EditAuditQuery } from '@/components/audit/AuditTable';
 import { MAX_LOADED_ROWS, useAuditFeed, useAuditSummary } from '@/components/audit/useAuditData';
 import { Button } from '@/components/ui/button';
 import { groupAuditBursts } from '@/lib/map/auditBursts';
 import {
+  AUDIT_DEFAULT_QUERY,
   parseAuditQuery,
   parseAuditView,
   serializeAuditQuery,
@@ -41,10 +44,12 @@ function updateView(change: Partial<AuditView>, { replace = false } = {}) {
 const editQuery: EditAuditQuery = (edit) => {
   const { view } = parseAuditView(new URLSearchParams(window.location.search));
   const { query, errors } = parseAuditQuery(view.q);
-  // `query` lacks the parts with errors, so writing it back would delete them.
-  if (errors.length > 0) return;
   const edited = edit(query);
-  if (edited !== query) updateView({ q: serializeAuditQuery(edited) });
+  if (edited === query) return;
+  // `query` lacks the parts with errors, so they are put back. They stay last, where an
+  // unclosed quote has nothing to swallow.
+  const unread = errors.map(({ token }) => token);
+  updateView({ q: [serializeAuditQuery(edited), ...unread].filter(Boolean).join(' ') });
 };
 
 const openEvent = (event: string | null) => updateView({ event }, { replace: true });
@@ -57,6 +62,15 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
     return { view, query, errors: [...viewErrors, ...queryErrors] };
   }, [searchParams]);
   const isReadable = errors.length === 0;
+
+  // A view with an unreadable part is never requested: it would match more than was asked for.
+  const paramsFor = (change: Partial<AuditView>) =>
+    serializeAuditView({ ...view, ...PAGE_ONLY, ...change }).toString();
+  const feedParams = isReadable ? paramsFor({}) : null;
+  const feed = useAuditFeed(mapId, feedParams);
+  const summary = useAuditSummary(mapId, isReadable ? paramsFor({ sort: 'desc' }) : null);
+
+  const problems = [...errors, ...feed.refused];
 
   return (
     <div className="flex flex-col gap-3 text-[13px]">
@@ -80,24 +94,38 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
         )}
       </div>
 
-      {isReadable ? (
+      <AuditQueryBar
+        mapId={mapId}
+        query={query}
+        errors={problems}
+        rangeParams={paramsFor({ q: AUDIT_DEFAULT_QUERY, sort: 'desc' })}
+        actorsHidden={feed.actorsHidden}
+        onEditQuery={editQuery}
+        onClear={() => updateView({ q: '' })}
+      />
+      <AuditFacets query={query} facets={summary.data?.facets ?? null} onEditQuery={editQuery} />
+
+      {problems.length === 0 ? (
         <AuditLog
           mapId={mapId}
           view={view}
+          feedParams={feedParams}
+          feed={feed}
+          summary={summary}
           countsPilots={!query.filters.some((f) => f.key === 'actor')}
         />
       ) : (
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4">
-          <ul className="text-destructive">
-            {errors.map(({ token, message }, i) => (
-              <li key={i}>
-                <code className="break-all">{token}</code>: {message}
-              </li>
-            ))}
-          </ul>
-          <Link href={`/map/${mapId}/audit`} className="hover:underline">
-            Show the last 24 hours
-          </Link>
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card/50 py-9 text-muted-foreground">
+          <p>Events show here once the problem above is fixed.</p>
+          {!isReadable && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => updateView({ q: serializeAuditQuery(query) })}
+            >
+              Leave out what cannot be read
+            </Button>
+          )}
         </div>
       )}
     </div>
@@ -107,18 +135,19 @@ export function AuditConsole({ mapId, mapName }: AuditConsoleProps) {
 function AuditLog({
   mapId,
   view,
+  feedParams,
+  feed,
+  summary,
   countsPilots,
 }: {
   mapId: string;
   view: AuditView;
+  feedParams: string | null;
+  feed: ReturnType<typeof useAuditFeed>;
+  summary: ReturnType<typeof useAuditSummary>;
   /** The pilot count ignores `actor:` filters, so it is left out while one is set. */
   countsPilots: boolean;
 }) {
-  const feedParams = serializeAuditView({ ...view, ...PAGE_ONLY }).toString();
-  const summaryParams = serializeAuditView({ ...view, ...PAGE_ONLY, sort: 'desc' }).toString();
-  const feed = useAuditFeed(mapId, feedParams);
-  const summary = useAuditSummary(mapId, summaryParams);
-
   const { rows } = feed;
   const groups = useMemo(
     () => (view.group ? groupAuditBursts(rows) : rows.map((row) => [row])),
@@ -127,12 +156,6 @@ function AuditLog({
 
   return (
     <>
-      {feed.actorsHidden && (
-        <p className="rounded-lg border border-border bg-muted/30 px-4 py-2 text-muted-foreground">
-          Blackout is in effect. Who made each change is hidden until it lifts.
-        </p>
-      )}
-
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="text-muted-foreground">
           {summary.data ? (

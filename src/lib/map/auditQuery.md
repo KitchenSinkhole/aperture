@@ -24,6 +24,11 @@ Splits a query into `key:value` filters and free text. Never throws.
 
 ---
 
+### auditFilterBeingTyped(q: string): { key: AuditSuggestKey; typed: string; exclude: boolean; start: number } | null
+The `actor`, `system` or `sig` filter at the very end of a query string, its value possibly empty or in an unclosed quote. `start` is its position, including a leading `-`. Null when the text ends in anything else, a space included.
+
+---
+
 ### serializeAuditQuery(query: AuditQuery): string
 The canonical string: filters first, then free text, quoted only where needed. Parsing it gives the same `AuditQuery`.
 
@@ -31,6 +36,16 @@ The canonical string: filters first, then free text, quoted only where needed. P
 
 ### withAuditFilter(query: AuditQuery, filter: AuditFilter): AuditQuery
 The query with the filter added, replacing a filter on the same key and value with the opposite `exclude`. Returns the same object when the filter is already there.
+
+---
+
+### toggleAuditFilter(query: AuditQuery, filter: AuditFilter): AuditQuery
+The query without the filter if it has it, else the result of `withAuditFilter`.
+
+---
+
+### isSameFilter(a: AuditFilter, b: AuditFilter): boolean
+Whether two filters have the same key, exclusion and value, ignoring case.
 
 ---
 
@@ -83,3 +98,4 @@ Whether the text is a number that fits an event id (a Postgres `bigint`).
 - `AUDIT_DEFAULT_QUERY`: `-source:automation`.
 - `AUDIT_DEFAULT_PRESET`: `24h`.
 - `AUDIT_RANGE_PRESETS`: every preset, shortest first, `all` last.
+- `AUDIT_SUGGEST_KEYS`: the filter keys whose values the log can suggest.
