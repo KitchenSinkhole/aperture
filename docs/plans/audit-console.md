@@ -97,6 +97,7 @@ One query string, typed or built from chips.
 - The same key twice is OR. Different keys are AND. Exclusions are AND.
 - `actor` matches the account main or any of its characters. `system` matches any system in `system_ids` by name. For both, a value that is the whole name of a pilot or system in this map's log means only that one; any other value matches every name that contains it. `sig` matches a signature ID, whole or partial. `type` is a subject type. `action` is `added`, `changed` or `removed`. `field` is a canonical field key or its label. `source` is `pilot` or `automation`, automation meaning the event has no acting character.
 - An unknown key is an error shown under the bar, not silently treated as text. `is:` is reserved for the deferred flags and is unknown for now.
+- A query holds at most 20 different filters and words, 1000 characters together. Repeats count once. The API refuses a larger one with a 400.
 
 ### Time
 
@@ -117,8 +118,8 @@ All routes sit under `/api/map/[mapId]/audit/`, are read-only, and are gated by 
 |---|---|
 | `GET events` | one keyset page for the view plus `cursor` and `limit` (default 100, max 200): `{ rows, nextCursor, now, actorsHidden? }`. An `after` cursor returns only rows newer than it, for the live tail. `auditCursor` builds one from any row, or from an instant with id `0`. |
 | `GET events/[eventId]` | one event for the detail panel: `{ row, payload, audit, now, actorsHidden? }`, with its payload as stored and its `audit` extras |
-| `GET summary` | for the view: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots } }`. Each facet's counts are computed with that facet's own key left out of the filter. |
-| `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` (here the text typed so far, not a query) + the range: `[{ value, label, hint, count }]` |
+| `GET summary` | for the view: `{ total, bucketSeconds, buckets: [{ start, count, removed }], facets: { type, action, automation, pilots }, now, actorsHidden? }`. Each facet's counts are computed with that facet's own key left out of the filter: `type`, `action`, `source` for `automation` (a number of events) and `actor` for `pilots` (a number of different actors, null while actors are hidden). Buckets start at the range's start; an open end is `now`. |
+| `GET suggest` | `key` (`actor`, `system`, `sig`) + `q` (here the text typed so far, not a query) + the range: `[{ value, label, hint, count }]`, 10 at most, only values with events in the range. `count` is what `key:value` alone finds there, so it can exceed what the rest of the query leaves |
 | `GET trace` | the lifespan of `type` + `id`, see below |
 | `GET export` | the view as `format=csv` or `json`, 10,000 events at most |
 
@@ -222,35 +223,43 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 9 — Summary and suggestions
 **Mode:** Execute
-**Status:** todo
+**Status:** done — ff5f3a74
 **Goal:** `GET summary` and `GET suggest` serve the histogram, facet counts and typed-filter suggestions.
 **References:** `src/lib/map/auditFeed.md` (`readAuditRequest` reads the view, `auditConditions` selects its events; count a facet by passing it the query without that facet's key), `src/lib/map/auditQuery.md`
 **Touches:** `src/lib/map/auditSummary.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/summary/route.ts` (+ `.md`), `src/app/api/map/[mapId]/audit/suggest/route.ts` (+ `.md`), `src/lib/map/auditFeed.ts` (+ `.md`; its kind classification is private so far), `tests/integration/audit-summary.test.ts` (+ `.md`)
 **Done when:** integration tests show bucket counts summing to `total` and matching the feed for the same filters, each facet counted with its own key excluded, "All" bucketed from the map's first event, actor suggestions matching an alt's name to its main, and no actor suggestions while actors are hidden; a query is bounded for every route (repeated words count once, and one over a fixed size gets a 400), because each free-text word adds its own match and 300 short words over "All" took 17 s on 1.5 million events; a map viewer without `audit_view` gets a 403 from the audit routes; lint, typecheck and build pass.
 
+## Stage 9b — Broad system filters stay fast
+**Mode:** Execute
+**Status:** todo
+**Goal:** Every query the limits allow answers in about the time of an unfiltered one, whatever number of systems its `system:` filters match.
+**References:** `src/lib/map/auditFeed.md`, `src/lib/map/auditSummary.md`, `src/lib/map/auditQuery.md`, the Stage 9 notes
+**Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/lib/map/auditSummary.ts` (+ `.md`), `src/lib/map/auditQuery.ts` (+ `.md`; the instant bound), the existing audit test files for these modules
+**Done when:** on a synthetic map with about 2 million events and 2,000 `J1…` systems, `GET summary` and `GET events` over "All" for `system:j1`, `-system:j1` and the largest number of such filters the limits allow each take about two seconds or less (16 s and 14 s before this stage; an `exists (… unnest(system_ids) …)` rewrite was tried and does not help), with the figures recorded in `## Notes`; results are unchanged, shown by the existing suites plus a test that compares a broad `system:` filter and its exclusion with a plain evaluation; an instant past the year 9999 in UTC gets a 400, not an unhandled error; an account found through an alt's full name is not ranked below partial matches in the actor suggestions; lint, typecheck and build pass.
+
 ## Stage 10 — Audit page, table and detail panel
 **Mode:** Execute
 **Status:** todo
 **Goal:** `/map/<id>/audit` renders the feed for the view in its URL as a structured, burst-grouped table with a detail panel.
-**References:** `docs/plans/audit-console/Main.dc.html` (table, result line, detail panel), `src/app/(app)/map/[[...slug]]/page.md`, `src/lib/auth/rights.md`, `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`
+**References:** `docs/plans/audit-console/Main.dc.html` (table, result line, detail panel), `src/app/(app)/map/[[...slug]]/page.md`, `src/lib/auth/rights.md`, `src/lib/map/auditQuery.md`, `src/lib/map/auditDescribe.md`, `src/lib/map/auditSummary.md` (the result line's total and removals; it has no split of removals by pilots, and `pilots` ignores `actor:` filters, so leave it out while one is set)
 **Touches:** the page file for the route (+ `.md`), `src/components/audit/AuditConsole.tsx`, `AuditTable.tsx`, `AuditDetailPanel.tsx` (+ companions), `tests/unit/audit-bursts.test.ts` (+ `.md`)
-**Done when:** the route builds and resolves beside the map's optional catch-all route; a viewer without `audit_view` gets the not-found state; a unit test covers burst grouping (same actor, kind and first system, each within 2 s of the last, three or more) across a page boundary and in both sort directions; rows load on scroll in both sort directions; the EVE/Local switch, sort, "Group bursts" and the open event round-trip through the URL; clicking an actor, system or signature chip adds that filter to `q`; long values (intel, note bodies) are clamped in the table and whole in the detail panel; lint, typecheck and build pass.
+**Done when:** the route builds and resolves beside the map's optional catch-all route; a viewer without `audit_view` gets the not-found state; a unit test covers burst grouping (same actor, kind and first system, each within 2 s of the last, three or more) across a page boundary and in both sort directions; rows load on scroll in both sort directions and do not wait for `GET summary`; the EVE/Local switch, sort, "Group bursts" and the open event round-trip through the URL; clicking an actor, system or signature chip adds that filter to `q`; long values (intel, note bodies) are clamped in the table and whole in the detail panel; lint, typecheck and build pass.
 
 ## Stage 11 — Query bar and facets
 **Mode:** Execute
 **Status:** todo
 **Goal:** The query bar and facet row edit the query, with suggestions and counts.
-**References:** `docs/plans/audit-console/Main.dc.html` (query bar, facet row), `Controls.dc.html` (suggestions panel), `src/lib/map/auditQuery.md`, `src/components/audit/AuditConsole.md`
+**References:** `docs/plans/audit-console/Main.dc.html` (query bar, facet row), `Controls.dc.html` (suggestions panel), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`
 **Touches:** `src/components/audit/AuditQueryBar.tsx`, `AuditFacets.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
-**Done when:** typed filters become removable chips and round-trip through the URL; exclusions render distinctly; an unknown key shows its error under the bar and sends no request; Type and Action facets and "Hide automation" toggle their filters and show counts from `GET summary`; suggestions appear for `actor:`, `system:` and `sig:`; while actors are hidden the bar says actor filters are unavailable; lint, typecheck and build pass.
+**Done when:** typed filters become removable chips and round-trip through the URL; exclusions render distinctly; an unknown key shows its error under the bar and sends no request; the errors of a 400, which is how a query that is too large is reported, show in the same place; Type and Action facets and "Hide automation" toggle their filters and show counts from `GET summary`; suggestions appear for `actor:`, `system:` and `sig:`; while actors are hidden the bar says actor filters are unavailable; lint, typecheck and build pass.
 
 ## Stage 12 — Time controls
 **Mode:** Execute
 **Status:** todo
 **Goal:** Presets, the histogram, the custom range picker and "around a moment" set the range.
-**References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/components/audit/AuditConsole.md`
+**References:** `docs/plans/audit-console/Main.dc.html` (time card), `Controls.dc.html` (range picker), `src/lib/map/auditQuery.md`, `src/lib/map/auditSummary.md`, `src/components/audit/AuditConsole.md`
 **Touches:** `src/components/audit/AuditTimeControls.tsx`, `AuditHistogram.tsx`, `AuditRangePicker.tsx` (+ companions), `src/components/audit/AuditConsole.tsx` (+ `.md`)
-**Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms to exactly the events that bar counts, and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
+**Done when:** the nine presets and a custom range round-trip through the URL; the picker reads and shows times in the selected zone, to the second; clicking a histogram bar zooms to exactly the events that bar counts (from its `start` to 1 ms before the next, cut off at the range's `to`, or the response's `now` for a preset, because the last bar can reach past it), and "Reset zoom" restores the preset; "Show ±5 min around this" in the detail panel clears the filters and sets the range; a unit test covers zone conversion for a custom range across a DST change; lint, typecheck and build pass.
 
 ## Stage 13 — Live tail and retiring the dialog
 **Mode:** Execute
@@ -354,3 +363,6 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 7 review, for Stages 10 and 11: build `field:` chips from `change.key`, not `change.label`, since some labels shown in a row (a single map toggle, `bubble at <system>`) are not canonical. Skip empty values when building a filter: `actor:` with no value is a parse error. `-"two words"` is read as literal text, not as an exclusion.
 - Stage 8, for Stage 13: an event's time is taken just before its transaction commits, so a slower one can appear with an earlier time than one already shown, and a strict `after` the newest row misses it for good. Start `after` some seconds before the newest row and drop the ids already in the list.
 - Stage 8: on a synthetic map with 1.5 million events, first pages over "All" took under 40 ms for most searches that found something (about 190 ms for `type:map` with three matches). A type, action or field that occurs nowhere on the map took 0.1 to 1.4 s, because the whole history is read. Prod was not measured.
+- Stage 9: on a synthetic map with 2 million events in a local container, `GET summary` over "All" took 0.9 to 1.5 s, 30 days about 0.2 s and 24 hours under 0.1 s. On one with 1.5 million events, 2,000 systems all named `J1…` and 26,000 signature IDs, suggestions over "All" took 0.2 to 0.3 s for `system:` with nothing, `j` or `j1` typed, and 0.5 to 0.7 s for `sig:` while the text still matches most IDs, so debounce them in Stage 11. Prod was not measured.
+- Stage 9: a freshly migrated throwaway database has no `ap_instance` row, and `blackout-attribution` fails there because it only updates that row. Insert one with `id = 1` first.
+- Stage 9: run in parallel on a throwaway container, `audit-feed` can time out in `beforeAll` (36 tests skipped). Commits took 300 to 750 ms there and the hook makes dozens in a row; nothing waits on a lock. `alter system set fsync = off` plus `select pg_reload_conf()` in that container fixes it and makes the suites about three times faster.

@@ -12,7 +12,12 @@ Events from before the audit columns existed are found by system, field and text
 ---
 
 ### readAuditRequest(params, now): { ok: true; request } | { ok: false; errors }
-Reads `q`, the range and `sort` from URL parameters into `{ query, from, to, sort }`, with presets counted back from `now`. Any parameter or query part that cannot be read, or a query Postgres cannot hold, gives `errors` and no request.
+Reads `q`, the range and `sort` from URL parameters into `{ query, from, to, sort }`, with presets counted back from `now`. Any parameter or query part that cannot be read, or a query `auditTextError` refuses, gives `errors` and no request. Repeated terms are dropped, compared without case, and more than 20 different ones are an error.
+
+---
+
+### auditTextError(texts: string[]): AuditQueryError | null
+Why the texts of one request cannot be searched for: together longer than 1000 characters, or holding a character Postgres text cannot. Null when they can.
 
 ---
 
@@ -21,7 +26,7 @@ Conditions on `ap_map_event` that, ANDed, select exactly the events the log show
 
 - The same key twice is OR; different keys, exclusions and words are AND. An exclusion keeps rows that lack the field it tests.
 - `from` and `to` are both inclusive. Events are stored to the millisecond.
-- `actor` and `system` mean the one whose whole name is given if there is one, else every name containing the value.
+- `actor` and `system` mean the one whose whole name is given if this map's log has one, else every name containing the value. An account is in the log if any of its characters has an event there, at any time.
 - `actor` covers all characters of the matched accounts, by their accounts as of now.
 - `sig` matches whole or partial IDs on signature events only.
 - A word matches the search text, or the acting character's or its main's name.
@@ -39,6 +44,15 @@ One page for a selection plus `sort`, `limit`, `cursor` and `after`. Pages on `(
 
 ### readAuditEvent({ mapId, eventId, hideActors }): Promise<AuditLogEvent | null>
 One event as a row, with its payload as stored and its `audit` extras. Null when the map has no such event or it is a canvas drag. With actors hidden, payload keys that name a character are dropped at any depth, and jumps lose their pilot id.
+
+---
+
+### SQL helpers
+Shared with `auditSummary.ts`:
+- `KIND_CLASS`: the subject type and action each event kind files under. A `map.delete` counts as `removed` here even when it is a restore.
+- `isRestoringDelete`: condition for a `map.delete` that undoes one, whose action is `changed`.
+- `isOneOf(column, ids)`: the column equals one of the ids.
+- `contains(column, lowerCased)`: case-insensitive substring match, with no wildcards.
 
 ---
 

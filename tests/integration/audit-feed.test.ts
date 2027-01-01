@@ -66,10 +66,15 @@ const MAP_NAME = 'Audit Feed Test Map';
 const MAIN = 98108011n;
 const ALT = 98108012n;
 const OTHER = 98108013n;
-const CHARACTERS = [MAIN, ALT, OTHER];
+const IDLE_ALT = 98108014n;
+const OUTSIDER = 98108015n;
+const CHARACTERS = [MAIN, ALT, OTHER, IDLE_ALT, OUTSIDER];
 const MAIN_NAME = 'Sable Feedtest';
 const ALT_NAME = 'Vex Feedtest';
 const OTHER_NAME = 'Sable Feedtest Junior';
+// Each is part of other pilots' names. The alt's account is in the log, the outsider's is not.
+const IDLE_ALT_NAME = 'Feedtest';
+const OUTSIDER_NAME = 'Sable';
 
 const T0 = Date.UTC(2026, 11, 5, 12);
 const at = (second: number) => new Date(T0 + second * 1000);
@@ -446,7 +451,10 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
       { id: SYSTEM_C, constellationId: CONSTELLATION, name: NAME_C, security: 'C5' },
     ]);
 
-    const [owner, other] = await db.insert(apUser).values([{}, {}]).returning({ id: apUser.id });
+    const [owner, other, outsider] = await db
+      .insert(apUser)
+      .values([{}, {}, {}])
+      .returning({ id: apUser.id });
     accounts.owner = owner!.id;
     accounts.other = other!.id;
     await db
@@ -455,6 +463,8 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
         mkChar(MAIN, accounts.owner, MAIN_NAME),
         mkChar(ALT, accounts.owner, ALT_NAME),
         mkChar(OTHER, accounts.other, OTHER_NAME),
+        mkChar(IDLE_ALT, accounts.other, IDLE_ALT_NAME),
+        mkChar(OUTSIDER, outsider!.id, OUTSIDER_NAME),
       ]);
     await db.update(apUser).set({ mainCharacterId: MAIN }).where(eq(apUser.id, accounts.owner));
     await db.update(apUser).set({ mainCharacterId: OTHER }).where(eq(apUser.id, accounts.other));
@@ -506,6 +516,22 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
         .returning({ id: apMapEvent.id });
       ids[name] = row!.id.toString();
     }
+    // Neither a drag nor an event on another map puts the outsider in this log.
+    const byOutsider = { characterId: OUTSIDER, occurredAt: at(3) };
+    await db.insert(apMapEvent).values([
+      {
+        ...byOutsider,
+        mapId,
+        kind: 'system.updated',
+        payload: { kind: 'system.updated', eventId: 1, id: a, positionX: 6, positionY: 6 },
+      },
+      {
+        ...byOutsider,
+        mapId: otherMapId,
+        kind: 'map.restore',
+        payload: { kind: 'map.restore', eventId: 1, id: '1' },
+      },
+    ]);
     await runAuditBackfill({ mapIds: [mapId] });
   });
 
@@ -604,6 +630,17 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
       // A part of a name finds every account it fits.
       expect(await find('actor:sable')).toEqual(await find('source:pilot'));
       expect(await find('actor:nobody')).toEqual([]);
+    });
+
+    it('takes a whole pilot name only from accounts in the log of the map', async () => {
+      const pilots = await find('source:pilot');
+      // A pilot called exactly "Sable" exists, but not in this log.
+      expect(await find(`actor:${OUTSIDER_NAME}`)).toEqual(pilots);
+      expect(await find(`-actor:${OUTSIDER_NAME}`)).toEqual(await find('source:automation'));
+      // An alt that never acted still means its account, and only that one.
+      const byOther = await find(`actor:"${OTHER_NAME}"`);
+      expect(byOther.length).toBeLessThan(pilots.length);
+      expect(await find(`actor:${IDLE_ALT_NAME}`)).toEqual(byOther);
     });
 
     it('finds a pilot in free text by main and by acting name', async () => {

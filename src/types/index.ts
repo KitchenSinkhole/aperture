@@ -1447,6 +1447,47 @@ export type AuditLogEvent = {
   audit: (Omit<AuditExtras, 'jumps'> & { jumps?: AuditLogJump[] }) | null;
 };
 
+// Audit console summary and suggestions (src/lib/map/auditSummary.ts).
+
+export type AuditBucket = {
+  /** ISO instant the bucket starts at; the next one starts `bucketSeconds` later. */
+  start: string;
+  count: number;
+  /** How many of `count` are removals. */
+  removed: number;
+};
+
+/** Counts over every event of a view. */
+export type AuditSummary = {
+  total: number;
+  bucketSeconds: number;
+  /** Oldest first, without gaps. */
+  buckets: AuditBucket[];
+  /** Each counted as if the view had no filter on that facet's own key. */
+  facets: {
+    type: Record<AuditSubjectType, number>;
+    action: Record<AuditAction, number>;
+    /** Events without an acting character. */
+    automation: number;
+    /** Different actors, each account counted once; null while actors are hidden. */
+    pilots: number | null;
+  };
+};
+
+/** The filter keys whose values the log can suggest. */
+export type AuditSuggestKey = Extract<AuditFilterKey, 'actor' | 'system' | 'sig'>;
+
+/** One value for a filter that is being typed. */
+export type AuditSuggestion = {
+  /** The filter value that selects it. */
+  value: string;
+  label: string;
+  /** What tells it apart from, or explains it among, the others. */
+  hint: string | null;
+  /** Events in the range that the filter finds. */
+  count: number;
+};
+
 // ESI client decoded-response types.
 export type {
   EsiStatus,

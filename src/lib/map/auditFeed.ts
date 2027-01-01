@@ -63,6 +63,36 @@ export interface AuditSelection {
 export type AuditRequest = Pick<AuditSelection, 'query' | 'from' | 'to'> & Pick<AuditView, 'sort'>;
 
 /**
+ * Each distinct term is matched against every event in the range or looked up by name,
+ * so these two limits bound what one request can cost.
+ */
+const MAX_TERMS = 20;
+const MAX_TERMS_LENGTH = 1000;
+
+/** Why these texts, together one request, cannot be searched for, or null when they can. */
+export function auditTextError(texts: string[]): AuditQueryError | null {
+  if (texts.some((text) => text.includes('\0'))) {
+    // Postgres text cannot hold it, so it could only fail.
+    return { token: 'q', message: 'The query contains a character that cannot be searched.' };
+  }
+  if (texts.reduce((sum, text) => sum + text.length, 0) > MAX_TERMS_LENGTH) {
+    return { token: 'q', message: `Use at most ${MAX_TERMS_LENGTH} characters.` };
+  }
+  return null;
+}
+
+/** The query without repeats, which cost as much as new terms and change nothing. */
+function distinctTerms({ filters, text }: AuditQuery): AuditQuery {
+  const distinct = <T>(items: T[], identity: (item: T) => string): T[] => [
+    ...new Map(items.map((item) => [identity(item), item])).values(),
+  ];
+  return {
+    filters: distinct(filters, (f) => `${f.exclude}:${f.key}:${f.value.toLowerCase()}`),
+    text: distinct(text, (word) => word.toLowerCase()),
+  };
+}
+
+/**
  * Read the view a request asks for, with presets counted back from `now`. Any part
  * that cannot be read is an error, and then there is no view to run.
  */
@@ -71,11 +101,14 @@ export function readAuditRequest(
   now: Date,
 ): { ok: true; request: AuditRequest } | { ok: false; errors: AuditQueryError[] } {
   const { view, errors: viewErrors } = parseAuditView(params);
-  const { query, errors: queryErrors } = parseAuditQuery(view.q);
+  const { query: written, errors: queryErrors } = parseAuditQuery(view.q);
   const errors = [...viewErrors, ...queryErrors];
-  if (view.q.includes('\0')) {
-    // Postgres text cannot hold it, so it could only fail.
-    errors.push({ token: 'q', message: 'The query contains a character that cannot be searched.' });
+  const query = distinctTerms(written);
+  const terms = [...query.filters.map((filter) => filter.value), ...query.text];
+  const textError = auditTextError(terms);
+  if (textError) errors.push(textError);
+  if (terms.length > MAX_TERMS) {
+    errors.push({ token: 'q', message: `Use at most ${MAX_TERMS} different filters and words.` });
   }
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, request: { query, ...auditRangeBounds(view.range, now), sort: view.sort } };
@@ -85,7 +118,7 @@ export function readAuditRequest(
  * What each kind files under. `describeAuditEvent` says the same of every event it can
  * read; this is for filtering in SQL and for the events it cannot.
  */
-const KIND_CLASS: Record<MapEventKind, { type: AuditSubjectType; action: AuditAction }> = {
+export const KIND_CLASS: Record<MapEventKind, { type: AuditSubjectType; action: AuditAction }> = {
   'system.added': { type: 'system', action: 'added' },
   'system.removed': { type: 'system', action: 'removed' },
   'system.updated': { type: 'system', action: 'changed' },
@@ -117,7 +150,7 @@ const KIND_CLASS: Record<MapEventKind, { type: AuditSubjectType; action: AuditAc
 };
 const KINDS = Object.keys(KIND_CLASS) as MapEventKind[];
 
-const isRestoringDelete = sql`(${apMapEvent.kind} = 'map.delete' and ${apMapEvent.payload} ->> 'deletedAt' is null)`;
+export const isRestoringDelete = sql`(${apMapEvent.kind} = 'map.delete' and ${apMapEvent.payload} ->> 'deletedAt' is null)`;
 
 function actionCondition(action: AuditAction): SQL {
   const ofKind = inArray(
@@ -129,10 +162,10 @@ function actionCondition(action: AuditAction): SQL {
   return ofKind;
 }
 
-const isOneOf = (column: SQLWrapper, ids: bigint[]): SQL =>
+export const isOneOf = (column: SQLWrapper, ids: bigint[]): SQL =>
   sql`${column} = any(${sql.param(ids.map(String))}::bigint[])`;
 
-const contains = (column: SQLWrapper, lowerCased: string): SQL =>
+export const contains = (column: SQLWrapper, lowerCased: string): SQL =>
   sql`strpos(lower(${column}), ${lowerCased}) > 0`;
 
 /** `LIKE` rather than `strpos`, because only `LIKE` can use the trigram index. */
@@ -149,15 +182,39 @@ function wholeElsePartial<T extends { name: string }>(rows: T[], lowerCased: str
   return whole.length > 0 ? whole : rows;
 }
 
-/** Every character of the accounts that have, or are shown under, a character of this name. */
-async function accountCharacterIds(lowerCased: string): Promise<bigint[]> {
-  const named = wholeElsePartial(
-    await db
-      .select({ id: apCharacter.id, userId: apCharacter.userId, name: apCharacter.name })
-      .from(apCharacter)
-      .where(contains(apCharacter.name, lowerCased)),
-    lowerCased,
-  );
+/**
+ * Every character of the accounts this name selects. A whole name counts only if its
+ * account is in the map's log, so that a pilot who never acted there hides no one.
+ */
+async function accountCharacterIds(mapId: bigint, lowerCased: string): Promise<bigint[]> {
+  const named = await db
+    .select({ id: apCharacter.id, userId: apCharacter.userId, name: apCharacter.name })
+    .from(apCharacter)
+    .where(contains(apCharacter.name, lowerCased));
+  const preferred = wholeElsePartial(named, lowerCased);
+  const ids = await sameAccountIds(preferred);
+  if (preferred.length === named.length || (await haveActed(mapId, ids))) return ids;
+  return sameAccountIds(named);
+}
+
+/** Whether the log of the map shows an event by any of these characters, at any time. */
+async function haveActed(mapId: bigint, characterIds: bigint[]): Promise<boolean> {
+  const found = await db
+    .select({ id: apMapEvent.id })
+    .from(apMapEvent)
+    .where(
+      and(
+        eq(apMapEvent.mapId, mapId),
+        isOneOf(apMapEvent.characterId, characterIds),
+        sql`not ${isPositionOnlyEvent}`,
+      ),
+    )
+    .limit(1);
+  return found.length > 0;
+}
+
+/** Every character of the accounts that have, or are shown under, one of these. */
+async function sameAccountIds(named: { id: bigint; userId: number }[]): Promise<bigint[]> {
   if (named.length === 0) return [];
   const rows = await db
     .select({ id: apCharacter.id })
@@ -201,7 +258,10 @@ async function namedMapSystems(mapId: bigint, lowerCased: string): Promise<bigin
 async function filterCondition(mapId: bigint, filter: AuditFilter): Promise<SQL> {
   switch (filter.key) {
     case 'actor':
-      return isOneOf(apMapEvent.characterId, await accountCharacterIds(filter.value.toLowerCase()));
+      return isOneOf(
+        apMapEvent.characterId,
+        await accountCharacterIds(mapId, filter.value.toLowerCase()),
+      );
     case 'system': {
       const ids = await namedMapSystems(mapId, filter.value.toLowerCase());
       return sql`${apMapEvent.systemIds} && ${sql.param(ids.map(String))}::bigint[]`;

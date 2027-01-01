@@ -3,12 +3,12 @@
 **Purpose:** Proves the audit log's event routes find, order, page and redact events as the query grammar and Blackout specify.
 **File:** `tests/integration/audit-feed.test.ts`
 
-Gated on `RUN_DB_TESTS=1`. Seeds two accounts (one with an alt), a synthetic region, constellation and three systems, two throwaway maps and one event of every kind, inserted newest first so ids run against time, then fills the audit columns with `runAuditBackfill`. Calls the route handlers with a mocked session and a mocked `getBlackoutStatus`, so it neither reads nor sets the instance's Blackout switch.
+Gated on `RUN_DB_TESTS=1`. Seeds two accounts with alts and a pilot who is not in the log, a synthetic region, constellation and three systems, two throwaway maps and one event of every kind, inserted newest first so ids run against time, then fills the audit columns with `runAuditBackfill`. Calls the route handlers with a mocked session and a mocked `getBlackoutStatus`, so it neither reads nor sets the instance's Blackout switch.
 
 ### Covers
 - A row's descriptor, actor roll-up and source; a canvas drag is absent from the list and the detail route.
 - System names, wormhole types, changed values, field labels, signature IDs and pilot names find their rows; `%`, `_` and `\` are literal.
-- `actor:` matches through any character of the account; a whole name wins over a partial one for `actor:` and `system:`.
+- `actor:` matches through any character of the account; a whole name wins over a partial one for `actor:` and `system:`, for a pilot only if the account is in the map's log.
 - Repeated keys, different keys and exclusions combine as specified. `type:` and `action:` agree with what each row shows for every kind.
 - Both sort directions page without gaps or repeats across events of the same instant; `after` returns only newer rows, also in several pages.
 - Range ends are inclusive; no parameters means the last 24 hours without automation.
