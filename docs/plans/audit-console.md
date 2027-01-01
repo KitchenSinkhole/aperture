@@ -185,7 +185,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 6 — Backfill
 **Mode:** Execute
-**Status:** todo
+**Status:** blocked — both repair passes used, one small defect left: `isStrayRally` and `isPositionOnlyEvent` (`src/lib/map/storedMapEvent.ts`) also drop a non-null `rallyAt` sent beside another field, so the next rally edit gets a false `audit.prev.rally`. Fix: treat only a null `rallyAt` as stray, and correct the rally note
 **Goal:** A re-runnable script fills the new columns for events written before Stages 2 and 3, including previous values folded from each subject's history.
 **References:** `src/lib/map/auditDescribe.md`, `src/db/schema/ap/map_event.md`, `scripts/sde-bootstrap.md` (script conventions)
 **Touches:** `scripts/audit-backfill.ts` (+ `.md`), `package.json` (an `audit:backfill` script), `tests/integration/audit-backfill.test.ts` (+ `.md`)
