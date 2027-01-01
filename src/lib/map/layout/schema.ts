@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import type { PanelId, StoredMapLayout } from '@/types';
-import { PANELS } from './panels';
+import { ALL_PANEL_IDS } from './panels';
 
 // System boundary: the layout config is user-supplied JSON (posted by the grid's
 // debounced save) before it lands in `ap_user.map_layout`. Validate the whole
 // shape with bounded numeric ranges; unknown item keys (RGL's `static`, `moved`,
 // `maxW`, …) are stripped — only the minimal geometry is persisted.
 
-const panelId = z.enum(PANELS.map((p) => p.id) as [PanelId, ...PanelId[]]);
+const panelId = z.enum(ALL_PANEL_IDS as [PanelId, ...PanelId[]]);
 
 const COORD = z.number().int().min(0).max(1000);
 const SPAN = z.number().int().min(1).max(1000);

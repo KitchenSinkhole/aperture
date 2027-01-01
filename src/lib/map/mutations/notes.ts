@@ -1,8 +1,10 @@
 import 'server-only';
-import { and, eq, type InferInsertModel } from 'drizzle-orm';
-import { apCharacter, apMapNote, mapNoteSeverity } from '@/db/schema';
+import { and, count, eq, type InferInsertModel } from 'drizzle-orm';
+import { apCharacter, apMap, apMapNote, mapNoteSeverity } from '@/db/schema';
+import { apertureConfig } from '../../../../aperture.config';
 import { commitMapEvent, type ActionResult, type Tx } from './core';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
+import type { AuditPrev } from '@/types';
 
 /**
  * Note-level map mutations. Each is exactly one `commitMapEvent` call (one
@@ -23,6 +25,8 @@ export type CreateNoteInput = {
   severity: NoteSeverity;
   positionX: number;
   positionY: number;
+  locked?: boolean;
+  tx?: Tx;
 };
 
 /** Fields a client may change on a note. Omitted keys are left untouched. */
@@ -49,6 +53,37 @@ export type DeleteNoteInput = {
   characterId: bigint | null;
 };
 
+/**
+ * Current values of the audited fields `patch` is about to replace. Takes the row
+ * lock the update takes anyway, so no concurrent edit can land in between. A drag
+ * replaces none of them and reads nothing.
+ */
+async function readPreviousValues(tx: Tx, input: UpdateNoteInput): Promise<AuditPrev> {
+  const { patch } = input;
+  const prev: AuditPrev = {};
+  if (Object.keys(patch).every((key) => key === 'positionX' || key === 'positionY')) return prev;
+
+  const [cur] = await tx
+    .select({
+      title: apMapNote.title,
+      content: apMapNote.content,
+      severity: apMapNote.severity,
+      locked: apMapNote.locked,
+    })
+    .from(apMapNote)
+    .where(and(eq(apMapNote.id, input.noteId), eq(apMapNote.mapId, input.mapId)))
+    .for('no key update');
+  if (!cur) throw new Error('Note not found on map.');
+
+  // The title rides every `note.updated`, so a recorded previous title is what
+  // tells a reader the note was renamed.
+  if (patch.title !== undefined && patch.title !== cur.title) prev.title = cur.title;
+  if ('content' in patch) prev.body = cur.content;
+  if ('severity' in patch) prev.severity = cur.severity;
+  if ('locked' in patch) prev.locked = cur.locked;
+  return prev;
+}
+
 /** Resolve an acting character's name for the denormalized attribution payload. */
 async function resolveCharacterName(tx: Tx, characterId: bigint | null): Promise<string | null> {
   if (characterId === null) return null;
@@ -69,7 +104,26 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.created',
+    tx: input.tx,
     mutate: async (tx) => {
+      // Serialise creates per map so two concurrent ones can't both pass the
+      // count at the ceiling. NO KEY UPDATE doesn't block other mutations' FK
+      // inserts against the map row.
+      await tx
+        .select({ id: apMap.id })
+        .from(apMap)
+        .where(eq(apMap.id, input.mapId))
+        .for('no key update');
+      const [existing] = await tx
+        .select({ n: count() })
+        .from(apMapNote)
+        .where(eq(apMapNote.mapId, input.mapId));
+      if (existing!.n >= apertureConfig.MAX_NOTES_PER_MAP) {
+        throw new Error(
+          `This map already has the maximum of ${apertureConfig.MAX_NOTES_PER_MAP} notes.`,
+        );
+      }
+
       const now = new Date();
       const [note] = await tx
         .insert(apMapNote)
@@ -78,6 +132,7 @@ export function createNote(input: CreateNoteInput): Promise<ActionResult<MapEven
           title: input.title,
           content: input.content,
           severity: input.severity,
+          locked: input.locked ?? false,
           positionX: input.positionX,
           positionY: input.positionY,
           createdByCharacterId: input.characterId,
@@ -120,8 +175,10 @@ export function updateNote(input: UpdateNoteInput): Promise<ActionResult<MapEven
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'note.updated',
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const { patch } = input;
+      audit.prev = await readPreviousValues(tx, input);
+
       const set: Partial<InferInsertModel<typeof apMapNote>> = {
         updatedAt: new Date(),
         lastEditedByCharacterId: input.characterId,

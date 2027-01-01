@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import {
   Background,
   ConnectionMode,
@@ -41,7 +42,7 @@ import type {
 } from '@/types';
 import type { SystemStatsSummary } from '@/lib/map/stats';
 import type { SystemIntelSummary } from '@/lib/map/intel';
-import { applyEvent } from '@/lib/map/applyEvent';
+import { applyCommittedEolFields, applyEvent } from '@/lib/map/applyEvent';
 import {
   GRID_SIZE,
   MANUAL_SLOT,
@@ -89,10 +90,14 @@ import {
   useRealtimeEvents,
   useReconnectResync,
 } from '@/lib/realtime/useRealtime';
+import { HeatmapControl } from '@/components/map/HeatmapControl';
+import { HeatmapLayer } from '@/components/map/HeatmapLayer';
+import { useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { RoutePlannerModule } from '@/components/sidebar/RoutePlannerModule';
 import { KillStatsModule } from '@/components/sidebar/KillStatsModule';
 import { SystemGraphModule } from '@/components/sidebar/SystemGraphModule';
 import { SystemKillboardModule } from '@/components/sidebar/SystemKillboardModule';
+import { BookmarkModule } from '@/components/sidebar/BookmarkModule';
 import { TagsModule } from '@/components/sidebar/TagsModule';
 import { TheraModule } from '@/components/sidebar/TheraModule';
 import { IntelModule } from '@/components/sidebar/IntelModule';
@@ -115,7 +120,7 @@ import {
   User,
 } from 'lucide-react';
 import { Tooltip } from '@base-ui/react/tooltip';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -140,7 +145,6 @@ import { SoundToolbarButton } from './SoundToolbarButton';
 import { SystemOverlayButton } from './SystemOverlayButton';
 import { MapShareIndicator } from './MapShareIndicator';
 import { MapSettingsDialog } from '@/components/dialogs/MapSettingsDialog';
-import { MapAuditDialog } from '@/components/map/manage/MapAuditDialog';
 import { SignatureSearchModule } from '@/components/sidebar/SignatureSearchModule';
 import { AddSystemDialog } from './AddSystemDialog';
 import { ConnectionEdge, type ConnectionEdgeData } from './ConnectionEdge';
@@ -149,6 +153,8 @@ import { MapActiveCharProvider, useMapActiveChar } from './MapActiveCharContext'
 import { MapSignatureIndicatorProvider } from './MapSignatureIndicatorContext';
 import { SignaturePasteHotkey } from './SignaturePasteHotkey';
 import { TransitSignaturePrompt } from './TransitSignaturePrompt';
+import { BookmarkTransitBridge, useBookmarkTransit } from './BookmarkTransitBridge';
+import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import { MapTravelProvider, TravelBridge } from './MapTravelContext';
 import { MapUnderglowProvider } from './MapUnderglowContext';
 import { MapUnderglowBridge } from './MapUnderglowBridge';
@@ -169,6 +175,7 @@ import {
   PANELS,
   PANEL_COLS,
   PANEL_MIN,
+  UNOFFERED_PANEL_IDS,
   dedupeGroups,
   ensurePanelsPlaced,
   migrateLayout,
@@ -388,7 +395,6 @@ export function MapCanvas({
   const [disconnectedPreview, setDisconnectedPreview] = useState<{ count: number } | null>(null);
   const [mapInfoOpen, setMapInfoOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [auditOpen, setAuditOpen] = useState(false);
   const [addSystemOpen, setAddSystemOpen] = useState(false);
   const [sigSearchFilters, setSigSearchFilters] = useState<SigSearchFilters>({
     name: '',
@@ -398,6 +404,7 @@ export function MapCanvas({
     includeAnomalies: true,
     includeSignatures: true,
     activity: null,
+    inChain: false,
   });
   const [flashSigId, setFlashSigId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -408,6 +415,7 @@ export function MapCanvas({
   // direct scanner paste also removes missing sigs, then disarms itself.
   const [lazyDeleteSigs, setLazyDeleteSigs] = useState(false);
   const [viewData, setViewData] = useState<MapViewData>(data);
+  const [heatmap, setHeatmap] = useMapHeatmap();
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
   // Captured via ReactFlow's onInit so the manual-add flow can place new nodes
@@ -906,6 +914,18 @@ export function MapCanvas({
     flashTimer.current = setTimeout(() => setFlashSigId(null), 3000);
   }, []);
 
+  // The wormhole the viewer's own pilots most recently crossed, for the
+  // Bookmarks panel. Owned here (never unmounted) so a transit that happens
+  // while that panel is tabbed away or hidden is still captured; the traversal
+  // subscription itself is wired by `BookmarkTransitBridge` below, which sits
+  // inside `MapPresenceProvider`.
+  const { transit: bookmarkTransit, onTraversal: onBookmarkTraversal } = useBookmarkTransit({
+    systems: viewData.systems,
+    connections: viewData.connections,
+    homeMapSystemId: viewData.map.homeMapSystemId,
+    viewerCharacters,
+  });
+
   useMapSubscription(Number(data.map.id));
 
   // ---- Realtime apply (with dedupe of our own optimistic echoes) ----------
@@ -993,9 +1013,9 @@ export function MapCanvas({
       run: () => Promise<
         { ok: true; data: MapEventPayload; eventId: number } | { ok: false; error: string }
       >,
-      // Runs once the server has committed, for the side effects a rollback
-      // could not undo.
-      onCommitted?: () => void,
+      // Runs once the server has committed, with the committed payload, for the
+      // side effects a rollback could not undo.
+      onCommitted?: (committed: MapEventPayload) => void,
     ) => {
       let snapshot: MapViewData | null = null;
       setViewData((prev) => {
@@ -1005,7 +1025,7 @@ export function MapCanvas({
       const result = await run();
       if (result.ok) {
         appliedEventIds.current.add(result.eventId);
-        onCommitted?.();
+        onCommitted?.(result.data);
       } else if (snapshot) {
         // Immediate rollback for responsiveness; resync reconciles deeper drift.
         setViewData(snapshot);
@@ -1519,7 +1539,11 @@ export function MapCanvas({
         id: connectionId,
         ...patch,
       };
-      runOptimistic(opt, () => updateConnectionOnServer({ mapId, connectionId, patch }));
+      runOptimistic(
+        opt,
+        () => updateConnectionOnServer({ mapId, connectionId, patch }),
+        (committed) => setViewData((prev) => applyCommittedEolFields(prev, committed)),
+      );
     },
     [mapId, runOptimistic],
   );
@@ -1991,8 +2015,11 @@ export function MapCanvas({
   // One grid cell per group in the active breakpoint whose members aren't all
   // hidden. `layout.groups[breakpoint]` may be undefined before the first
   // breakpoint report resolves against a hand-authored blob.
+  // Panels this deployment doesn't offer render as hidden without leaving the
+  // stored layout, so the user's arrangement survives a build that lacks them.
+  const renderHidden = [...layout.hidden, ...UNOFFERED_PANEL_IDS];
   const visibleGroups = (layout.groups[breakpoint] ?? []).filter((g) =>
-    g.members.some((m) => !layout.hidden.includes(m)),
+    g.members.some((m) => !renderHidden.includes(m)),
   );
 
   // The JSX for one panel's body. The canvas keeps its own positioned wrapper
@@ -2006,30 +2033,33 @@ export function MapCanvas({
             ref={flowWrapperRef}
             className="relative h-full overflow-hidden rounded-lg ring-1 ring-foreground/10"
           >
-            {selectedSystemIds.size > 1 &&
-              deletableSelectedSystemIds.length > 0 &&
-              !subchainPreview &&
-              !disconnectedPreview && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={removeSelectedSystems}
-                  title={
-                    lockedSelectedCount > 0
-                      ? `${lockedSelectedCount} locked system${lockedSelectedCount > 1 ? 's' : ''} excluded — unlock to remove`
-                      : undefined
-                  }
-                  className="nodrag nopan absolute right-2 top-2 z-10"
-                >
-                  <Trash2 />
-                  Remove {deletableSelectedSystemIds.length}
-                  {lockedSelectedCount > 0 && (
-                    <span className="ml-1 text-[10px] opacity-80">
-                      ({lockedSelectedCount} locked)
-                    </span>
-                  )}
-                </Button>
-              )}
+            <div className="pointer-events-none absolute right-2 top-2 z-10 flex items-start gap-1">
+              {selectedSystemIds.size > 1 &&
+                deletableSelectedSystemIds.length > 0 &&
+                !subchainPreview &&
+                !disconnectedPreview && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={removeSelectedSystems}
+                    title={
+                      lockedSelectedCount > 0
+                        ? `${lockedSelectedCount} locked system${lockedSelectedCount > 1 ? 's' : ''} excluded — unlock to remove`
+                        : undefined
+                    }
+                    className="nodrag nopan pointer-events-auto"
+                  >
+                    <Trash2 />
+                    Remove {deletableSelectedSystemIds.length}
+                    {lockedSelectedCount > 0 && (
+                      <span className="ml-1 text-[10px] opacity-80">
+                        ({lockedSelectedCount} locked)
+                      </span>
+                    )}
+                  </Button>
+                )}
+              <HeatmapControl value={heatmap} onChange={setHeatmap} />
+            </div>
             <TransitSignaturePrompt
               systems={viewData.systems}
               connections={viewData.connections}
@@ -2109,12 +2139,22 @@ export function MapCanvas({
               proOptions={{ hideAttribution: true }}
             >
               <Background />
+              {heatmap !== 'off' && (
+                <HeatmapLayer
+                  kind={heatmap}
+                  mapId={viewData.map.id}
+                  systems={viewData.systems}
+                  signatures={viewData.signatures}
+                  thresholdMinutes={signatureIndicators.thresholdMinutes}
+                />
+              )}
               <Controls showInteractive={false} />
             </ReactFlow>
             <MapContextMenu
               target={contextMenu}
               onClose={() => setContextMenu(null)}
               mapId={mapId}
+              canViewHistory={capabilities.includes('audit_view')}
               systems={viewData.systems}
               connections={viewData.connections}
               homeMapSystemId={viewData.map.homeMapSystemId}
@@ -2159,6 +2199,8 @@ export function MapCanvas({
           <SignatureSearchModule
             signatures={viewData.signatures}
             systems={viewData.systems}
+            connections={viewData.connections}
+            homeMapSystemId={viewData.map.homeMapSystemId}
             filters={sigSearchFilters}
             onFiltersChange={setSigSearchFilters}
             onNavigate={handleNavigateToSig}
@@ -2225,6 +2267,10 @@ export function MapCanvas({
         return <TagsModule viewData={viewData} selectedSystemId={selectedSystem?.id ?? null} />;
       case 'thera':
         return <TheraModule mapId={mapId} viewData={viewData} onBulkPaste={onBulkPaste} />;
+      case 'bookmarks':
+        return (
+          <BookmarkModule transit={bookmarkTransit} signatures={viewData.signatures} />
+        );
     }
   };
 
@@ -2262,6 +2308,9 @@ export function MapCanvas({
                 <TravelBridge systems={viewData.systems} connections={viewData.connections} />
               )}
               <MapUnderglowBridge systems={viewData.systems} mapId={data.map.id} />
+              {bookmarkSchemeInstalled && (
+                <BookmarkTransitBridge onTraversal={onBookmarkTraversal} />
+              )}
               {(pilotArrivedOn || pilotLeftOn) && (
                 <PresenceSoundBridge
                   mapId={mapId}
@@ -2388,10 +2437,14 @@ export function MapCanvas({
                       Settings
                     </Button>
                     {capabilities.includes('audit_view') && (
-                      <Button variant="ghost" size="sm" onClick={() => setAuditOpen(true)}>
+                      <Link
+                        href={`/map/${mapId}/audit`}
+                        target="_blank"
+                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                      >
                         <ScrollText />
                         Audit log
-                      </Button>
+                      </Link>
                     )}
                   </div>
                 </div>
@@ -2406,7 +2459,7 @@ export function MapCanvas({
                       <div key={g.id}>
                         <MapPanelGroup
                           group={g}
-                          hidden={layout.hidden}
+                          hidden={renderHidden}
                           onSetActive={handleSetActiveTab}
                           onHideMember={handleHide}
                           renderContent={panelContent}
@@ -2434,14 +2487,6 @@ export function MapCanvas({
                 apiScopes={viewData.map.apiScopes}
                 onImported={onBulkPaste}
               />
-              {capabilities.includes('audit_view') && (
-                <MapAuditDialog
-                  open={auditOpen}
-                  onOpenChange={setAuditOpen}
-                  mapId={mapId}
-                  mapName={settings.name}
-                />
-              )}
               <AddSystemDialog
                 open={addSystemOpen}
                 onOpenChange={setAddSystemOpen}

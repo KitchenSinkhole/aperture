@@ -179,6 +179,12 @@ export const apertureConfig = {
   /** Per-map system ceiling, enforced where `ap_map_system.visible = true`. */
   MAX_SYSTEMS_PER_MAP: 400,
 
+  /**
+   * Per-map note ceiling, enforced by `createNote`. Also caps an import file's
+   * `notes` array, so any map this app exports passes its own import check.
+   */
+  MAX_NOTES_PER_MAP: 1000,
+
   /** Max length of a map note's `title` (the on-node label). Enforced app-layer (Zod). */
   MAP_NOTE_TITLE_MAX_LENGTH: 20,
 
@@ -293,29 +299,30 @@ export const apertureConfig = {
 
   /**
    * Reap threshold for an `eol`-stage wormhole: the 4h nominal
-   * (`WORMHOLE_EOL_NOMINAL_MS`) plus a 15% (36 minute) grace buffer = 4h36m.
+   * (`WORMHOLE_EOL_NOMINAL_MS`) plus a 1h grace buffer = 5h. EVE's lifetime
+   * messages state only the guaranteed time left, so a hole can outlive them.
    * Read by the EOL-expiry job to decide when to purge the row. The grace buffer
    * is internal: the displayed countdown runs to the nominal, not to this.
    */
-  WORMHOLE_EOL_LIFETIME_MS: 16_560_000,
+  WORMHOLE_EOL_LIFETIME_MS: 18_000_000,
 
   /**
    * Reap threshold for a `critical`-stage wormhole: the 1h nominal
-   * (`WORMHOLE_EOL_CRITICAL_NOMINAL_MS`) plus a 15-minute grace buffer = 1h15m.
-   * The newer of EVE's two EOL warnings ("~1h left") selects this over the 4h36m
+   * (`WORMHOLE_EOL_CRITICAL_NOMINAL_MS`) plus a 1h grace buffer = 2h.
+   * The newer of EVE's two EOL warnings ("~1h left") selects this over the 5h
    * `WORMHOLE_EOL_LIFETIME_MS`.
    */
-  WORMHOLE_EOL_CRITICAL_LIFETIME_MS: 4_500_000,
+  WORMHOLE_EOL_CRITICAL_LIFETIME_MS: 7_200_000,
 
   /**
    * Reap threshold for an `expired`-stage wormhole, measured from `eol_at` (the
-   * moment a scout manually marked it Expired): 4h. Longer than the worst-case
-   * remaining life once EVE surfaces "expiration imminent" (max wormhole lifetime
-   * is nominal + ~10% variance), so deleting the row is a safe bet that the hole
-   * has collapsed in-game too. Read by the EOL-expiry job. The `expired` stage
-   * shows an elapsed-since readout, not a countdown, so nothing displays this.
+   * moment a scout manually marked it Expired): 1h. Expired means the guaranteed
+   * life has run out, not that the hole is gone, so this is the same 1h grace
+   * buffer the other stages get, on no time left. Read by the EOL-expiry job. The
+   * `expired` stage shows an elapsed-since readout, not a countdown, so nothing
+   * displays this.
    */
-  WORMHOLE_EXPIRED_LIFETIME_MS: 14_400_000,
+  WORMHOLE_EXPIRED_LIFETIME_MS: 3_600_000,
 
   /**
    * Default lifetime of a (non-EOL) wormhole connection from creation: 48h. Used

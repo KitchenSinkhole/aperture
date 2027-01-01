@@ -1,5 +1,6 @@
-import type { MapSignature, MapSystemNode, SigSearchFilters } from '@/types';
+import type { MapConnectionEdge, MapSignature, MapSystemNode, SigSearchFilters } from '@/types';
 import { effectiveSignatureActivity } from '@/lib/map/siteActivity';
+import { computeDisconnected } from '@/lib/map/subchainGraph';
 
 export type SigSearchRow = {
   sig: MapSignature;
@@ -11,8 +12,28 @@ export type SigSortField = 'sigId' | 'systemName' | 'age';
 export type SigSortDir = 'asc' | 'desc';
 
 /**
+ * The ids of the systems in the Home chain: the Home plus every system reachable
+ * from it through wormhole connections alone. Returns null when there is no
+ * chain to filter by (no Home, or the Home isn't in `systems`).
+ */
+export function computeInChainSystemIds(
+  systems: MapSystemNode[],
+  connections: MapConnectionEdge[],
+  homeMapSystemId: string | null,
+): Set<string> | null {
+  if (homeMapSystemId === null || !systems.some((s) => s.id === homeMapSystemId)) return null;
+  const disconnected = computeDisconnected({
+    systems,
+    connections: connections.filter((c) => c.scope === 'wh'),
+    homeId: homeMapSystemId,
+  });
+  return new Set(systems.filter((s) => !disconnected.has(s.id)).map((s) => s.id));
+}
+
+/**
  * Filters and sorts `signatures` against `filters`, joining each to its parent
  * system. Signatures whose `mapSystemId` is not in `systems` are dropped.
+ * `chainSystemIds` backs the `inChain` filter; null leaves it inert.
  * `now` is a Unix-epoch ms value (pass `Date.now()`).
  */
 export function buildSigSearchResults(
@@ -22,6 +43,7 @@ export function buildSigSearchResults(
   sortField: SigSortField,
   sortDir: SigSortDir,
   now: number,
+  chainSystemIds: ReadonlySet<string> | null = null,
 ): SigSearchRow[] {
   const systemMap = new Map(systems.map((s) => [s.id, s]));
   const nameLower = filters.name.trim().toLowerCase();
@@ -31,6 +53,7 @@ export function buildSigSearchResults(
   for (const sig of signatures) {
     const system = systemMap.get(sig.mapSystemId);
     if (!system) continue;
+    if (filters.inChain && chainSystemIds && !chainSystemIds.has(system.id)) continue;
 
     if (nameLower && !(sig.name?.toLowerCase().includes(nameLower) ?? false)) continue;
     if (filters.groupKey !== null && sig.groupKey !== filters.groupKey) continue;

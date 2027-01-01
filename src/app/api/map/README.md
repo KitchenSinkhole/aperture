@@ -22,7 +22,7 @@ Every route in this tree obeys these invariants:
 |--------|------|--------|-----------|
 | POST | `/api/map/[mapId]/systems` | `addSystem` | `system.added` |
 | PATCH | `/api/map/[mapId]/systems/[systemId]` | `updateSystem` | `system.updated` |
-| DELETE | `/api/map/[mapId]/systems/[systemId]` | `removeSystem` | `system.removed` |
+| DELETE | `/api/map/[mapId]/systems/[systemId]` | `removeSystem` | `system.removed`, preceded by a `connection.delete` per abyssal link deleted with the system |
 | POST | `/api/map/[mapId]/connections` | `createConnection` | `connection.create` |
 | PATCH | `/api/map/[mapId]/connections/[connId]` | `updateConnection` | `connection.update` |
 | DELETE | `/api/map/[mapId]/connections/[connId]` | `deleteConnection` | `connection.delete` |
@@ -32,6 +32,8 @@ Every route in this tree obeys these invariants:
 | PATCH | `/api/map/[mapId]/signatures/[sigId]` | `updateSignature` | `signature.update` |
 | DELETE | `/api/map/[mapId]/signatures/[sigId]` | `deleteSignature` | `signature.delete` |
 | GET | `/api/map/[mapId]/system-search?q=` | `searchSystems` | (read-only) |
+| GET | `/api/map/[mapId]/system-neighbourhood?id=` | `getSystemNeighbourhood` | (read-only) |
+| GET | `/api/map/[mapId]/recent-kills?view=` | `recentMapKills` / `latestMapKills` | (read-only) |
 | POST | `/api/map/[mapId]/ping` | `pingSystem` | (transient broadcast — see below) |
 
 `[systemId]` = `ap_map_system.id` (the xyflow node id, not the EVE solar-system id).  

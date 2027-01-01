@@ -8,6 +8,7 @@ import {
   apJobRun,
   apMap,
   apMapConnection,
+  apMapConnectionLog,
   apMapEvent,
   apMapSignature,
   apMapSystem,
@@ -197,7 +198,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
   // ─── eol-expiry ────────────────────────────────────────────────────────────
 
   it('eolExpiry deletes EOL connections past their per-stage threshold on opted-in maps', async () => {
-    // Active map, `eol` (4h15m) stage: stale (5h, dies) + fresh (1h, survives).
+    // Active map, `eol` (5h) stage: stale (6h, dies) + fresh (4h45m, survives).
     const [staleEol] = await db
       .insert(apMapConnection)
       .values({
@@ -206,9 +207,25 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         eolStage: 'eol',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '6 hours'`,
+        createdAt: sql`now() - interval '20 hours'`,
+        isStatic: true,
       })
-      .returning({ id: apMapConnection.id });
+      .returning({
+        id: apMapConnection.id,
+        createdAt: apMapConnection.createdAt,
+        eolAt: apMapConnection.eolAt,
+        massStatus: apMapConnection.massStatus,
+      });
+    const [staleEolJump] = await db
+      .insert(apMapConnectionLog)
+      .values({
+        connectionId: staleEol!.id,
+        mass: 1_000_000n,
+        jumpedAt: sql`now() - interval '2 hours'`,
+      })
+      .returning({ jumpedAt: apMapConnectionLog.jumpedAt });
     const [freshEol] = await db
       .insert(apMapConnection)
       .values({
@@ -217,12 +234,13 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         eolStage: 'eol',
-        eolAt: sql`now() - interval '1 hour'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '285 minutes'`,
       })
       .returning({ id: apMapConnection.id });
-    // Active map, `critical` (1h15m) stage: stale (90m, dies) + fresh (30m,
+    // Active map, `critical` (2h) stage: stale (2h15m, dies) + fresh (1h45m,
     // survives) — proving the shorter critical threshold, since both would
-    // survive under the 4h15m `eol` threshold.
+    // survive under the 5h `eol` threshold.
     const [staleCritical] = await db
       .insert(apMapConnection)
       .values({
@@ -231,7 +249,10 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         eolStage: 'critical',
-        eolAt: sql`now() - interval '90 minutes'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '135 minutes'`,
+        // Mid-roll when reaped: the cron cause stands; roll state rides isRolling.
+        isRolling: true,
       })
       .returning({ id: apMapConnection.id });
     const [freshCritical] = await db
@@ -242,10 +263,11 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         eolStage: 'critical',
-        eolAt: sql`now() - interval '30 minutes'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '105 minutes'`,
       })
       .returning({ id: apMapConnection.id });
-    // Active map, manual `expired` (4h) stage: stale (5h, dies) + fresh (1h,
+    // Active map, manual `expired` (1h) stage: stale (75m, dies) + fresh (45m,
     // survives) — proving the expired window is measured from eol_at too.
     const [staleExpired] = await db
       .insert(apMapConnection)
@@ -255,7 +277,8 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         eolStage: 'expired',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '75 minutes'`,
       })
       .returning({ id: apMapConnection.id });
     const [freshExpired] = await db
@@ -266,7 +289,22 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         eolStage: 'expired',
-        eolAt: sql`now() - interval '1 hour'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '45 minutes'`,
+      })
+      .returning({ id: apMapConnection.id });
+    // Active map, age-based estimate past the `eol` clock: never reaped, since
+    // only an EOL a human set or confirmed counts.
+    const [staleAuto] = await db
+      .insert(apMapConnection)
+      .values({
+        mapId: activeMapId,
+        sourceMapSystemId: mapSystemA,
+        targetMapSystemId: mapSystemB,
+        scope: 'wh',
+        eolStage: 'eol',
+        eolSource: 'auto',
+        eolAt: sql`now() - interval '6 hours'`,
       })
       .returning({ id: apMapConnection.id });
     // Opt-out map: stale EOL that should survive because the map opted out.
@@ -278,7 +316,8 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: optOutSystemB,
         scope: 'wh',
         eolStage: 'eol',
-        eolAt: sql`now() - interval '5 hours'`,
+        eolSource: 'observed',
+        eolAt: sql`now() - interval '6 hours'`,
       })
       .returning({ id: apMapConnection.id });
 
@@ -291,6 +330,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
       freshCritical!.id,
       staleExpired!.id,
       freshExpired!.id,
+      staleAuto!.id,
       optOutStale!.id,
     ];
     const survivors = await db
@@ -298,7 +338,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
       .from(apMapConnection)
       .where(inArray(apMapConnection.id, ids));
     expect(new Set(survivors.map((r) => r.id))).toEqual(
-      new Set([freshEol!.id, freshCritical!.id, freshExpired!.id, optOutStale!.id]),
+      new Set([freshEol!.id, freshCritical!.id, freshExpired!.id, staleAuto!.id, optOutStale!.id]),
     );
 
     const events = await db
@@ -306,6 +346,35 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
       .from(apMapEvent)
       .where(and(eq(apMapEvent.mapId, activeMapId), eq(apMapEvent.kind, 'connection.delete')));
     expect(events.length).toBeGreaterThanOrEqual(3);
+
+    const eolPayload = await deletePayload(activeMapId, staleEol!.id);
+    expect(eolPayload).toMatchObject({
+      id: staleEol!.id.toString(),
+      source: mapSystemA.toString(),
+      target: mapSystemB.toString(),
+      cause: 'eol_reaped',
+      bornAt: staleEol!.createdAt.toISOString(),
+      scope: 'wh',
+      massStatus: staleEol!.massStatus,
+      isRolling: false,
+      isStatic: true,
+      eolStage: 'eol',
+      eolAt: staleEol!.eolAt!.toISOString(),
+      wasDormant: false,
+      wormholeCode: null,
+    });
+    expect(Date.parse(eolPayload.lastAliveAt as string)).toBeGreaterThanOrEqual(
+      staleEolJump!.jumpedAt.getTime(),
+    );
+    expect(await deletePayload(activeMapId, staleCritical!.id)).toMatchObject({
+      cause: 'eol_reaped',
+      isRolling: true,
+      eolStage: 'critical',
+    });
+    expect(await deletePayload(activeMapId, staleExpired!.id)).toMatchObject({
+      cause: 'eol_reaped',
+      eolStage: 'expired',
+    });
 
     const runRow = await lastJobRun('eol-expiry');
     expect(runRow!.success).toBe(true);
@@ -319,6 +388,7 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
           freshEol!.id,
           freshCritical!.id,
           freshExpired!.id,
+          staleAuto!.id,
           optOutStale!.id,
         ]),
       );
@@ -335,8 +405,15 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         targetMapSystemId: mapSystemB,
         scope: 'wh',
         createdAt: sql`now() - interval '49 hours'`,
+        // Dormant: an endpoint system was removed and the hole was never restored.
+        confirmedAt: null,
       })
-      .returning({ id: apMapConnection.id });
+      .returning({
+        id: apMapConnection.id,
+        createdAt: apMapConnection.createdAt,
+        updatedAt: apMapConnection.updatedAt,
+        massStatus: apMapConnection.massStatus,
+      });
     // A spent filament trace ages out the same way — nothing else ever removes
     // one, so without the reap a map that folds abyssal runs grows forever.
     const [oldAbyssal] = await db
@@ -380,6 +457,28 @@ describe.skipIf(!run)('Stage 11.2 housekeeping jobs (real Postgres)', () => {
         inArray(apMapConnection.id, [oldWh!.id, oldAbyssal!.id, oldGate!.id, optOutOldWh!.id]),
       );
     expect(new Set(survivors.map((r) => r.id))).toEqual(new Set([oldGate!.id, optOutOldWh!.id]));
+
+    expect(await deletePayload(activeMapId, oldWh!.id)).toMatchObject({
+      id: oldWh!.id.toString(),
+      source: mapSystemA.toString(),
+      target: mapSystemB.toString(),
+      cause: 'expired_swept',
+      bornAt: oldWh!.createdAt.toISOString(),
+      lastAliveAt: oldWh!.updatedAt.toISOString(),
+      scope: 'wh',
+      massStatus: oldWh!.massStatus,
+      isRolling: false,
+      isStatic: false,
+      eolStage: 'none',
+      eolAt: null,
+      wasDormant: true,
+      wormholeCode: null,
+    });
+    expect(await deletePayload(activeMapId, oldAbyssal!.id)).toMatchObject({
+      cause: 'expired_swept',
+      scope: 'abyssal',
+      wasDormant: false,
+    });
 
     const runRow = await lastJobRun('expired-connections');
     expect(runRow!.success).toBe(true);
@@ -436,6 +535,22 @@ async function lastJobRun(name: string) {
     .orderBy(sql`${apJobRun.startedAt} desc`)
     .limit(1);
   return rows[0];
+}
+
+/** The stored `connection.delete` payload for one connection — what the zod schema let through. */
+async function deletePayload(mapId: bigint, connectionId: bigint): Promise<Record<string, unknown>> {
+  const [row] = await db
+    .select({ payload: apMapEvent.payload })
+    .from(apMapEvent)
+    .where(
+      and(
+        eq(apMapEvent.mapId, mapId),
+        eq(apMapEvent.kind, 'connection.delete'),
+        sql`${apMapEvent.payload}->>'id' = ${connectionId.toString()}`,
+      ),
+    );
+  expect(row).toBeDefined();
+  return row!.payload as Record<string, unknown>;
 }
 
 async function cleanup() {

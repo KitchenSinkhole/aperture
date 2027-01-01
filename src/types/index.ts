@@ -57,6 +57,7 @@ import type {
   apiTokenRevokeReason,
   authzLevel,
   connectionScope,
+  eolSource,
   eolStage,
   errorLevel,
   errorSource,
@@ -246,6 +247,7 @@ export type NewApSdeState = InferInsertModel<typeof apSdeState>;
 // Enum unions. `pgEnum` exposes its values via `.enumValues`; the
 // `[number]` index extracts the union of string literals.
 export type AuthzLevel = (typeof authzLevel.enumValues)[number];
+export type EolSource = (typeof eolSource.enumValues)[number];
 export type IntelScope = (typeof intelScope.enumValues)[number];
 export type MapCapability = (typeof mapCapability.enumValues)[number];
 export type MapRight = (typeof mapRight.enumValues)[number];
@@ -267,6 +269,45 @@ export type ApiScope = (typeof apiScope.enumValues)[number];
 export type ApiTokenRevokeReason = (typeof apiTokenRevokeReason.enumValues)[number];
 export type ErrorLevel = (typeof errorLevel.enumValues)[number];
 export type ErrorSource = (typeof errorSource.enumValues)[number];
+
+/**
+ * Why a connection died, recorded on its `connection.delete` event. One value per
+ * delete site, except `rolled`, which is derived from the mass state at death and
+ * takes precedence over `manual_removed`.
+ */
+export type ConnectionDeathCause =
+  | 'manual_removed'
+  | 'rolled'
+  | 'sig_orphaned'
+  | 'eol_reaped'
+  | 'expired_swept';
+
+/**
+ * A connection's state at the moment it was deleted, read inside the deleting
+ * transaction (its mass log and bound signatures cascade with it). Rides the
+ * `connection.delete` payload; timestamps are ISO strings.
+ */
+export type ConnectionDeathSnapshot = {
+  cause: ConnectionDeathCause;
+  bornAt: string;
+  /**
+   * Lower bound on "known open at": the latest of birth, logged jump,
+   * confirmation or edit. Edits don't count on an `expired` hole.
+   */
+  lastAliveAt: string;
+  scope: (typeof connectionScope.enumValues)[number];
+  massStatus: (typeof whMass.enumValues)[number];
+  isRolling: boolean;
+  isStatic: boolean;
+  eolStage: (typeof eolStage.enumValues)[number];
+  eolAt: string | null;
+  /** Provenance of `eolStage` at death: `auto` (the cron's estimate), `observed` (a human), null (never set). */
+  eolSource: EolSource | null;
+  /** `confirmed_at IS NULL` at death (an endpoint system had been removed). */
+  wasDormant: boolean;
+  /** The single non-K162 code bound to the hole, `K162` when only K162 is bound, else null. */
+  wormholeCode: string | null;
+};
 
 /** The instance-wide Blackout switch, read from the `ap_instance` singleton. */
 export type BlackoutState = {
@@ -468,6 +509,8 @@ export type UserApiConnection = {
   jumpMassClass: WhJumpMass | null;
   eolStage: (typeof eolStage.enumValues)[number];
   eolAt: string | null;
+  /** Provenance of `eolStage`: `auto` (an age-based estimate), `observed` (a human), null (never set). */
+  eolSource: EolSource | null;
   preserveMass: boolean;
   isRolling: boolean;
   isStatic: boolean;
@@ -814,6 +857,24 @@ export type SignatureIndicatorPrefs = {
   showUnscanned: boolean;
 };
 
+/** A heatmap the map canvas can draw. */
+export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills';
+
+/** Which kills a map heatmap asks for: every one in the last hour, or each system's newest. */
+export type MapKillView = 'hour' | 'latest';
+
+/** One recent killmail in a system on a map. */
+export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
+
+/** Which heatmap the map canvas is showing. */
+export type MapHeatmap = 'off' | HeatmapKind;
+
+/** One source of heat on the map canvas: a centre in flow coordinates and a strength in (0, 1]. */
+export type HeatSpot = { id: string; x: number; y: number; heat: number };
+
+/** The area of a heatmap at or above one heat level, as SVG path data in flow coordinates. */
+export type HeatZone = { level: number; path: string };
+
 /**
  * Raw (un-resolved) signature-indicator settings for the Account Settings dialog:
  * the global cap, the account's own override (`null` ⇒ use the global), and the
@@ -1007,6 +1068,9 @@ export type {
 // Route module view-model (computed in src/lib/map/route.ts).
 export type { HubRoute } from '@/lib/map/route';
 
+// Bookmark-scheme contract + input (src/lib/bookmarking/types.ts).
+export type { BookmarkInput, BookmarkScheme } from '@/lib/bookmarking/types';
+
 // Read-side intel module view-models (computed in src/lib/map/intel.ts).
 export type {
   SovereigntyIntel,
@@ -1095,7 +1159,7 @@ export type {
 export type { StaticMatch } from '@/lib/map/wormholeTypes';
 
 // Solar-system name search result (src/lib/map/systemSearch.ts).
-export type { SystemSearchResult } from '@/lib/map/systemSearch';
+export type { SystemNeighbourhood, SystemSearchResult } from '@/lib/map/systemSearch';
 
 // Read-side structure-intel view-models (computed in src/lib/structures/read.ts).
 export type { StructureIntel, UpwellStructureType } from '@/lib/structures/read';
@@ -1183,15 +1247,379 @@ export type {
   IntegrationOnlineSummary,
 } from '@/lib/integrations/presence';
 
-// Manager audit-console view-models + query contract (src/lib/map/audit.ts).
-export type {
-  AuditEventCategory,
-  AuditEventRow,
-  AuditActor,
-  ActorSummary,
-  AuditQueryParams,
-  AuditPage,
-} from '@/lib/map/audit';
+// Audit console row model (src/lib/map/auditDescribe.ts).
+
+export type AuditSubjectType = 'system' | 'connection' | 'signature' | 'note' | 'map' | 'access';
+
+export type AuditAction = 'added' | 'changed' | 'removed';
+
+/** Per-map behaviour toggles a `map.update` event can carry. */
+export type AuditMapSetting =
+  | 'deleteExpiredConnections'
+  | 'deleteEolConnections'
+  | 'autoEolConnections'
+  | 'trackAbyssalJumps';
+
+/**
+ * The previous value of each changed field, keyed by canonical audit field key and
+ * stored raw (as `ap_map_event.audit.prev`) so relabelling never rewrites it. A key
+ * that is present with `null` was empty; an absent key means the value is unknown.
+ */
+export type AuditPrev = {
+  status?: (typeof systemStatus.enumValues)[number];
+  alias?: string | null;
+  tag?: string | null;
+  intel?: string | null;
+  locked?: boolean;
+  /** ISO instant the rally was set at. */
+  rally?: string | null;
+  scope?: (typeof connectionScope.enumValues)[number];
+  mass?: (typeof whMass.enumValues)[number];
+  size?: WhJumpMass | null;
+  eol?: (typeof eolStage.enumValues)[number];
+  rolling?: boolean;
+  preserve_mass?: boolean;
+  static?: boolean;
+  bubble?: { source?: boolean; target?: boolean };
+  group?: SignatureGroupKey | null;
+  /** Wormhole code, not the type id. */
+  type?: string | null;
+  name?: string | null;
+  /** `ap_map_system` id of the linked connection's far end. */
+  leads_to?: string | null;
+  notes?: string | null;
+  /** ISO expiry. */
+  lifetime?: string;
+  title?: string;
+  body?: string | null;
+  severity?: (typeof mapNoteSeverity.enumValues)[number];
+  settings?: Partial<Record<AuditMapSetting, boolean>>;
+};
+
+/** `ap_map_event.audit`: facts about an event that must not be broadcast. */
+export type AuditExtras = {
+  prev?: AuditPrev;
+  /**
+   * Map tag of each system the event touches, as the event left it, by `ap_map_system`
+   * id. A system without one had no tag, or its tag is unknown.
+   */
+  tags?: Record<string, string>;
+  /**
+   * On `connection.delete`: the jumps logged on the connection, newest first and
+   * capped to the newest 500. Empty when none were logged; absent means unknown.
+   */
+  jumps?: AuditJump[];
+};
+
+/** One logged jump through a deleted connection. Keys are short because a hole can carry hundreds. */
+export type AuditJump = {
+  /** `ap_character` id of the pilot; null when unknown. One erased since matches no row. */
+  c: string | null;
+  /** `universe_type` id of the ship; null when unknown. It can match no row either. */
+  s: number | null;
+  /** Mass of the jump in kg. */
+  m: number;
+  /** ISO instant of the jump. */
+  t: string;
+};
+
+/** Canonical key of a changed field, as stored in `ap_map_event.changed` and used by `field:`. */
+export type AuditFieldKey = keyof AuditPrev;
+
+/** One clickable chip naming what an event acted on. */
+export type AuditTarget = {
+  kind: 'signature' | 'system' | 'title';
+  label: string;
+  /** Class label of a system (`universe_system.security`), for its colour. */
+  security?: string | null;
+  /** What stands beside a system's name: its tag, with its class on an ABC map. */
+  code?: string;
+};
+
+export type AuditChange = {
+  key: AuditFieldKey;
+  label: string;
+  /** Null when the previous value is unknown; a known-empty one renders as a dash. */
+  from: string | null;
+  to: string;
+  /** Class label of the system a value names or tags, for its colour. */
+  fromSecurity?: string | null;
+  toSecurity?: string | null;
+};
+
+/** One audit event as separately renderable, clickable and searchable parts. */
+export type AuditDescriptor = {
+  subjectType: AuditSubjectType;
+  /** Stringified id of the system, connection, signature or note; null for map and access events. */
+  subjectId: string | null;
+  action: AuditAction;
+  verb: string;
+  noun: string;
+  targets: AuditTarget[];
+  changes: AuditChange[];
+  note: string | null;
+  /** Stringified id of every `ap_map_system` the event touches. */
+  systemIds: string[];
+};
+
+// Audit console query and view (src/lib/map/auditQuery.ts).
+
+/** Who made a change. A pilot whose character was deleted since is still a pilot. */
+export type AuditSource = 'pilot' | 'automation';
+
+/** One `key:value` term of an audit query. */
+export type AuditFilter = { exclude: boolean } & (
+  | { key: 'actor' | 'system' | 'sig'; value: string }
+  | { key: 'type'; value: AuditSubjectType }
+  | { key: 'action'; value: AuditAction }
+  | { key: 'field'; value: AuditFieldKey }
+  | { key: 'source'; value: AuditSource }
+);
+
+export type AuditFilterKey = AuditFilter['key'];
+
+/**
+ * Filters with the same key are OR, different keys are AND, exclusions are AND,
+ * and every `text` entry must match.
+ */
+export type AuditQuery = {
+  filters: AuditFilter[];
+  /** Free-text words and quoted phrases, in the case they were typed. */
+  text: string[];
+};
+
+/** A part of an audit query or URL that could not be read. */
+export type AuditQueryError = {
+  /** The offending part as written. */
+  token: string;
+  message: string;
+};
+
+export type AuditRangePreset = '15m' | '1h' | '3h' | '6h' | '24h' | '3d' | '7d' | '30d' | 'all';
+
+/** Two ISO instants in UTC, both inclusive. */
+export type AuditSpan = { from: string; to: string };
+
+/** A preset counted back from now, or a span. */
+export type AuditRange =
+  | { preset: AuditRangePreset }
+  /** `zoomedFrom` is what the page's "Reset zoom" goes back to. It selects nothing. */
+  | (AuditSpan & { zoomedFrom?: { preset: AuditRangePreset } | AuditSpan });
+
+/** Everything the audit page encodes in its URL. */
+export type AuditView = {
+  /** The query string as typed. */
+  q: string;
+  range: AuditRange;
+  sort: 'desc' | 'asc';
+  tz: 'eve' | 'local';
+  /** Whether the table shows a burst of like events as one row. */
+  group: boolean;
+  /** Id of the event whose detail panel is open. */
+  event: string | null;
+};
+
+// Audit console feed (src/lib/map/auditFeed.ts).
+
+/** Who made a change: the acting character and the main of its account as of now. */
+export type AuditLogActor = {
+  mainId: string;
+  mainName: string;
+  actingId: string;
+  actingName: string;
+};
+
+/** One event of the audit log. `auditCursor` turns it into a paging position. */
+export type AuditLogRow = AuditDescriptor & {
+  id: string;
+  /** ISO instant, to the millisecond events are stored with. */
+  occurredAt: string;
+  kind: string;
+  source: AuditSource;
+  /** Null for automation. Absent while actors are hidden. */
+  actor?: AuditLogActor | null;
+};
+
+export type AuditLogPage = {
+  rows: AuditLogRow[];
+  /** Position of the last row, or null when nothing follows it. */
+  nextCursor: string | null;
+};
+
+/** One event with everything stored about it, for the detail panel. */
+export type AuditLogEvent = {
+  row: AuditLogRow;
+  /** The payload as stored, in the shape current when it was written. */
+  payload: unknown;
+  /** Without jumps while actors are hidden. */
+  audit: AuditExtras | null;
+  /** Set on every `connection.delete` while actors are hidden, whether or not it has jumps. */
+  jumpsHidden?: boolean;
+};
+
+// Audit console summary and suggestions (src/lib/map/auditSummary.ts).
+
+export type AuditBucket = {
+  /** ISO instant the bucket starts at; the next one starts `bucketSeconds` later. */
+  start: string;
+  count: number;
+  /** How many of `count` are removals. */
+  removed: number;
+};
+
+/** Counts over every event of a view. */
+export type AuditSummary = {
+  total: number;
+  bucketSeconds: number;
+  /** Oldest first, without gaps. */
+  buckets: AuditBucket[];
+  /** Each counted as if the view had no filter on that facet's own key. */
+  facets: {
+    type: Record<AuditSubjectType, number>;
+    action: Record<AuditAction, number>;
+    /** Events no pilot made. */
+    automation: number;
+    /** Different actors, each account counted once; null while actors are hidden. */
+    pilots: number | null;
+  };
+};
+
+/** The filter keys whose values the log can suggest. */
+export type AuditSuggestKey = Extract<AuditFilterKey, 'actor' | 'system' | 'sig'>;
+
+/** One value for a filter that is being typed. */
+export type AuditSuggestion = {
+  /** The filter value that selects it. */
+  value: string;
+  label: string;
+  /** What tells it apart from, or explains it among, the others. */
+  hint: string | null;
+  /** Events in the range that the filter finds. */
+  count: number;
+};
+
+// Audit console lifespan trace (src/lib/map/auditTrace.ts).
+
+/** The subject types that have a lifespan to trace. */
+export type AuditTraceType = Extract<
+  AuditSubjectType,
+  'system' | 'connection' | 'signature' | 'note'
+>;
+
+/** An event of a trace, oldest first. */
+export type AuditTraceEvent = AuditLogRow & {
+  /**
+   * Why it is in the trace: it is the subject's own, it is of a signature linked to the
+   * connection, or it happened in a system the trace covers.
+   */
+  relation: 'own' | 'signature' | 'nearby';
+};
+
+/** When a life began or ended. */
+export type AuditTraceMoment = {
+  /** ISO instant. */
+  at: string;
+  /** The event that says so; null when only the row or a later event does. */
+  eventId: string | null;
+};
+
+/** One time a system was on the map. */
+export type AuditTraceStint = {
+  /** ISO instant; null when no event says when it began. */
+  from: string | null;
+  /** ISO instant; null when it is the current one, or when no event says when it ended. */
+  to: string | null;
+};
+
+/** One stretch of a state lane. */
+export type AuditTraceSegment<V> = {
+  /** Null where no event says. */
+  value: V | null;
+  /** ISO instants; `to` is the `from` of the next segment. */
+  from: string;
+  to: string;
+};
+
+export type AuditTraceEol = {
+  stage: (typeof eolStage.enumValues)[number];
+  /** Set by the age-based estimate rather than by a pilot, as far as the events say. */
+  isEstimated: boolean;
+};
+
+/** One jump through the traced connection. */
+export type AuditTraceJump = {
+  /** ISO instant. */
+  at: string;
+  massKg: number;
+  /** Null when the ship is unknown. */
+  shipName: string | null;
+  /** Null when the pilot is unknown or erased. */
+  pilot: AuditLogActor | null;
+};
+
+/** What a trace says of a connection only. */
+export type AuditTraceConnection = {
+  /** Null while it lives, and for deaths recorded without a cause. */
+  cause: ConnectionDeathCause | null;
+  isStatic: boolean | null;
+  /** The hole type its signatures give, as in `ConnectionDeathSnapshot`. */
+  wormholeCode: string | null;
+  /** Each lane covers the whole life without gaps, or is empty when that has no length. */
+  lanes: {
+    mass: AuditTraceSegment<(typeof whMass.enumValues)[number]>[];
+    eol: AuditTraceSegment<AuditTraceEol>[];
+    rolling: AuditTraceSegment<boolean>[];
+  };
+  /** Set while actors are hidden, whether or not there are jumps. The next two are then absent. */
+  jumpsHidden?: boolean;
+  /** Oldest first. Null when unknown, as opposed to an empty list: no jump was logged. */
+  jumps?: AuditTraceJump[] | null;
+  /** The list may lack older jumps, so counts and masses are minimums. */
+  isJumpListCapped?: boolean;
+};
+
+/** One account, automation, all deleted pilots' changes, or every jump whose pilot is unknown. */
+export type AuditTracePerson = {
+  who: 'pilot' | 'automation' | 'deleted' | 'unknown';
+  /** The account's main; null unless `who` is `pilot`. */
+  mainId: string | null;
+  mainName: string | null;
+  changes: number;
+  jumps: number;
+};
+
+/** The lifespan of one entity. */
+export type AuditTrace = {
+  /** `targets` name it as far as known, as the chips of its rows do. */
+  subject: { type: AuditTraceType; id: string; targets: AuditTarget[] };
+  summary: {
+    /** `lost`: it is gone, and no event says when. */
+    status: 'alive' | 'ended' | 'lost';
+    /**
+     * It is `alive` but off the map: a connection because an end system was removed, which
+     * for a wormhole lasts until it is confirmed again, even with that system back; a
+     * signature with its system. Never set for a system, whose removal ends it.
+     */
+    isHidden: boolean;
+    /** Null when unknown. */
+    born: AuditTraceMoment | null;
+    /** Null unless `ended`. */
+    died: AuditTraceMoment | null;
+    /** For a system, its time on the map over all stints. Null when unknown. */
+    livedMs: number | null;
+    /** The subject's own events plus the included ones of linked signatures. */
+    changes: number;
+  };
+  events: AuditTraceEvent[];
+  /** There are more nearby events than returned; the newest were kept. */
+  isNearbyCapped: boolean;
+  /** Oldest first. Empty unless the subject is a system. */
+  stints: AuditTraceStint[];
+  /** Null unless the subject is a connection. */
+  connection: AuditTraceConnection | null;
+  /** Who made the counted changes and jumps, most first. Absent while actors are hidden. */
+  people?: AuditTracePerson[];
+};
 
 // ESI client decoded-response types.
 export type {
@@ -1234,7 +1662,8 @@ export type PanelId =
   | 'systemGraph'
   | 'systemKillboard'
   | 'tags'
-  | 'thera';
+  | 'thera'
+  | 'bookmarks';
 
 /** Responsive breakpoint keys. Each holds an independent arrangement. */
 export type Breakpoint = 'lg' | 'md' | 'sm';
@@ -1309,6 +1738,8 @@ export type SigSearchFilters = {
   includeSignatures: boolean;
   /** Effective site-safety to include; `null` = any. */
   activity: SignatureActivity | null;
+  /** Show only sigs in the Home chain; ignored on maps without a Home. */
+  inChain: boolean;
 };
 
 // --- Observability: health probe (Phase 1) ---
@@ -1553,4 +1984,21 @@ export type AlertTransition = {
   detail: string;
   /** Epoch ms the condition started firing — present on both fire and resolve. */
   firingSince: number;
+};
+
+// --- Account-level character tracking ---
+
+/** Where one character is tracked: live maps it can view by name, every other row counted. */
+export type CharacterTracking = {
+  maps: { mapId: bigint; name: string }[];
+  /** Tracking rows on any other map (soft-deleted, or not viewable by the character). */
+  otherCount: number;
+};
+
+/** One character's account-level tracking state, as the Characters panel reads it (ids as strings). */
+export type AccountCharacterTracking = {
+  characterId: string;
+  autoTrackNewMaps: boolean;
+  maps: { id: string; name: string }[];
+  otherMapCount: number;
 };

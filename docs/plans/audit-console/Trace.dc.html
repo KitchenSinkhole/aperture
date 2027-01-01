@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Entity lifespan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#9cc2ff}a:hover{color:#c3daff}
+a:focus-visible,input:focus-visible{outline:2px solid #9cc2ff;outline-offset:1px}
+.m{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px}
+.k{color:#9b9ba1}
+.ev{display:grid;grid-template-columns:104px 22px minmax(0,1fr);gap:0 12px;align-items:start;padding:9px 0}
+.g{width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;font-weight:500}
+.tag{font-size:11px;color:#b5b5bb;border:1px solid #333338;border-radius:4px;padding:0 6px;white-space:nowrap}
+.c{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#f2f2f2;background:#1b1b1d;border:1px solid #333338;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.gap{margin:2px 0 2px 124px;padding:5px 0 5px 22px;border-left:1px dashed #3a3a40;color:#9b9ba1;font-size:12px}
+.tile{flex:1 1 170px;min-width:0;background:#131314;border:1px solid #2a2a2d;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.lane{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center}
+.seg{height:22px;display:flex;align-items:center;padding:0 8px;font-size:11px;font-weight:500;box-sizing:border-box;overflow:hidden;white-space:nowrap}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #0b0b0c; color: #dcdcdc; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.45; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px">
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border: 1px solid #2a2a2d; border-radius: 6px; background: #131314; color: #dcdcdc; font-size: 12px; text-decoration: none">← Audit log</a>
+<span class="k">Lifespan of a connection</span>
+<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #f2f2f2">J160318 ↔ J235410</h1>
+<span class="c">H296</span>
+<span class="tag">static</span>
+<span style="font-size: 11px; color: #ff9b9b; border: 1px solid #5a2a2a; background: #2b1818; border-radius: 4px; padding: 1px 7px">Collapsed</span>
+<div style="flex: 1 1 0"></div>
+<span style="font-size: 11px; color: #e8b65a; border: 1px solid #5c4a22; border-radius: 4px; padding: 1px 6px">Sample data</span>
+<span class="k" style="font-size: 12px">All times EVE</span>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<div class="tile"><span class="k" style="font-size: 12px">Born</span><span class="m" style="font-size: 14px; color: #f2f2f2">12-30 20:52:14</span><span class="k" style="font-size: 12px">by Mira Tennant</span></div>
+<div class="tile"><span class="k" style="font-size: 12px">Died</span><span class="m" style="font-size: 14px; color: #f2f2f2">12-31 19:15:36</span><span class="k" style="font-size: 12px">by Dorn Hallix</span></div>
+<div class="tile"><span class="k" style="font-size: 12px">Lived</span><span style="font-size: 14px; font-weight: 600; color: #f2f2f2">22h 23m</span><span class="k" style="font-size: 12px">of a 24h hole</span></div>
+<div class="tile"><span class="k" style="font-size: 12px">Cause of death</span><span style="font-size: 14px; font-weight: 600; color: #f2f2f2">Rolled</span><span class="k" style="font-size: 12px">critical, ~4h EOL, rolling on</span></div>
+<div class="tile"><span class="k" style="font-size: 12px">Changes</span><span style="font-size: 14px; font-weight: 600; color: #f2f2f2">8 events</span><span class="k" style="font-size: 12px">4 pilots and 1 job</span></div>
+<div class="tile"><span class="k" style="font-size: 12px">Mass through</span><span style="font-size: 14px; font-weight: 600; color: #f2f2f2">23 jumps</span><span class="k" style="font-size: 12px">3.03B kg logged</span></div>
+</div>
+
+<div style="background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; overflow-x: auto">
+<div style="min-width: 720px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px"><h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #f2f2f2">State over its life</h2><span class="k" style="font-size: 12px">Each lane shows what the map said about the hole at that moment.</span></div>
+<div class="lane"><span class="k" style="font-size: 12px">Mass</span><div style="display: flex; gap: 2px; border-radius: 4px; overflow: hidden"><div class="seg" style="width: 55.1%; background: #1f4a40; color: #b9f0e0">stable</div><div class="seg" style="width: 42.6%; background: #6b5216; color: #ffe6a8">reduced</div><div class="seg" title="critical" style="width: 2.3%; padding: 0; background: #b84444"></div></div></div>
+<div class="lane"><span class="k" style="font-size: 12px">EOL</span><div style="display: flex; gap: 2px; border-radius: 4px; overflow: hidden"><div class="seg" style="width: 89.3%; background: #1e1e21; color: #b5b5bb">none</div><div class="seg" style="width: 10.7%; background: #5b3a78; color: #ecd6ff">~4h, estimated</div></div></div>
+<div class="lane"><span class="k" style="font-size: 12px">Rolling</span><div style="display: flex; gap: 2px; border-radius: 4px; overflow: hidden"><div class="seg" style="width: 97.7%; background: #1e1e21; color: #b5b5bb">off</div><div class="seg" title="rolling on" style="width: 2.3%; padding: 0; background: #d98a3d"></div></div></div>
+<div class="lane"><span class="k" style="font-size: 12px">Jumps</span><div style="position: relative; height: 22px; background: #101011; border-radius: 4px"><span title="12 jumps, 1.42B kg" style="position: absolute; left: 54.4%; width: 0.8%; min-width: 8px; top: 3px; bottom: 3px; background: #7f8aa3; border-radius: 2px"></span><span title="11 jumps, 1.61B kg" style="position: absolute; left: 97.4%; width: 2.6%; top: 3px; bottom: 3px; background: #7f8aa3; border-radius: 2px"></span></div></div>
+<div class="lane"><span class="k" style="font-size: 12px">Changes</span><div style="position: relative; height: 22px"><span style="position: absolute; left: 0; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #5fd4b4"></span><span style="position: absolute; left: 0.9%; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e8b65a"></span><span style="position: absolute; left: 55.1%; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e8b65a"></span><span style="position: absolute; left: 89.3%; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e8b65a"></span><span style="position: absolute; left: 97.7%; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e8b65a"></span><span style="position: absolute; right: 0; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #ff7a7a"></span></div></div>
+<div class="lane"><span></span><div class="m k" style="position: relative; height: 16px; font-size: 11px; border-top: 1px solid #2a2a2d; padding-top: 4px"><span style="position: absolute; left: 0">20:52</span><span style="position: absolute; left: 14%; transform: translateX(-50%)">00:00</span><span style="position: absolute; left: 40.8%; transform: translateX(-50%)">06:00</span><span style="position: absolute; left: 67.6%; transform: translateX(-50%)">12:00</span><span style="position: absolute; left: 94.4%; transform: translateX(-50%)">18:00</span><span style="position: absolute; right: 0">19:15</span></div></div>
+<div class="lane"><span></span><div class="k" style="display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px"><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #b84444"></span>mass critical</span><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #d98a3d"></span>rolling on</span><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #7f8aa3"></span>jumps from the mass log</span><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #5fd4b4"></span>added</span><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #e8b65a"></span>changed</span><span style="display: inline-flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #ff7a7a"></span>removed</span></div></div>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px">
+<div style="flex: 999 1 620px; min-width: 0; background: #101011; border: 1px solid #2a2a2d; border-radius: 8px; padding: 8px 18px 12px">
+
+<h2 style="margin: 10px 0 2px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1">December 30</h2>
+<div class="ev"><span class="m">20:52:14<span class="k">.201</span></span><span class="g" style="background: #12302a; color: #5fd4b4">+</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Mira Tennant</span><span style="color: #5fd4b4; font-weight: 500">connected</span><span class="c">J160318</span><span class="k">↔</span><span class="c">J235410</span></div></div>
+<div class="ev" style="border-top: 1px solid #1e1e21"><span class="m">20:52:40<span class="k">.118</span></span><span class="g" style="background: #33290f; color: #e8b65a">~</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Mira Tennant</span><span class="k">changed signature</span><span class="c">HJK-331</span><span class="k">in</span><span class="c">J160318</span><span class="k">type</span><span class="m k">—</span><span class="k">→</span><span class="m" style="color: #f2f2f2">H296</span><span class="k">leads to</span><span class="m k">—</span><span class="k">→</span><span class="m" style="color: #f2f2f2">J235410</span><span class="tag">linked signature</span></div></div>
+<div class="ev" style="border-top: 1px solid #1e1e21"><span class="m">20:53:05<span class="k">.640</span></span><span class="g" style="background: #33290f; color: #e8b65a">~</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Mira Tennant</span><span class="k">static</span><span class="m k">no</span><span class="k">→</span><span class="m" style="color: #f2f2f2">yes</span></div></div>
+<div class="ev" style="border-top: 1px solid #1e1e21"><span class="m">20:53:31<span class="k">.002</span></span><span class="g" style="background: #33290f; color: #e8b65a">~</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Mira Tennant</span><span class="k">max ship size</span><span class="m k">—</span><span class="k">→</span><span class="m" style="color: #f2f2f2">large</span></div></div>
+
+<div class="gap">12h 08m with no changes</div>
+
+<h2 style="margin: 10px 0 2px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #9b9ba1">December 31</h2>
+<div class="ev"><span class="m">09:02:10<br><span class="k">to 09:11:48</span></span><span class="g" style="background: #20242d; color: #aab4cc">»</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">12 jumps, 1.42B kg</span><span class="k">Sable Rourke ×3, Vael Oskarin ×3, Mira Tennant ×2, Ket Amaro ×2, Dorn Hallix ×2</span><span class="tag">mass log</span></div></div>
+<div class="ev" style="border-top: 1px solid #1e1e21"><span class="m">09:12:20<span class="k">.455</span></span><span class="g" style="background: #33290f; color: #e8b65a">~</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Sable Rourke</span><span class="k">mass</span><span class="m k">stable</span><span class="k">→</span><span class="m" style="color: #f2f2f2">reduced</span></div></div>
+
+<div class="gap">7h 39m with no changes</div>
+
+<div class="ev"><span class="m">16:52:14<span class="k">.000</span></span><span class="g" style="background: #33290f; color: #e8b65a">~</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #b5b5bb">Auto-EOL job</span><span class="k">EOL</span><span class="m k">none</span><span class="k">→</span><span class="m" style="color: #f2f2f2">~4h</span><span class="k">estimated from age, 20h old</span><span class="tag">automation</span></div></div>
+
+<div class="gap">1h 47m with no changes</div>
+
+<div class="ev"><span class="m">18:40:02<br><span class="k">to 19:14:55</span></span><span class="g" style="background: #20242d; color: #aab4cc">»</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">11 jumps, 1.61B kg</span><span class="k">Ket Amaro ×9 in a Megathron, Dorn Hallix ×2</span><span class="tag">mass log</span></div></div>
+<div class="ev" style="border-top: 1px solid #1e1e21"><span class="m">18:44:05<span class="k">.129</span></span><span class="g" style="background: #33290f; color: #e8b65a">~</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Ket Amaro</span><span class="k">mass</span><span class="m k">reduced</span><span class="k">→</span><span class="m" style="color: #f2f2f2">critical</span><span class="k">rolling</span><span class="m k">off</span><span class="k">→</span><span class="m" style="color: #f2f2f2">on</span></div></div>
+<div class="ev" style="border-top: 1px solid #1e1e21"><span class="m">19:15:36<span class="k">.951</span></span><span class="g" style="background: #3a1616; color: #ff9b9b">−</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="color: #f2f2f2">Dorn Hallix</span><span style="color: #ff9b9b; font-weight: 500">removed the connection</span><span class="k">cause</span><span class="m" style="color: #f2f2f2">rolled</span><span class="k">at removal: mass critical, EOL ~4h, rolling on</span></div></div>
+</div>
+
+<aside aria-label="Trace options" style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 9px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #f2f2f2">Who touched it</h2>
+<div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #f2f2f2">Mira Tennant</span><span class="k">4 changes, 2 jumps</span></div>
+<div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #f2f2f2">Ket Amaro</span><span class="k">1 change, 11 jumps</span></div>
+<div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #f2f2f2">Dorn Hallix</span><span class="k">1 change, 4 jumps</span></div>
+<div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #f2f2f2">Sable Rourke</span><span class="k">1 change, 3 jumps</span></div>
+<div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #f2f2f2">Vael Oskarin</span><span class="k">3 jumps</span></div>
+<div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #b5b5bb">Auto-EOL job</span><span class="k">1 change</span></div>
+</div>
+<div style="background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #f2f2f2">Include in this trace</h2>
+<label for="inc-sig" style="display: flex; align-items: center; gap: 9px"><input id="inc-sig" type="checkbox" checked="{{yes}}" onChange="{{noop}}" style="accent-color: #ececec">Signatures linked to this hole</label>
+<label for="inc-jump" style="display: flex; align-items: center; gap: 9px"><input id="inc-jump" type="checkbox" checked="{{yes}}" onChange="{{noop}}" style="accent-color: #ececec">Jumps from the mass log</label>
+<label for="inc-sys" style="display: flex; align-items: center; gap: 9px"><input id="inc-sys" type="checkbox" checked="{{no}}" onChange="{{noop}}" style="accent-color: #ececec">Everything in both end systems</label>
+</div>
+<div style="background: #131314; border: 1px solid #2a2a2d; border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #f2f2f2">Trace something else</h2>
+<span class="k" style="font-size: 12px">The same view works for a signature (from scan to reap), a system (from added to removed, with its sigs and holes) and a note.</span>
+<a href="Main.dc.html" style="font-size: 12px">Open these 8 events in the log</a>
+</div>
+</aside>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return { yes: true, no: false, noop: function () {} };
+}
+}
+</script>
+</body>
+</html>

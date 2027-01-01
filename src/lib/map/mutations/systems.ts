@@ -12,12 +12,14 @@ import {
 import { buildSystemNode } from '../systemNode';
 import { assignTagOnAdd } from '@/lib/tagging/service';
 import { commitMapEvent, enqueueWebhookDispatch, type ActionResult, type Tx } from './core';
-import { createConnection } from './connections';
+import { createConnection, deleteConnection } from './connections';
 import type { MapEventPatch, MapEventPayload } from '@/lib/realtime/protocol';
+import type { AuditPrev } from '@/types';
 
 /**
- * System-level map mutations. Each is exactly one `commitMapEvent` call (one
- * `ap_map_event` row → one realtime broadcast). Per the CLAUDE.md lifecycle
+ * System-level map mutations. Each commits one system event (one `ap_map_event`
+ * row → one realtime broadcast); `removeSystem` also commits a `connection.delete`
+ * for every connection it deletes. Per the CLAUDE.md lifecycle
  * rule, systems are never hard-deleted: removal flips `visible = false` so prior
  * intel/tags/status survive a re-add.
  */
@@ -32,6 +34,39 @@ async function resolveCharacterName(tx: Tx, characterId: bigint | null): Promise
     .from(apCharacter)
     .where(eq(apCharacter.id, characterId));
   return row?.name ?? null;
+}
+
+/**
+ * Current values of the audited fields `patch` is about to replace. Takes the row
+ * lock the update takes anyway, so no concurrent edit can land in between. A drag
+ * replaces none of them and reads nothing.
+ */
+async function readPreviousValues(tx: Tx, input: UpdateSystemInput): Promise<AuditPrev> {
+  const { patch } = input;
+  const prev: AuditPrev = {};
+  if (Object.keys(patch).every((key) => key === 'positionX' || key === 'positionY')) return prev;
+
+  const [cur] = await tx
+    .select({
+      alias: apMapSystem.alias,
+      tag: apMapSystem.tag,
+      status: apMapSystem.status,
+      intelNotes: apMapSystem.intelNotes,
+      locked: apMapSystem.locked,
+      rallyAt: apMapSystem.rallyAt,
+    })
+    .from(apMapSystem)
+    .where(and(eq(apMapSystem.id, input.mapSystemId), eq(apMapSystem.mapId, input.mapId)))
+    .for('no key update');
+  if (!cur) throw new Error('System not found on map.');
+
+  if ('alias' in patch) prev.alias = cur.alias;
+  if ('tag' in patch) prev.tag = cur.tag;
+  if ('status' in patch) prev.status = cur.status;
+  if ('intelNotes' in patch) prev.intel = cur.intelNotes;
+  if ('locked' in patch) prev.locked = cur.locked;
+  if ('rallyAt' in patch) prev.rally = cur.rallyAt?.toISOString() ?? null;
+  return prev;
 }
 
 export type AddSystemInput = {
@@ -126,7 +161,11 @@ export function addSystem(input: AddSystemInput): Promise<ActionResult<MapEventP
   });
 }
 
-/** Remove a system from a map: flip `visible = false` (the row persists). Emits `system.removed`. */
+/**
+ * Remove a system from a map: flip `visible = false` (the row persists). Emits
+ * `system.removed`, preceded by a `connection.delete` for each abyssal link the
+ * removal deletes, all in one transaction.
+ */
 export function removeSystem(input: RemoveSystemInput): Promise<ActionResult<MapEventPayload>> {
   return commitMapEvent({
     mapId: input.mapId,
@@ -194,9 +233,13 @@ export function removeSystem(input: RemoveSystemInput): Promise<ActionResult<Map
       // left dormant it would resurface the moment that system id is re-added,
       // and left confirmed it would resurface immediately. Deleting the node is
       // the only cleanup lever an operator has over a folded filament trace, so
-      // it has to actually remove the edge.
-      await tx
-        .delete(apMapConnection)
+      // it has to actually remove the edge. Each goes through `deleteConnection`,
+      // because an abyssal link can carry logged jumps and the log cascades with
+      // the row. Locking the links here makes a concurrent removal of the other
+      // end's system wait and then skip them, rather than fail on a missing row.
+      const abyssalLinks = await tx
+        .select({ id: apMapConnection.id })
+        .from(apMapConnection)
         .where(
           and(
             eq(apMapConnection.mapId, input.mapId),
@@ -206,7 +249,19 @@ export function removeSystem(input: RemoveSystemInput): Promise<ActionResult<Map
               eq(apMapConnection.targetMapSystemId, input.mapSystemId),
             ),
           ),
-        );
+        )
+        .orderBy(apMapConnection.id)
+        .for('update');
+      for (const link of abyssalLinks) {
+        const deleted = await deleteConnection({
+          mapId: input.mapId,
+          connectionId: link.id,
+          characterId: input.characterId,
+          cause: 'manual_removed',
+          tx,
+        });
+        if (!deleted.ok) throw new Error(deleted.error);
+      }
 
       return { id: row.id.toString() };
     },
@@ -219,8 +274,10 @@ export function updateSystem(input: UpdateSystemInput): Promise<ActionResult<Map
     mapId: input.mapId,
     characterId: input.characterId,
     kind: 'system.updated',
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
       const { patch } = input;
+      audit.prev = await readPreviousValues(tx, input);
+
       const set: Partial<InferInsertModel<typeof apMapSystem>> = { updatedAt: new Date() };
       if ('alias' in patch) set.alias = patch.alias;
       if ('tag' in patch) set.tag = patch.tag;

@@ -373,6 +373,7 @@ async function ensureConnection(
           sourceBubbled: apMapConnection.sourceBubbled,
           targetBubbled: apMapConnection.targetBubbled,
           eolAt: apMapConnection.eolAt,
+          eolSource: apMapConnection.eolSource,
           createdAt: apMapConnection.createdAt,
         });
       newConnectionId = row!.id;
@@ -390,6 +391,7 @@ async function ensureConnection(
         sourceBubbled: row!.sourceBubbled,
         targetBubbled: row!.targetBubbled,
         eolAt: row!.eolAt ? row!.eolAt.toISOString() : null,
+        eolSource: row!.eolSource,
         createdAt: row!.createdAt.toISOString(),
       };
     },
@@ -437,6 +439,7 @@ async function reconfirmConnection(
           sourceBubbled: apMapConnection.sourceBubbled,
           targetBubbled: apMapConnection.targetBubbled,
           eolAt: apMapConnection.eolAt,
+          eolSource: apMapConnection.eolSource,
           createdAt: apMapConnection.createdAt,
         });
       if (!row) throw new Error(`Dormant connection ${connectionId} vanished before re-confirm.`);
@@ -454,6 +457,7 @@ async function reconfirmConnection(
         sourceBubbled: row.sourceBubbled,
         targetBubbled: row.targetBubbled,
         eolAt: row.eolAt ? row.eolAt.toISOString() : null,
+        eolSource: row.eolSource,
         createdAt: row.createdAt.toISOString(),
       };
     },
@@ -486,11 +490,24 @@ async function tagOnJump(
       mapId,
       characterId,
       kind: 'system.updated',
-      mutate: async (tx) => {
+      mutate: async (tx, _eventId, audit) => {
+        const taggedRow = and(
+          eq(apMapSystem.id, tagged.mapSystemId),
+          eq(apMapSystem.mapId, mapId),
+        );
+        // Takes the row lock the update takes anyway: a scout may have tagged the
+        // system since the tag was computed.
+        const [cur] = await tx
+          .select({ tag: apMapSystem.tag })
+          .from(apMapSystem)
+          .where(taggedRow)
+          .for('no key update');
+        if (!cur) throw new Error('System not found on map.');
+        audit.prev = { tag: cur.tag };
         await tx
           .update(apMapSystem)
           .set({ tag: tagged.tag, updatedAt: new Date() })
-          .where(and(eq(apMapSystem.id, tagged.mapSystemId), eq(apMapSystem.mapId, mapId)));
+          .where(taggedRow);
         return { id: tagged.mapSystemId.toString(), tag: tagged.tag };
       },
     });

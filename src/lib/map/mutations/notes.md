@@ -8,14 +8,14 @@ Notes are hard-deleted (no natural re-add key) and carry **denormalized attribut
 ---
 
 ### createNote(input: CreateNoteInput): Promise<ActionResult<MapEventPayload>>
-Insert a free-standing note. Sets both `created_by` and `last_edited_by` to the actor; emits `note.created` carrying the full node body (incl. resolved creator/last-editor names) the canvas needs to render it.
+Insert a free-standing note. Sets both `created_by` and `last_edited_by` to the actor; emits `note.created` carrying the full node body (incl. resolved creator/last-editor names) the canvas needs to render it. Fails with "This map already has the maximum of N notes." when the map already holds `MAX_NOTES_PER_MAP` notes; the check holds a `FOR NO KEY UPDATE` lock on the `ap_map` row, so concurrent creates on one map serialise and can't overshoot the ceiling.
 
-**`CreateNoteInput`:** `{ mapId, characterId, title, content, severity, positionX, positionY }`.
+**`CreateNoteInput`:** `{ mapId, characterId, title, content, severity, positionX, positionY, locked?, tx? }`. `locked` defaults `false`; `tx` lets a bulk caller (`transfer.ts` import) commit inside its outer transaction.
 
 ---
 
 ### updateNote(input: UpdateNoteInput): Promise<ActionResult<MapEventPayload>>
-Update the keys present in `patch`; always stamps `last_edited_by` + `updated_at` (so a drag also refreshes editor attribution). Emits `note.updated` — `title` always rides as the audit descriptor, the changed fields ride conditionally. Throws "Note not found on map." when the `(noteId, mapId)` pair matches no row.
+Update the keys present in `patch`; always stamps `last_edited_by` + `updated_at` (so a drag also refreshes editor attribution). Emits `note.updated` — `title` always rides as the audit descriptor, the changed fields ride conditionally. Records the previous value of each edited field in `audit.prev`, read under the row lock the update takes, so concurrent edits each record the value they replaced; the title is recorded only when it really changes, and a position-only patch reads and records nothing. Throws "Note not found on map." when the `(noteId, mapId)` pair matches no row.
 
 **`UpdateNotePatch`:** `{ title?, content?, severity?, locked?, positionX?, positionY? }` (keyed by presence: `'k' in patch`).
 **`UpdateNoteInput`:** `{ mapId, noteId, characterId, patch }`. `noteId` is `ap_map_note.id`.

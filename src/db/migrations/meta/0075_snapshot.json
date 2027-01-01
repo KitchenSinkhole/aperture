@@ -1,5 +1,5 @@
 {
-  "id": "c1ed26f7-78b2-45a7-b636-966e7f18a657",
+  "id": "469d16a9-5627-4cc6-93b0-89bfbf95f724",
   "prevId": "3b42451d-0fd0-4a12-8ae5-b77165cfa2d0",
   "version": "7",
   "dialect": "postgresql",
@@ -1648,13 +1648,6 @@
           "notNull": true,
           "default": false
         },
-        "route_allow_zarzakh": {
-          "name": "route_allow_zarzakh",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "api_blocked_at": {
           "name": "api_blocked_at",
           "type": "timestamp with time zone",
@@ -1916,6 +1909,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "auto_track_new_maps": {
+          "name": "auto_track_new_maps",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",

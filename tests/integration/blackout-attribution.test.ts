@@ -17,6 +17,7 @@ import {
   universeRegion,
   universeSystem,
 } from '@/db/schema';
+import type { AuditLogPage, AuditSummary } from '@/types';
 
 /**
  * Blackout attribution (real Postgres): Discord posts made while Blackout is on
@@ -34,7 +35,8 @@ vi.mock('@/lib/auth', () => ({ auth: vi.fn(async () => currentSession) }));
 vi.mock('@/lib/session', () => ({ getSession: vi.fn(async () => currentSession) }));
 
 const { runWebhookDispatch } = await import('@/lib/webhooks/dispatcher');
-const { GET: auditRoute } = await import('@/app/api/map/[mapId]/audit/route');
+const { GET: eventsRoute } = await import('@/app/api/map/[mapId]/audit/events/route');
+const { GET: summaryRoute } = await import('@/app/api/map/[mapId]/audit/summary/route');
 
 const REGION = 97270001;
 const CONSTELLATION = 97270001;
@@ -95,24 +97,17 @@ async function insertEvent(
   return { id, occurredAt };
 }
 
-interface AuditBody {
-  ok: boolean;
-  data: {
-    rows: Array<Record<string, unknown>>;
-    actorSummary: unknown;
-    actors?: Array<{ characterId: string | null; name: string }>;
-    actorsHidden?: boolean;
-  };
-}
-
-async function callAudit(query = ''): Promise<AuditBody> {
-  const res = await auditRoute(
-    new NextRequest(`http://localhost/api/map/${mapId}/audit${query}`),
+async function callAudit<T>(route: typeof eventsRoute, q: string): Promise<T> {
+  const res = await route(
+    new NextRequest(`http://localhost/audit?q=${encodeURIComponent(q)}`),
     { params: Promise.resolve({ mapId: mapId.toString() }) },
   );
   expect(res.status).toBe(200);
-  return (await res.json()) as AuditBody;
+  return ((await res.json()) as { data: T }).data;
 }
+const readEvents = (q = '') =>
+  callAudit<AuditLogPage & { actorsHidden?: true }>(eventsRoute, q);
+const readSummary = () => callAudit<AuditSummary & { actorsHidden?: true }>(summaryRoute, '');
 
 describe.skipIf(!run)('Blackout attribution (real Postgres)', () => {
   beforeAll(async () => {
@@ -208,23 +203,19 @@ describe.skipIf(!run)('Blackout attribution (real Postgres)', () => {
       await setSwitch(true);
       currentSession = asSession(OWNER_CHAR, accounts.owner);
 
-      const body = await callAudit();
-      expect(body.data.actorsHidden).toBe(true);
-      expect(body.data.actors).toBeUndefined();
-      expect(body.data.actorSummary).toBeNull();
-      expect(body.data.rows.length).toBeGreaterThan(0);
-      for (const row of body.data.rows) {
-        expect(row).not.toHaveProperty('characterId');
-        expect(row).not.toHaveProperty('characterName');
-      }
-      expect(JSON.stringify(body)).not.toContain(OWNER_NAME);
+      const page = await readEvents();
+      expect(page.actorsHidden).toBe(true);
+      expect(page.rows.length).toBeGreaterThan(0);
+      for (const row of page.rows) expect(row).not.toHaveProperty('actor');
+      expect(JSON.stringify(page)).not.toContain(OWNER_NAME);
+      const summary = await readSummary();
+      expect(summary.actorsHidden).toBe(true);
+      expect(summary.facets.pilots).toBeNull();
 
-      // Neither an actor filter nor an actor-name search narrows the feed.
-      const filtered = await callAudit(`?characterId=${OWNER_CHAR}`);
-      expect(filtered.data.rows.length).toBe(body.data.rows.length);
-      expect(filtered.data.actorSummary).toBeNull();
-      const searched = await callAudit(`?q=${encodeURIComponent(OWNER_NAME)}`);
-      expect(searched.data.rows).toHaveLength(0);
+      // An actor filter does not narrow the feed, and a pilot's name finds nothing.
+      const filtered = await readEvents(`actor:"${ADMIN_NAME}"`);
+      expect(filtered.rows.length).toBe(page.rows.length);
+      expect((await readEvents(OWNER_NAME)).rows).toHaveLength(0);
     });
 
     it('shows actors to a cleared viewer while Blackout is on', async () => {
@@ -241,16 +232,16 @@ describe.skipIf(!run)('Blackout attribution (real Postgres)', () => {
 });
 
 async function expectActorsVisible(): Promise<void> {
-  const body = await callAudit();
-  expect(body.data.actorsHidden).toBeUndefined();
-  expect(body.data.rows[0]).toMatchObject({
-    characterId: OWNER_CHAR.toString(),
-    characterName: OWNER_NAME,
+  const page = await readEvents();
+  expect(page.actorsHidden).toBeUndefined();
+  expect(page.rows[0]!.actor).toMatchObject({
+    actingId: OWNER_CHAR.toString(),
+    actingName: OWNER_NAME,
   });
-  expect(body.data.actors?.map((a) => a.name)).toContain(OWNER_NAME);
+  expect((await readSummary()).facets.pilots).toBe(1);
 
-  const drill = await callAudit(`?characterId=${OWNER_CHAR}`);
-  expect(drill.data.actorSummary).not.toBeNull();
+  expect((await readEvents(OWNER_NAME)).rows.length).toBe(page.rows.length);
+  expect((await readEvents(`actor:"${ADMIN_NAME}"`)).rows).toHaveLength(0);
 }
 
 function mkChar(id: bigint, userId: number, name: string, authzLevel: 'member' | 'admin') {

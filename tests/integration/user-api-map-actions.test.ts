@@ -22,7 +22,7 @@ import {
   checkUserApiScope,
   clearUserApiAuthCache,
 } from '@/lib/userApi/authorize';
-import { queryAuditEvents } from '@/lib/map/audit';
+import { queryAuditLog } from '@/lib/map/auditFeed';
 import { invalidateUserApiInstanceSwitch } from '@/lib/userApi/instance';
 import { generateUserApiToken, hashUserApiToken } from '@/lib/userApi/token';
 import type { ApiScope } from '@/types';
@@ -583,17 +583,27 @@ describe.skipIf(!run)('map API actions (real Postgres)', () => {
       actAs(DELEGATE, users.delegate);
       expect(await revokeMapApiToken(id.toString())).toEqual({ ok: true });
 
-      const seen = await queryAuditEvents({ mapId });
-      expect(seen.rows[0]).toMatchObject({
+      const newest = async (hideActors: boolean) => {
+        const query = { filters: [], text: [] };
+        const range = { from: null, to: null };
+        const page = await queryAuditLog({
+          mapId,
+          query,
+          ...range,
+          hideActors,
+          sort: 'desc',
+          limit: 1,
+        });
+        return page.rows[0];
+      };
+      expect(await newest(false)).toMatchObject({
         kind: 'api.token_revoked',
-        summary: 'Revoked API token **seeded** owned by **Actions Member**.',
+        targets: [{ kind: 'title', label: 'seeded' }],
+        note: 'owned by Actions Member · by a map manager',
       });
-      const hidden = await queryAuditEvents({ mapId, hideActors: true });
-      expect(hidden.rows[0]).toMatchObject({
-        kind: 'api.token_revoked',
-        summary: 'Revoked API token **seeded**.',
-      });
-      expect(hidden.rows[0]).not.toHaveProperty('characterName');
+      const hidden = await newest(true);
+      expect(hidden).toMatchObject({ kind: 'api.token_revoked', note: 'by a map manager' });
+      expect(hidden).not.toHaveProperty('actor');
     });
 
     it("refuses someone else's token without api_manage, exactly as for an unknown id", async () => {

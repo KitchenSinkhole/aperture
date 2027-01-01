@@ -4,7 +4,7 @@ import { db } from '@/db/client';
 import { apMap, apMapConnection, apMapSystem } from '@/db/schema';
 import { computeDisconnected, computeSubchain, neighborsOf } from '@/lib/map/subchainGraph';
 import type { MapEventPayload } from '@/lib/realtime/protocol';
-import type { ActionResult } from './core';
+import { mutationError, type ActionResult } from './core';
 import { deleteConnection } from './connections';
 import { removeSystem } from './systems';
 
@@ -121,6 +121,7 @@ export async function deleteSubchain(
           mapId: input.mapId,
           connectionId: c.id,
           characterId: input.characterId,
+          cause: 'manual_removed',
           tx,
         });
         if (!res.ok) throw new Error(res.error);
@@ -148,7 +149,7 @@ export async function deleteSubchain(
 
     return { ok: true, data: result, eventId: 0 };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Delete subchain failed.' };
+    return { ok: false, error: mutationError(err, 'Delete subchain failed.') };
   }
 }
 
@@ -217,6 +218,7 @@ export async function deleteDisconnected(
           mapId: input.mapId,
           connectionId: c.id,
           characterId: input.characterId,
+          cause: 'manual_removed',
           tx,
         });
         if (!res.ok) throw new Error(res.error);
@@ -244,6 +246,6 @@ export async function deleteDisconnected(
 
     return { ok: true, data: result, eventId: 0 };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Delete disconnected failed.' };
+    return { ok: false, error: mutationError(err, 'Delete disconnected failed.') };
   }
 }

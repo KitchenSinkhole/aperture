@@ -13,6 +13,7 @@ import { applyHomeStaticExemption } from '@/lib/tagging/exemption';
 import { canCreateMap, requireMapCapability } from '@/lib/auth/rights';
 import { logger } from '@/lib/log/logger';
 import { invalidateUserApiMap } from '@/lib/userApi/authorize';
+import type { AuditMapSetting, AuditPrev } from '@/types';
 
 /**
  * Low-frequency, user-initiated map mutations via Server Actions (CLAUDE.md
@@ -45,6 +46,7 @@ const updateMapSettingsSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   deleteExpiredConnections: z.boolean().optional(),
   deleteEolConnections: z.boolean().optional(),
+  autoEolConnections: z.boolean().optional(),
   trackAbyssalJumps: z.boolean().optional(),
   // Auto-tagging (gated by settings_manage, like the rest of this action's fields).
   tagScheme: z.enum(tagScheme.enumValues).optional(),
@@ -177,6 +179,24 @@ export async function deleteMapAction(mapId: string): Promise<ActionResult<MapEv
   return result;
 }
 
+/**
+ * Previous name and toggles for every one `patch` submits, unchanged ones
+ * included: the forms resubmit each field they show, and the audit log tells a
+ * real change by comparing the two.
+ */
+function previousSettings(
+  cur: { name: string } & Record<AuditMapSetting, boolean>,
+  patch: Partial<{ name: string } & Record<AuditMapSetting, boolean>>,
+): AuditPrev {
+  const prev: AuditPrev = {};
+  const { name, ...toggles } = cur;
+  if (patch.name !== undefined) prev.name = name;
+  for (const key of Object.keys(toggles) as AuditMapSetting[]) {
+    if (patch[key] !== undefined) prev.settings = { ...prev.settings, [key]: toggles[key] };
+  }
+  return prev;
+}
+
 /** Update a map's name / behavior flags. Emits `map.update` with only the changed fields. */
 export async function updateMapSettingsAction(
   input: UpdateMapSettingsInput,
@@ -207,7 +227,23 @@ export async function updateMapSettingsAction(
     mapId: id,
     characterId: guard.characterId,
     kind: 'map.update',
-    mutate: async (tx) => {
+    mutate: async (tx, _eventId, audit) => {
+      // Takes the row lock the update takes anyway, so the values read here are
+      // the ones it replaces.
+      const [cur] = await tx
+        .select({
+          name: apMap.name,
+          deleteExpiredConnections: apMap.deleteExpiredConnections,
+          deleteEolConnections: apMap.deleteEolConnections,
+          autoEolConnections: apMap.autoEolConnections,
+          trackAbyssalJumps: apMap.trackAbyssalJumps,
+        })
+        .from(apMap)
+        .where(and(eq(apMap.id, id), isNull(apMap.deletedAt)))
+        .for('no key update');
+      if (!cur) throw new Error('Map not found or deleted.');
+      audit.prev = previousSettings(cur, patch);
+
       const set: Partial<InferInsertModel<typeof apMap>> = { updatedAt: new Date() };
       // Tagging fields persist but are deliberately NOT echoed in the `map.update`
       // payload — auto-tagging config propagates on next map load, not realtime.
@@ -217,6 +253,8 @@ export async function updateMapSettingsAction(
         set.deleteExpiredConnections = out.deleteExpiredConnections = patch.deleteExpiredConnections;
       if ('deleteEolConnections' in patch)
         set.deleteEolConnections = out.deleteEolConnections = patch.deleteEolConnections;
+      if ('autoEolConnections' in patch)
+        set.autoEolConnections = out.autoEolConnections = patch.autoEolConnections;
       if ('trackAbyssalJumps' in patch)
         set.trackAbyssalJumps = out.trackAbyssalJumps = patch.trackAbyssalJumps;
       if ('tagScheme' in patch) set.tagScheme = patch.tagScheme;

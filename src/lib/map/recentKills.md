@@ -1,0 +1,23 @@
+## recentKills.ts
+
+**Purpose:** Server-side reads of the recent kills in a map's systems.
+**File:** `src/lib/map/recentKills.ts`
+
+---
+
+### recentMapKills(mapId: bigint): Promise<RecentMapKill[]>
+The `universe_killmail` rows within `KILL_HEAT_WINDOW_MS` whose solar system is a `visible` system on the map, newest first, limited to the `KILL_HEAT_PEAK` newest of each system. Only cached kills are known: those the zKB live feed saw while the system was on an active map, plus any the system killboard fetched.
+
+**Parameters:**
+- `mapId` — the map; the caller is responsible for the view check.
+
+### latestMapKills(mapId: bigint): Promise<RecentMapKill[]>
+At most one row per `visible` system on the map: its newest cached kill within `LATEST_KILL_WINDOW_MS`.
+
+**Parameters:**
+- `mapId` — the map; the caller is responsible for the view check.
+
+---
+
+### Depends On
+- `@/db/client` (`db`), `@/db/schema` (`apMapSystem`, `universeKillmail`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK`, `KILL_HEAT_WINDOW_MS`, `LATEST_KILL_WINDOW_MS`)

@@ -31,13 +31,13 @@ Three branches depending on the number of located characters from `useMapActiveC
 
 ---
 
-### applyWaypointFanOutResult(successes: number, total: number): void
+### applyWaypointFanOutResult(successes: number, total: number, subject?: string): void
 Fires the appropriate sonner toast after an "All characters" fan-out resolves.
 - 0 successes → `toast.error('Failed to set destination for any character')`
 - successes === total → `toast.success('Destination set for all N characters')`
 - partial → `toast.success('Destination set for X of N characters')`
 
-Exported for unit testing.
+`subject` (default `'destination'`) replaces the word "destination" in all three messages.
 
 ### Depends On
 - `useMapActiveChar` — provides `activeCharId` and `locatedChars`

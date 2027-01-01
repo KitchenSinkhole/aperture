@@ -5,7 +5,9 @@ import { eq, inArray } from 'drizzle-orm';
 import { db, pool } from '@/db/client';
 import { apCharacter, apMap, apMapEvent, apUser } from '@/db/schema';
 import { persistLogin } from '@/lib/auth/persistLogin';
-import { listAuditActors, queryAuditEvents } from '@/lib/map/audit';
+import { queryAuditLog } from '@/lib/map/auditFeed';
+import { parseAuditQuery } from '@/lib/map/auditQuery';
+import { summarizeAudit } from '@/lib/map/auditSummary';
 import type { EveProfile } from '@/lib/auth/eve-provider';
 
 // Issue #116 — "Add character" must re-home an alt that already owns its own
@@ -116,6 +118,26 @@ describe('add-character re-home (real Postgres)', () => {
     expect(old!.main).toBe(C); // stale main repointed off the moved character
   });
 
+  it('keeps the re-homed alt\'s auto_track_new_maps setting', async () => {
+    const linkAccount = await newAccount();
+    await db.insert(apCharacter).values({ id: A, userId: linkAccount, name: 'Main', ownerHash: 'hA' });
+    await db.update(apUser).set({ mainCharacterId: A }).where(eq(apUser.id, linkAccount));
+
+    const oldAccount = await newAccount();
+    await db
+      .insert(apCharacter)
+      .values({ id: B, userId: oldAccount, name: 'Alt', ownerHash: 'hB', autoTrackNewMaps: false });
+    await db.update(apUser).set({ mainCharacterId: B }).where(eq(apUser.id, oldAccount));
+
+    await persistLogin(profile(B, 'Alt'), tokens(), linkAccount);
+
+    const [row] = await db
+      .select({ userId: apCharacter.userId, autoTrackNewMaps: apCharacter.autoTrackNewMaps })
+      .from(apCharacter)
+      .where(eq(apCharacter.id, B));
+    expect(row).toEqual({ userId: linkAccount, autoTrackNewMaps: false });
+  });
+
   it('attaches a brand-new character to the linking account without minting one', async () => {
     const linkAccount = await newAccount();
 
@@ -187,21 +209,30 @@ describe('add-character re-home (real Postgres)', () => {
 
     await persistLogin(profile(B, 'Alt'), tokens(), linkAccount);
 
-    // Feed: the commit now reads as the main (id + name), not the alt.
-    const page = await queryAuditEvents({ mapId });
-    expect(page.rows).toHaveLength(1);
-    expect(page.rows[0]!.characterId).toBe(A.toString());
-    expect(page.rows[0]!.characterName).toBe('Main');
+    // The commit now reads as the main, with the alt as the acting character.
+    const select = (q: string) => ({
+      mapId,
+      query: parseAuditQuery(q).query,
+      from: null,
+      to: null,
+      hideActors: false,
+    });
+    const rowsFor = async (q: string) =>
+      (await queryAuditLog({ ...select(q), sort: 'desc', limit: 10 })).rows;
+    const rows = await rowsFor('');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.actor).toEqual({
+      mainId: A.toString(),
+      mainName: 'Main',
+      actingId: B.toString(),
+      actingName: 'Alt',
+    });
 
-    // Dropdown: one account-actor, keyed by the main — the alt never appears.
-    const actors = await listAuditActors(mapId);
-    const named = actors.filter((a) => a.characterId !== null);
-    expect(named).toHaveLength(1);
-    expect(named[0]!.characterId).toBe(A.toString());
-    expect(named[0]!.name).toBe('Main');
+    // The account counts as one pilot.
+    expect((await summarizeAudit(select(''), new Date())).facets.pilots).toBe(1);
 
-    // Filter is by account main: A matches the commit, the alt id B matches nothing.
-    expect((await queryAuditEvents({ mapId, characterId: A })).rows).toHaveLength(1);
-    expect((await queryAuditEvents({ mapId, characterId: B })).rows).toHaveLength(0);
+    // The main finds the commit, and so does the alt that made it.
+    expect(await rowsFor('actor:Main')).toHaveLength(1);
+    expect(await rowsFor('actor:Alt')).toHaveLength(1);
   });
 });

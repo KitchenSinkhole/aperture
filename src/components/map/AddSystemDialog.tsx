@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, MapPin, Search } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -10,8 +10,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { searchSystemsOnServer } from '@/lib/map/client';
-import type { SystemSearchResult } from '@/types';
+import { fetchSystemNeighbourhood, searchSystemsOnServer } from '@/lib/map/client';
+import { useMapActiveChar } from './MapActiveCharContext';
+import { systemSecurityColor } from './styling';
+import type { SystemNeighbourhood, SystemSearchResult } from '@/types';
 
 const DEBOUNCE_MS = 200;
 
@@ -39,6 +41,7 @@ export function AddSystemDialog({
   const [results, setResults] = useState<SystemSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [here, setHere] = useState<SystemNeighbourhood | null>(null);
   // Drops out-of-order responses: only the latest issued request may commit.
   const requestSeq = useRef(0);
 
@@ -65,6 +68,37 @@ export function AddSystemDialog({
     }
   }, [query, mapId]);
 
+  const { activeCharSystemId } = useMapActiveChar();
+
+  useEffect(() => {
+    if (!open || activeCharSystemId == null) return;
+    let cancelled = false;
+    void fetchSystemNeighbourhood({ mapId, systemId: activeCharSystemId }).then((result) => {
+      if (!cancelled && result.ok) setHere(result.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, activeCharSystemId, mapId]);
+
+  const current = here != null && here.system.id === activeCharSystemId ? here : null;
+  const suggestion =
+    current != null && !existingSystemIds.has(current.system.id) ? current.system : null;
+  const neighbours = useMemo(
+    () => (current ? current.neighbours.filter((n) => !existingSystemIds.has(n.id)) : []),
+    [current, existingSystemIds],
+  );
+  const neighbourOffset = suggestion ? 1 : 0;
+
+  const searching = query.trim().length >= 2;
+  const rows = useMemo(
+    () => (searching ? results : [...(suggestion ? [suggestion] : []), ...neighbours]),
+    [searching, results, suggestion, neighbours],
+  );
+  // Suggestion rows can shrink under an open dialog (pilot jumps, a teammate
+  // adds a neighbour), so a remembered index may point past the end.
+  const active = Math.min(activeIndex, rows.length - 1);
+
   const handleOpenChange = useCallback(
     (next: boolean) => {
       // Reset on close so the next open starts clean (all close paths — X,
@@ -90,20 +124,20 @@ export function AddSystemDialog({
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (results.length === 0) return;
+      if (rows.length === 0) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setActiveIndex((i) => (i + 1) % results.length);
+        setActiveIndex((active + 1) % rows.length);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setActiveIndex((i) => (i - 1 + results.length) % results.length);
+        setActiveIndex((active - 1 + rows.length) % rows.length);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const picked = results[activeIndex];
+        const picked = rows[active];
         if (picked) choose(picked.id);
       }
     },
-    [results, activeIndex, choose],
+    [rows, active, choose],
   );
 
   return (
@@ -135,53 +169,134 @@ export function AddSystemDialog({
           />
         </div>
 
-        <div className="max-h-[50vh] overflow-auto rounded-md ring-1 ring-foreground/10">
-          {results.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-muted-foreground">
-              {query.trim().length < 2
-                ? 'Type at least two characters to search.'
-                : loading
-                  ? 'Searching…'
-                  : 'No matching systems.'}
-            </div>
-          ) : (
-            <ul>
-              {results.map((s, i) => {
-                const onMap = existingSystemIds.has(s.id);
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => choose(s.id)}
-                      onMouseEnter={() => setActiveIndex(i)}
-                      className={`flex w-full items-center justify-between gap-3 border-t border-foreground/10 px-3 py-2 text-left text-xs first:border-t-0 ${
-                        i === activeIndex ? 'bg-muted/70' : 'hover:bg-muted/40'
-                      }`}
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate font-medium text-foreground">
-                          {s.name}
-                          {onMap && (
-                            <span className="ml-2 text-[10px] font-normal text-muted-foreground">
-                              on map
-                            </span>
-                          )}
-                        </span>
-                        <span className="truncate text-muted-foreground">
-                          {s.regionName} / {s.constellationName}
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                        {s.security ?? '—'}
-                      </span>
-                    </button>
+        {!searching && rows.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {suggestion && (
+              <div className="flex flex-col gap-1.5">
+                <SectionLabel>Current Location</SectionLabel>
+                <button
+                  type="button"
+                  onClick={() => choose(suggestion.id)}
+                  onMouseEnter={() => setActiveIndex(0)}
+                  className={`flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-left text-xs ring-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+                    active === 0
+                      ? 'bg-muted/80 ring-foreground/30'
+                      : 'bg-muted/40 ring-foreground/15'
+                  }`}
+                >
+                  <MapPin className="size-4 shrink-0 text-muted-foreground" />
+                  <SystemRowText system={suggestion} />
+                </button>
+              </div>
+            )}
+            {neighbours.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <SectionLabel>Neighbouring Systems</SectionLabel>
+                <ul className="max-h-[40vh] overflow-auto rounded-md ring-1 ring-foreground/10">
+                  {neighbours.map((s, i) => {
+                    const index = i + neighbourOffset;
+                    return (
+                      <li key={s.id} className="border-t border-foreground/10 first:border-t-0">
+                        <ResultButton
+                          system={s}
+                          active={index === active}
+                          onChoose={() => choose(s.id)}
+                          onHover={() => setActiveIndex(index)}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="max-h-[50vh] overflow-auto rounded-md ring-1 ring-foreground/10">
+            {rows.length === 0 ? (
+              <div className="px-3 py-8 text-center text-xs text-muted-foreground">
+                {!searching
+                  ? 'Type at least two characters to search.'
+                  : loading
+                    ? 'Searching…'
+                    : 'No matching systems.'}
+              </div>
+            ) : (
+              <ul>
+                {rows.map((s, i) => (
+                  <li key={s.id} className="border-t border-foreground/10 first:border-t-0">
+                    <ResultButton
+                      system={s}
+                      onMap={existingSystemIds.has(s.id)}
+                      active={i === active}
+                      onChoose={() => choose(s.id)}
+                      onHover={() => setActiveIndex(i)}
+                    />
                   </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+      {children}
+    </span>
+  );
+}
+
+function ResultButton({
+  system,
+  onMap = false,
+  active,
+  onChoose,
+  onHover,
+}: {
+  system: SystemSearchResult;
+  onMap?: boolean;
+  active: boolean;
+  onChoose: () => void;
+  onHover: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onChoose}
+      onMouseEnter={onHover}
+      className={`flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-xs ${
+        active ? 'bg-muted/70' : 'hover:bg-muted/40'
+      }`}
+    >
+      <SystemRowText system={system} onMap={onMap} />
+    </button>
+  );
+}
+
+function SystemRowText({ system, onMap = false }: { system: SystemSearchResult; onMap?: boolean }) {
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-foreground">
+          {system.name}
+          {onMap && (
+            <span className="ml-2 text-[10px] font-normal text-muted-foreground">on map</span>
+          )}
+        </span>
+        <span className="truncate text-muted-foreground">
+          {system.regionName} / {system.constellationName}
+        </span>
+      </span>
+      <span
+        className="shrink-0 font-mono font-semibold tabular-nums"
+        style={{ color: systemSecurityColor(system.security, system.securityStatus) }}
+      >
+        {system.security ?? '—'}
+      </span>
+    </>
   );
 }
