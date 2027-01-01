@@ -30,4 +30,4 @@ A menu at `at` with the pivots, a line between groups, and the key of each pivot
 - `Kbd`: a key as printed on a keyboard.
 
 ### Depends On
-- `useAuditShortcuts` (`auditShortcutKey`), `@/components/ui/menu`, `@/lib/map/auditQuery`, `@/lib/map/auditTraceView` (`auditTraceHref`)
+- `useAuditShortcuts` (`auditShortcutKey`), `@/components/ui/menu`, `@/lib/map/auditDescribe` (`UNKNOWN_SYSTEM`), `@/lib/map/auditQuery`, `@/lib/map/auditTraceView` (`auditTraceHref`)

@@ -48,4 +48,4 @@ A table with Time (`MM-DD HH:MM:SS.mmm`, full date on hover), Actor, Action, Tar
 - `menu`: the rows the menu is for, where it was asked for and whether it is open.
 
 ### Depends On
-- `AuditRowMenu`, `AuditTargetLabel`, `useAuditShortcuts`, `auditFeedState` (`isNewer`), `@/lib/map/auditQuery`, `@/lib/map/auditTime`, `next/navigation` (`useRouter`)
+- `AuditRowMenu`, `AuditTargetLabel`, `useAuditShortcuts`, `auditFeedState` (`isNewer`), `@/lib/map/auditQuery`, `@/lib/map/auditDescribe`, `@/lib/map/auditTime`, `@/lib/integrations/links` (`ccpImageUrl`), `next/navigation` (`useRouter`)

@@ -96,8 +96,8 @@ const JUMP_MASS_LABEL: Record<string, string> = {
  * only, with no leading actor name (e.g. `"set **Jita** status to \`friendly\`"`).
  * The Discord history formatter prepends the acting character. Returns `null`
  * when the event has nothing worth saying — notably a position-only
- * `system.updated` (a canvas drag) or an update whose only changed fields are
- * unrecognized — which the caller drops.
+ * `system.updated` (a canvas drag) or a system or connection update whose only
+ * changed fields are unrecognized — which the caller drops.
  *
  * The `*.update` branches enumerate every changed field (`field → value`) rather
  * than reporting only the first, so the channel shows exactly what a commit

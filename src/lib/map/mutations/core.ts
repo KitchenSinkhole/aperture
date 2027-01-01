@@ -110,7 +110,7 @@ export async function commitMapEvent<K extends MapEventKind>(
       .returning({ id: apMapEvent.id });
 
     // The canonical activity signal: one tally per committed mutation, split by
-    // the bounded 17-value event-kind vocabulary.
+    // the bounded event-kind vocabulary.
     recordMapEvent(kind);
 
     return { eventId, payload, occurredAt };

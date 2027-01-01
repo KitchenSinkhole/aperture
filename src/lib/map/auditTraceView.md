@@ -26,7 +26,7 @@ The log five minutes either side of an event, without filters, with the event's 
 The narrowest query and range of the log that still find every event of the trace. They can find other events too, because no filter selects one entity.
 - The range runs from the birth or the first event, whichever is earlier, to the last event, the death, or `now` for a life that goes on.
 - Types are filtered unless nearby events are included.
-- A connection alone is found by the text of both system names, and with linked signatures or nearby events by `system:` for either end. A signature is found by every ID it had, a note by its title if that never changed.
+- A connection alone is found by the text of both system names, and with linked signatures or nearby events by `system:` for either end. A system is found by `system:`, a signature by `system:` and every ID it had, a note by its title if that never changed.
 - A filter that some event of the trace would fail, because it was stored without the name, is left out.
 
 ---

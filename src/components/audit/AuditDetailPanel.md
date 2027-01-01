@@ -29,7 +29,7 @@ The event in words, its kind and id, its time in both zones, age, actor and sour
 - "Trace lifespan" links to the trace of the event's subject. It is absent for map and access events.
 - "Only this actor" replaces all `actor:` and `source:` filters. "Exclude this actor" keeps the others. For automation both act on `source:automation`.
 - A deleted pilot reads "Deleted pilot", without actor buttons.
-- While actors are hidden the actor reads "Hidden", the actor buttons are absent, and a removed connection says that its jumps are hidden during Blackout.
+- While actors are hidden a pilot reads "Hidden" and has no actor buttons, and a removed connection says that its jumps are hidden during Blackout.
 
 ### Depends On
-- `useAuditData` (`useAuditEvent`), `AuditTable` (`targetSeparator`), `AuditTargetLabel`, `AuditRowMenu` (`auditActorEdits`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`), `@/lib/map/auditTraceView` (`auditTraceHref`)
+- `useAuditData` (`useAuditEvent`), `AuditTable` (`targetSeparator`), `AuditTargetLabel`, `AuditRowMenu` (`auditActorEdits`), `@/components/ui/button`, `@/lib/map/auditQuery` (`auditActorName`), `@/lib/map/auditTime`, `@/lib/map/auditDescribe` (`duration`), `@/lib/map/auditTraceView` (`auditTraceHref`)

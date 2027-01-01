@@ -6,7 +6,7 @@
 ---
 
 ### describeMapEvent(event, ctx): string | null
-The single human-readable description of a map event — **the action only, with no leading actor** (`"set **Jita** status to \`friendly\`"`, no trailing period). `formatHistoryMessage` prepends the acting character and adds a period. The audit page does not use it; its rows come from `src/lib/map/auditDescribe.ts`. Returns `null` when the event has nothing worth saying — a position-only `system.updated` (a canvas drag) **or** an `*.update` whose only fields are unrecognized/descriptor-only — which the caller drops. Does not handle `map.restore` / `map.purge` (returns `null`).
+The single human-readable description of a map event — **the action only, with no leading actor** (`"set **Jita** status to \`friendly\`"`, no trailing period). `formatHistoryMessage` prepends the acting character and adds a period. The audit page does not use it; its rows come from `src/lib/map/auditDescribe.ts`. Returns `null` when the event has nothing worth saying — a position-only `system.updated` (a canvas drag) **or** a `system.updated` or `connection.update` whose only fields are unrecognized/descriptor-only — which the caller drops. Does not handle `map.restore` / `map.purge` (returns `null`).
 
 `*.update` lines **enumerate every changed field** as a `field → value` clause list in parentheses, so the trail shows exactly what changed rather than "made a change": `connection.update` → `"updated **A** ↔ **B** (max ship size → large, mass → \`critical\`)"` (covers `scope`/`massStatus`/`jumpMassClass`/`eolStage` — an `eol` with `eolSource: 'auto'` reads `EOL estimated from age → ~4h`, never the `EOL → ~4h` a scout's flag gets —/`isRolling`/`preserveMass`/`isStatic`/`sourceBubbled`/`targetBubbled`; `jumpMassClass` maps `s`/`m`/`l`/`xl` → small/medium/large/x-large via `JUMP_MASS_LABEL`; a bubbled-flag change names the end it happened at — `"bubbled at **Jita**"` / `"bubble cleared at **Jita**"` — from `ctx.sourceSystemName`/`targetSystemName`); `signature.update` → `"updated signature \`AUQ\` in **Jita** (type → \`B274\`)"`. `describeSignatureChanges` **suppresses the housekeeping field-resets** the client folds into a primary edit — picking a WH type clears `name` (the code-mirror), and changing the group clears `typeId`+`name` — so the line reports intent, not noise. A `mapConnectionId` change reads `"leads to **<dest>**"` / `"unlinked from **<dest>**"`, where `<dest>` is `ctx.targetSystemName` (resolved from the payload's `leadsToMapSystemId`). `sigId`/`mapSystemId` are descriptor-only and never counted as changes. `describeSignatureCreate` summarizes a new sig as `"(wormhole \`C008\`, leads to **<dest>**)"` (WH) or `"(relic site)"` (cosmic) via `signatureClassification`. Destructive lines name their target from descriptors embedded in the payload: `connection.delete` reads `ctx.sourceSystemName`/`targetSystemName`, `signature.delete` reads `event.sigId` + `ctx.systemName`. Pre-fix historical events lacking the descriptors fall back to generic placeholders.
 
@@ -21,7 +21,6 @@ The single human-readable description of a map event — **the action only, with
 **Parameters:**
 - `event` — the validated `MapEventPayload`.
 - `ctx` — pre-resolved `WebhookEventContext` names.
-- `who` — acting character name; callers pass `ctx.characterName ?? 'Aperture'`.
 
 ---
 

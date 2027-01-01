@@ -7,7 +7,7 @@
 
 Every read takes `hideActors` (Blackout restricts the viewer). With it set, rows have no `actor`, `actor:` filters are ignored, free text does not match pilot names, a token event does not name the token's owner, and event detail loses character names and ids and a connection's jumps.
 
-Events from before the audit columns existed are found by system, field and text only once `audit:backfill` has filled the columns.
+Events from before the audit columns existed are found by system, signature, field and text only once `audit:backfill` has filled the columns.
 
 ---
 
@@ -26,7 +26,7 @@ Conditions on `ap_map_event` that, ANDed, select exactly the events the log show
 
 - The same key twice is OR; different keys, exclusions and words are AND. An exclusion keeps rows that lack the field it tests.
 - `from` and `to` are both inclusive. Events are stored to the millisecond.
-- `actor` and `system` mean the one whose whole name is given if this map's log has one, else every name containing the value. An account is in the log if any of its characters has an event there, at any time.
+- `actor` and `system` mean the one whose whole name is given if this map's log (`actor`) or its systems, past and present (`system`), have one, else every name containing the value. An account is in the log if any of its characters has an event there, at any time.
 - `actor` covers all characters of the matched accounts, by their accounts as of now.
 - `sig` matches whole or partial IDs on signature events only.
 - A word matches the search text, or the acting character's or its main's name.

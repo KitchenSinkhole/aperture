@@ -18,7 +18,7 @@ The state before anything was read.
 ---
 
 ### auditWindow(range: AuditRange, now: string): AuditSpan
-The time a range covers at `now`, with both ends set. It never ends later than `now`.
+The time a range covers at `now`, with both ends set. It never ends later than `now`, unless the range starts after it.
 
 ---
 
@@ -44,7 +44,7 @@ Appends a page. Events it shares with `waiting` leave there once they are in `ro
 
 ### withLiveRows(feed, { since, rows, isComplete, now }): AuditFeedState
 Adds events the feed does not hold to `waiting`. Events that the pages still to load will bring are left to them. Sorted oldest first with pages still to load, an event that belongs before the last loaded row goes into `rows` at once. Must not overlap with the request for a page. 
-With `isComplete` false, only the newest events after `since` were read. What waited from before those is let go, and the rest keeps waiting. If nothing waits then, the loaded rows that lie before what was read are left to further pages, or `isCut` is set.
+With `isComplete` false, only the newest events after `since` were read. What waited from before those is let go, and the rest keeps waiting. If nothing waits then, the loaded rows that lie before what was read are left to further pages, or `isCut` is set. Sorted oldest first with pages still to load, it is the loaded rows from `since` on that are left to those pages.
 
 Over the limit, the oldest rows go, and some more than needed so that scrolling can load again. Newest first, `nextCursor` moves to the last row kept. Oldest first, they are gone from the top and `isCut` is set. Some rows always stay: past that, the oldest of `waiting` go, and `letGo` counts them.
 

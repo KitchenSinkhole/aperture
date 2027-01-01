@@ -31,4 +31,4 @@ Day headings, events, runs of jumps, and long pauses as one line with their dura
 - `jumpRunText(run)`: the number of jumps and their mass, as a minimum when the run is partial.
 
 ### Depends On
-- `@/lib/map/auditTraceView` (`auditTimeline`, `auditEventHref`), `AuditTable` (`ACTION_STYLE`, `targetSeparator`), `AuditTargetLabel`, `@/lib/eve/wormholeFormat`
+- `@/lib/map/auditTraceView` (`auditTimeline`, `auditEventHref`), `AuditTable` (`ACTION_STYLE`, `targetSeparator`), `AuditTargetLabel`, `@/lib/map/auditDescribe`, `@/lib/map/auditQuery`, `@/lib/map/auditTime`, `@/lib/eve/wormholeFormat`

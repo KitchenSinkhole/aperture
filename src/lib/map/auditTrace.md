@@ -30,8 +30,8 @@ The lifespan of one entity. Null when this map has neither the entity nor an eve
 
 **Summary**
 - `born` is the first create event; later ones only put an entity back on the map. It is the row's creation time, without an event, when the row is over a minute older than that event or there is none.
-- `status` is `lost` when the row is gone and no event says when. A connection deleted with its system before such links had a delete event is one. Its lanes and nearby events run to the last event of its own or of a signature linked to it, also when those signatures are left out.
-- `isHidden` is set while the `status` is `alive` but the map does not show the entity. For a connection an end system is off the map, whatever the link's scope, or a wormhole has not been confirmed since; for a signature its system is off the map. A note is never hidden, and a system off the map is `ended`.
+- `status` is `lost` when the row is gone, or a system is off the map, and no event says when. A connection deleted with its system before such links had a delete event is one. Its lanes and nearby events run to the last event of its own or of a signature linked to it, also when those signatures are left out.
+- `isHidden` is set while the `status` is `alive` but the map does not show the entity. For a connection an end system is off the map, whatever the link's scope, or a wormhole has not been confirmed since; for a signature its system is off the map. A note is never hidden, and a system off the map is `ended` or `lost`.
 - A signature without a delete event ends with the connection it was last linked to.
 - `stints` lists each time a system was on the map, and `livedMs` adds them up. The system ends with the removal that closed the last stint. An add while it is on the map, or a removal while it is off, is an event that changes neither.
 - `changes` and `people` count the `own` and `signature` events, not the `nearby` ones.
@@ -48,3 +48,4 @@ The lifespan of one entity. Null when this map has neither the entity nor an eve
 - `selectAuditEvents`, `toAuditRows`, `KIND_CLASS`, `isOneOf` (`@/lib/map/auditFeed`).
 - `parseStoredMapEvent`, `isPositionOnlyEvent` (`@/lib/map/storedMapEvent`).
 - `boundWormholeCodeSql`, `MAX_AUDIT_JUMPS` (`@/lib/map/connectionDeathSnapshot`).
+- `auditSystemTarget`, `UNKNOWN_SYSTEM`, `UNKNOWN_SIGNATURE` (`@/lib/map/auditDescribe`), `isAuditEventId` (`@/lib/map/auditQuery`), `readMapSystems` (`@/lib/map/mutations/core`).

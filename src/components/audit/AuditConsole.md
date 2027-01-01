@@ -17,7 +17,7 @@ A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditF
 - The URL is the only home of the view (`src/lib/map/auditQuery.md`). Query, range, sort and grouping changes add a history entry; zone and open event replace the current one. None of them makes a server render.
 - A view with any unreadable part is never requested. Its errors show under the query bar, and a button in place of the log leaves those parts out of the view.
 - Editing the query keeps the parts of it that cannot be read. Any change to the view resets its other unreadable parameters to their defaults.
-- The time controls are absent while a URL parameter cannot be read, because the range shown would be a default. An error in the query alone leaves them.
+- The time controls are absent while a URL parameter cannot be read, because the range shown would be a default. An error in the query alone leaves them. The EVE/Local switch and the Live toggle are absent while any part of the view cannot be read, the query included.
 - "Show ±5 min around this" removes every filter, the one that hides automation included, and zooms to the event; "Reset zoom" restores the range but not the filters.
 - The export covers the time window the list shows, whole, however many of its events are loaded.
 - A copied link is the address of the view as it is, an open event included. "Copy link to this event" keeps the filters and range. A preset in a link counts back from when it is opened, and the event's details open whether or not the range still holds it.
@@ -29,7 +29,7 @@ A header with the EVE/Local switch and the Live toggle; `AuditQueryBar`; `AuditF
 - An open event is selected at first. The selection lasts through changes of the view: if the next list has its row it stays there, else `J` and `K` go on from where it was in the log.
 - **Live** is off when the page opens and is not in the URL. It is available for a preset, or a range that ends ahead of the server's clock, and stops when that end passes. Without it, the list, counts and histogram stay on the range as it was when the view was read.
 - While the newest end of the list is in view, new events join it, and those older than a preset leave at the other end, also when nothing new happens. Sorted oldest first, the list scrolls along. Moving to the newest row with `J` or `K` brings that end into view. The counts follow with some delay.
-- While the list is scrolled away from there, nothing leaves, and new events wait behind a button that counts them. The button shows them and scrolls to them.
+- While the list is scrolled away from there, nothing leaves for its age, and new events wait behind a button that counts them. The button shows them and scrolls to them.
 - Where unloaded events lie between the list and the ones that wait, the button starts the list at the ones that wait instead. Sorted oldest first, a note above the list then offers to start over.
 - The detail panel stays open when its event leaves the list.
 - A failed request for new events is reported above the list, and repeated on the next change or by hand.

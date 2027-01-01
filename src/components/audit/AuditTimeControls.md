@@ -22,4 +22,4 @@ A button per preset, the `AuditRangePicker` button, "Reset zoom" in a zoomed vie
 - Times are left out of the server render, which does not know the browser's zone.
 
 ### Depends On
-- `AuditRangePicker`, `AuditHistogram`, `@/lib/map/auditTime`, `@/lib/map/auditQuery` (`AUDIT_RANGE_PRESETS`)
+- `AuditRangePicker`, `AuditHistogram`, `@/components/ui/button`, `@/lib/map/auditTime`, `@/lib/map/auditQuery` (`AUDIT_RANGE_PRESETS`)

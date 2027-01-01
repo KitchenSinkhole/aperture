@@ -6,7 +6,7 @@
 ---
 
 ### foldJumpOntoMap({ mapId, characterId, fromSystemId, toSystemId, addNewSystems, scope }): FoldResult
-`scope` is `'wh' | 'abyssal'` — the caller (`locationPoll.ts`) passes `'wh'` for a `wormhole`-classified jump and `'abyssal'` for an `abyssal`-classified one, and it is written straight onto the created connection's `connection_scope`. Runs three steps in sequence, each its own `commitMapEvent` transaction:
+`scope` is `'wh' | 'abyssal'` — the caller (`locationPoll.ts`) passes `'wh'` for a `wormhole`-classified jump and `'abyssal'` for an `abyssal`-classified one, and it is written straight onto the created connection's `connection_scope`. Runs four steps in sequence, each its own `commitMapEvent` transaction:
 
 1. **`ensureSystemVisible(from)`** — if a `(map_id, system_id)` row already exists with `visible = true`, skip (no event). Otherwise upsert visible=true and emit `system.added` carrying the full node body via `buildSystemNode`. Both a fresh insert and a re-add of a hidden row get a freshly computed open slot (see Placement); only alias/tag/status/intel are preserved across the re-add.
 2. **`ensureSystemVisible(to, { anchorSystemId: fromSystemId })`** — same as #1, but a fresh insert is anchored on the `from` system so the destination fans off the parent's real position instead of landing at (0,0).
@@ -40,5 +40,5 @@ Each step is its own transaction. A failure between steps leaves a consistent st
 ### Notes
 - Self-loop guard (`sourceMapSystemId === targetMapSystemId`) in `ensureConnection` throws with a clear message naming the `scope` — the schema's `ap_map_connection_no_self_loop` CHECK would throw anyway, and `ensureConnection` must return a real `connectionId`, so a self-loop can't be silently skipped. Unreachable in practice: the poll only folds when `from != to` system, which yields distinct map-system rows.
 - Imports `commitMapEvent` from `src/lib/map/mutations/core.ts` (no `'server-only'` — see that file's `.md` for the precedent). Imports `buildSystemNode` from `src/lib/map/systemNode.ts`.
-- This module is the only place in the location-poll path that writes to `ap_map_*` tables; the poll handler itself is observation-only and delegates here for fan-out.
+- This module is the only place in the location-poll path that writes to `ap_map_*` tables, apart from the mass log (`connectionMassLog.ts`); the poll handler itself is observation-only and delegates here for fan-out.
 - The best-effort auto-tag failure in `tagOnJump` is logged via the structured logger ([[logger]], `source='job'`) at `warn` (stdout only, not persisted).

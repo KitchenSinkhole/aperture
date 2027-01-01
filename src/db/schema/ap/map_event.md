@@ -17,7 +17,7 @@
   - `subject_id` — `bigint`, nullable, no FK (the subject may be hard-deleted). Id of the system, connection, signature or note the event is about; NULL for map and access events.
   - `system_ids` — `bigint[]`, required, default `{}`. Every `ap_map_system` id the event touches.
   - `changed` — `text[]`, required, default `{}`. Canonical keys of the changed fields (`AuditFieldKey`).
-  - `search_text` — `text`, nullable. Lower-cased plain text of everything the audit row renders except time and actor.
+  - `search_text` — `text`, nullable. Lower-cased plain text of everything the audit row renders except time, actor and an API token's owner.
   - `audit` — `jsonb`, nullable. Audit extras that must not be broadcast (`AuditExtras`): `prev`, the raw previous value of each changed field, `tags`, the map tags its systems had by `ap_map_system` id, and on `connection.delete` `jumps`, the connection's logged jumps.
 - `actor_erased` — `boolean`, required, default `false` (migration 0080). Set by a trigger when the FK clears `character_id`, so an event with no character is a deleted pilot's if set and automation's if not. Events cleared before migration 0080 are not marked.
 

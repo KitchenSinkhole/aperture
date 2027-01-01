@@ -21,7 +21,7 @@ The instant at which that zone's wall clock shows this, the inverse of `auditClo
 ---
 
 ### parseAuditMoment(text: string, tz: 'eve' | 'local'): string | null
-The first instant named in pasted text, or null. Reads a Discord timestamp (`<t:1798747601:F>`) and a date with a time, separated by a `T` or spaces, with or without seconds and a fraction. A zone after the time wins: `Z`, `UTC`, `GMT`, `EVE`, or an offset such as `+01:00`, `+01` or `UTC-3:30`, in brackets or not. An offset that no zone has makes the text unreadable, and so does AM or PM, or a zone given only by another name (`CET`, `EST`, `Europe/Warsaw`). Zone abbreviations count in any case, so an ordinary word spelled like one right after the time (`20:06 west hole`) makes the text unreadable too. Any other word after the time is ignored. Without a zone, a date with dots is EVE time, as the game writes it, and any other is read in `tz`.
+The instant of the first Discord timestamp in pasted text (`<t:1798747601:F>`), else of the first written date and time, or null. A date and time are separated by a `T` or spaces, with or without seconds and a fraction. A zone after the time wins: `Z`, `UTC`, `GMT`, `EVE`, or an offset such as `+01:00`, `+01` or `UTC-3:30`, in brackets or not. An offset that no zone has makes the text unreadable, and so does AM or PM, or a zone given only by another name (`CET`, `EST`, `Europe/Warsaw`). Zone abbreviations count in any case, so an ordinary word spelled like one right after the time (`20:06 west hole`) makes the text unreadable too. Any other word after the time is ignored. Without a zone, a date with dots is EVE time, as the game writes it, and any other is read in `tz`.
 
 ---
 

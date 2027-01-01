@@ -177,7 +177,7 @@ export function MapContextMenu({
   selectedSystemIds: Set<string>;
   onSystemPatch: (id: string, patch: UpdateSystemBody) => void;
   onSystemRemove: (id: string) => void;
-  /** Removes the entire current multi-selection (mirrors the Delete key). */
+  /** Removes the entire current multi-selection (mirrors the floating "Remove N" button). */
   onSystemRemoveSelected: () => void;
   onConnectionPatch: (id: string, patch: UpdateConnectionBody) => void;
   onConnectionDelete: (id: string) => void;

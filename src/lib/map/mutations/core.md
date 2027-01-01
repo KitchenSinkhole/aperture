@@ -15,7 +15,7 @@ Side effects: one event-row insert (the trigger fires `pg_notify`); nothing else
 **Parameters:**
 - `args.mapId` — `ap_map_event.map_id` (bigint).
 - `args.characterId` — audit FK (`character_id`), `null` when the actor was erased.
-- `args.kind` — one of the 12 `MapEventKind` discriminators.
+- `args.kind` — one of the `MapEventKind` discriminators.
 - `args.mutate(tx, eventId, audit)` — performs the row write(s) inside the transaction and returns the patch body (`MapEventPatch<K>` — everything except `kind`/`eventId`). `audit` is an empty `AuditExtras` (`src/types/index.ts`) to fill in: an update sets `audit.prev` to the raw previous value of each field it changes, read on `tx`. A key with a null value means the field was empty, so a value that is not known is left out. A connection delete sets `audit.jumps` to the connection's logged jumps.
 - `args.tx` *(optional)* — a caller-owned `Tx` from an outer `db.transaction`. When present, the helper skips its own transaction wrapper and runs on this tx; failures throw so the outer batch rolls back. Used by `bulkSignatures.ts` to commit N events atomically.
 

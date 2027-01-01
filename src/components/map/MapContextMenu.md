@@ -17,7 +17,7 @@
 | selectedSystemIds | Set\<string> | yes | Current multi-selection. When the right-clicked system is in it (size > 1), "Remove from map" acts on the whole group. |
 | onSystemPatch | (id: string, patch: UpdateSystemBody) => void | yes | Commits a system field change (optimistic in `MapCanvas`). |
 | onSystemRemove | (id: string) => void | yes | Removes the single right-clicked system from the map. |
-| onSystemRemoveSelected | () => void | yes | Removes the entire current multi-selection (mirrors the Delete key / floating "Remove N" button). |
+| onSystemRemoveSelected | () => void | yes | Removes the entire current multi-selection (mirrors the floating "Remove N" button). |
 | onConnectionPatch | (id: string, patch: UpdateConnectionBody) => void | yes | Commits a connection field change. |
 | onConnectionDelete | (id: string) => void | yes | Deletes the connection. |
 | onAddSystemAt | (clientX: number, clientY: number) => void | yes | Opens the add-system dialog targeting the clicked client point. |

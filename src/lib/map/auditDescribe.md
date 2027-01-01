@@ -13,18 +13,18 @@ Builds the descriptor (`src/types/index.ts`) for any `MapEventKind`. Returns `nu
 **Parameters:**
 - `payload` — the event payload, already validated by `mapEventPayloadSchema`.
 - `occurredAt` — when the event committed; a removed connection's time lived is measured to it.
-- `prev` — `AuditPrev`, raw previous values by canonical field key. An absent key gives `from: null` (unknown); a present `null` renders as a dash.
+- `prev` — `AuditPrev`, raw previous values by canonical field key. An absent key gives `from: null` (unknown); a present `null` renders as a dash (`off` for `rally`).
 - `tags` — tags of the systems at the time, by `ap_map_system` id (`AuditExtras['tags']`).
 - `names` — `AuditNames`, below.
 
 **Behaviour:**
-- `changes` lists every changed field except the resets the client folds into a signature edit: a `name` cleared by a type pick, and a `type`, `name` and link cleared by a group change. A group change that drops a real link still lists `leads_to`.
+- `changes` lists every changed field except the resets the client folds into a signature edit: a `name` cleared by a type pick or equal to the picked code, and a `type`, `name` and link cleared by a group change. A group change that drops a real link still lists `leads_to`.
 - One `bubble` change per connection end and one `settings` change per map toggle, so a key can repeat within `changes`.
 - A `map.update` payload carries every field its form shows, so a map name or toggle equal to its value in `prev` is left out of `changes`. One absent from `prev` is listed.
 - An unlinked signature's previous `leads_to` is read from the payload when `prev` has none.
 - `title` rides every `note.updated` payload, so a rename is reported only when `prev.title` is present or the event changes nothing else. `prev.title` must be recorded only for an actual title edit.
 - A signature's `classKind` and `activityOverride` have no canonical key and are reported in `note`.
-- `note` also carries the death facts of a removed connection (cause, time lived, mass, EOL, hole type), a new signature's classification and destination, a share link's redaction profile, and API scopes, expiry and revocation facts.
+- `note` also carries, among others, the death facts of a removed connection (cause, time lived, mass, EOL, hole type), a new signature's classification and destination, a share link's redaction profile, and API scopes, expiry and revocation facts.
 - Note bodies lose their markdown and colour tags; a link keeps its address.
 - A system target has its class label in `security`, and in `code` what stands beside its name: class and tag on an ABC map (`C6A`, `C6 Static`, or `C6` when untagged), the tag alone under any other scheme. The values of a `tag` change read the same way. Those of a `leads_to` change are the system's name with its code. `fromSecurity` and `toSecurity` give the class of either.
 - Unresolved names render as `unknown system` / `unknown signature`.

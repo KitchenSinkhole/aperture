@@ -27,4 +27,5 @@ Walks each map's events oldest first in keyset batches, folds what is known of e
 
 ### Depends On
 - `parseStoredMapEvent`, `isPositionOnlyEvent` (`storedMapEvent.ts`)
+- `auditSystemIds` (`auditDescribe.ts`)
 - `eventAuditColumns`, `readMapSystems` (`mutations/core.ts`), the mapping new events are written with

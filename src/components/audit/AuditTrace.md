@@ -13,7 +13,7 @@
 | subjectId | string | yes | The id of its row, as in a log row's `subjectId` |
 
 ### Renders
-A header with the entity's name (systems with their tag, in the colour of their class), hole type and state (Alive, Hidden, Removed or Gone); tiles for birth, death, time lived, number of changes, and for a connection its cause of death and jumps; `AuditTraceLanes` for a connection; `AuditTraceTimeline` beside "Who touched it", a system's times on the map, the include toggles and a link to the log.
+A header with the entity's name (systems with their tag, in the colour of their class), hole type, a "static" badge for a static connection, and state (Alive, Hidden, Removed or Gone); tiles for birth, death, time lived, number of changes, and for a connection its cause of death and jumps; `AuditTraceLanes` for a connection; `AuditTraceTimeline` beside "Who touched it", a system's times on the map, the include toggles and a link to the log.
 
 ### Behaviour & Interactions
 - The URL holds the zone (`tz=local`) and the toggles: `signatures=off` and `nearby=on`, which request the trace again, and `jumps=off`, which only takes the jumps out of the timeline. Any other value means the default. Toggles add a history entry; the zone replaces the current one.
@@ -27,4 +27,4 @@ A header with the entity's name (systems with their tag, in the colour of their 
 
 ### Depends On
 - `useAuditData` (`useAuditTrace`), `AuditTraceLanes`, `AuditTraceTimeline`, `AuditRangePicker` (`AuditZoneSwitch`), `AuditTable` (`targetSeparator`), `AuditTargetLabel`
-- `@/lib/map/auditTraceView`, `@/lib/map/auditTime`, `@/lib/map/auditDescribe`, `@/lib/eve/wormholeFormat`
+- `@/components/ui/button`, `@/lib/map/auditTraceView`, `@/lib/map/auditQuery`, `@/lib/map/auditTime`, `@/lib/map/auditDescribe`, `@/lib/eve/wormholeFormat`
