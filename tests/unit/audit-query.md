@@ -6,6 +6,6 @@
 - Parsing: every key, quoting and escapes, exclusion, repeated keys, free text and phrases, case handling, every field by key and by label.
 - Errors: unknown keys (including `is:`), missing values, values outside a closed list, unclosed quotes; a rejected part never reaches the query.
 - Serializing: canonical form, and parse-after-serialize identity over pairs of awkward values.
-- View parameters: absent against empty `q`, a full view, every preset, `from`/`to` over a preset, malformed, missing and reversed instants, defaults for other unreadable parameters.
+- View parameters: absent against empty `q`, a full view, every preset, `from`/`to` over a preset, malformed, out-of-range, missing and reversed instants, defaults for other unreadable parameters.
 - `auditRangeBounds` for presets, `all` and a custom range.
 - Cursors: round-trip up to the largest event id, and refusal of malformed or oversized ones.

@@ -254,6 +254,30 @@ async function namedMapSystems(mapId: bigint, lowerCased: string): Promise<bigin
   return wholeElsePartial(rows, lowerCased).map((row) => row.id);
 }
 
+/** Above this many systems, comparing them with each event costs more than the index saves. */
+const MAX_INDEXED_SYSTEMS = 100;
+
+/**
+ * Whether an event touches one of the systems these names select. `&&` can use the
+ * index but compares every pair of ids, while `= any` of a long list is one hash lookup.
+ * So a long list, or an exclusion, which no index serves, is looked up once for each of
+ * the event's systems. `&&` then sees only the rare event that has more than three.
+ */
+async function systemCondition(mapId: bigint, names: string[], exclude: boolean): Promise<SQL> {
+  const named = await Promise.all(names.map((name) => namedMapSystems(mapId, name.toLowerCase())));
+  // One list for all the names, so that more names do not cost more per event.
+  const ids = [...new Set(named.flat())];
+  const { systemIds } = apMapEvent;
+  const overlaps = sql`${systemIds} && ${sql.param(ids.map(String))}::bigint[]`;
+  if (!exclude && ids.length <= MAX_INDEXED_SYSTEMS) return overlaps;
+  return or(
+    isOneOf(sql`${systemIds}[1]`, ids),
+    isOneOf(sql`${systemIds}[2]`, ids),
+    isOneOf(sql`${systemIds}[3]`, ids),
+    sql`(cardinality(${systemIds}) > 3 and ${overlaps})`,
+  )!;
+}
+
 /** The SQL meaning of one filter, ignoring `exclude`. It can be null. */
 async function filterCondition(mapId: bigint, filter: AuditFilter): Promise<SQL> {
   switch (filter.key) {
@@ -262,10 +286,8 @@ async function filterCondition(mapId: bigint, filter: AuditFilter): Promise<SQL>
         apMapEvent.characterId,
         await accountCharacterIds(mapId, filter.value.toLowerCase()),
       );
-    case 'system': {
-      const ids = await namedMapSystems(mapId, filter.value.toLowerCase());
-      return sql`${apMapEvent.systemIds} && ${sql.param(ids.map(String))}::bigint[]`;
-    }
+    case 'system':
+      return systemCondition(mapId, [filter.value], filter.exclude);
     case 'sig': {
       const sigId = filter.value.toLowerCase();
       const matches = and(
@@ -297,6 +319,19 @@ async function filterCondition(mapId: bigint, filter: AuditFilter): Promise<SQL>
 }
 
 /**
+ * The SQL meaning of filters that share a key and `exclude`: any of them matches,
+ * ignoring `exclude`. It can be null.
+ */
+async function anyFilterCondition(mapId: bigint, filters: AuditFilter[]): Promise<SQL> {
+  const [{ key, exclude }] = filters as [AuditFilter];
+  if (key === 'system') {
+    const names = filters.map((filter) => filter.value);
+    return systemCondition(mapId, names, exclude);
+  }
+  return or(...(await Promise.all(filters.map((filter) => filterCondition(mapId, filter)))))!;
+}
+
+/**
  * The conditions on `ap_map_event` that select exactly the events the log shows for a
  * selection. Names in the query are resolved here, so every condition is on the event
  * table alone and can use its indexes.
@@ -305,9 +340,15 @@ export async function auditConditions(selection: AuditSelection): Promise<SQL[]>
   const { mapId, query, from, to, hideActors } = selection;
   const filters = query.filters.filter((f) => !(hideActors && f.key === 'actor'));
 
-  const [matches, words] = await Promise.all([
+  const groups = Map.groupBy(filters, ({ exclude, key }) => `${exclude}:${key}`);
+
+  const [filtered, words] = await Promise.all([
     Promise.all(
-      filters.map(async (filter) => ({ filter, condition: await filterCondition(mapId, filter) })),
+      [...groups.values()].map(async (group) => {
+        const condition = await anyFilterCondition(mapId, group);
+        // A null condition is not a match, so it must not hide the row.
+        return group[0]!.exclude ? sql`(${condition}) is not true` : condition;
+      }),
     ),
     Promise.all(
       query.text.map(async (text) => {
@@ -321,22 +362,13 @@ export async function auditConditions(selection: AuditSelection): Promise<SQL[]>
     ),
   ]);
 
-  const included = new Map<AuditFilter['key'], SQL[]>();
-  const excluded: SQL[] = [];
-  for (const { filter, condition } of matches) {
-    // A null condition is not a match, so it must not hide the row.
-    if (filter.exclude) excluded.push(sql`(${condition}) is not true`);
-    else included.set(filter.key, [...(included.get(filter.key) ?? []), condition]);
-  }
-
   return [
     eq(apMapEvent.mapId, mapId),
     sql`not ${isPositionOnlyEvent}`,
     // Events are stored to the millisecond, as the view's instants are.
     ...(from ? [gte(apMapEvent.occurredAt, from)] : []),
     ...(to ? [lte(apMapEvent.occurredAt, to)] : []),
-    ...[...included.values()].map((conditions) => or(...conditions)!),
-    ...excluded,
+    ...filtered,
     ...words,
   ];
 }

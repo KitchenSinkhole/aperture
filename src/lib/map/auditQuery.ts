@@ -22,6 +22,8 @@ export const AUDIT_DEFAULT_QUERY = '-source:automation';
 export const AUDIT_DEFAULT_PRESET: AuditRangePreset = '24h';
 
 const MAX_EVENT_ID = 9223372036854775807n;
+/** ISO writes later years with a sign and six digits, which Postgres refuses. */
+const MAX_INSTANT = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -279,7 +281,7 @@ const isoInstant = z.iso.datetime({ offset: true });
 /** Normalised to UTC milliseconds, so two instants compare as strings. */
 function toInstant(raw: string): string | null {
   if (!isoInstant.safeParse(raw).success) return null;
+  // Year 0 is valid ISO, but Postgres refuses it. An offset can move a time past year 9999.
   const date = new Date(raw);
-  // Year 0 is valid ISO, but Postgres refuses it.
-  return date.getTime() >= 0 ? date.toISOString() : null;
+  return date.getTime() >= 0 && date.getTime() <= MAX_INSTANT ? date.toISOString() : null;
 }

@@ -419,6 +419,55 @@ describe.skipIf(!run)('audit summary (real Postgres)', () => {
       expect(await suggest({ key: 'actor', q: '%' })).toEqual([]);
     });
 
+    it('offers an account first when the text is the whole name of an alt', async () => {
+      const characterIds = [98109116n, 98109117n];
+      const [user] = await db.insert(apUser).values({}).returning({ id: apUser.id });
+      try {
+        await db
+          .insert(apCharacter)
+          .values([
+            mkChar(characterIds[0]!, user!.id, 'Quill Mainsum'),
+            mkChar(characterIds[1]!, user!.id, 'Sumtest'),
+          ]);
+        await db
+          .update(apUser)
+          .set({ mainCharacterId: characterIds[0]! })
+          .where(eq(apUser.id, user!.id));
+        await db.insert(apMapEvent).values({
+          mapId: emptyMapId,
+          characterId: characterIds[1]!,
+          occurredAt: at(1),
+          kind: 'map.restore',
+          payload: { kind: 'map.restore', eventId: 1, id: '1' },
+        });
+        await db.insert(apMapEvent).values(
+          [2, 3].map((s) => ({
+            mapId: emptyMapId,
+            characterId: OTHER,
+            occurredAt: at(s),
+            kind: 'map.restore',
+            payload: { kind: 'map.restore', eventId: 1, id: '1' },
+          })),
+        );
+        const offered = async (q: string) =>
+          (await get<AuditSuggestion[]>('suggest', { key: 'actor', q, ...SPAN }, emptyMapId)).map(
+            ({ value, count }) => [value, count],
+          );
+        expect(await offered('sumtest')).toEqual([
+          ['Quill Mainsum', 1],
+          [OTHER_NAME, 2],
+        ]);
+        expect(await offered('sumtes')).toEqual([
+          [OTHER_NAME, 2],
+          ['Quill Mainsum', 1],
+        ]);
+      } finally {
+        await db.delete(apMapEvent).where(eq(apMapEvent.mapId, emptyMapId));
+        await db.delete(apUser).where(eq(apUser.id, user!.id));
+        await db.delete(apCharacter).where(inArray(apCharacter.id, characterIds));
+      }
+    });
+
     it('offers systems with their class, an exact name first', async () => {
       const offered = await suggest({ key: 'system', q: NAME_A.toLowerCase() });
       expect(offered).toEqual([
@@ -514,6 +563,8 @@ describe.skipIf(!run)('audit summary (real Postgres)', () => {
       ['summary', { q: 'a\0b' }],
       ['summary', { range: '2h' }],
       ['summary', { from: 'yesterday', to: at(1).toISOString() }],
+      ['summary', { from: at(1).toISOString(), to: '9999-12-31T23:59:59-01:00' }],
+      ['suggest', { key: 'sig', from: at(1).toISOString(), to: '9999-12-31T23:59:59-01:00' }],
       ['suggest', { key: 'type' }],
       ['suggest', {}],
       ['suggest', { key: 'sig', q: 'a\0b' }],

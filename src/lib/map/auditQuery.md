@@ -34,7 +34,7 @@ Reads `q`, `range` or `from` + `to`, `sort`, `tz` and `event`. An unreadable par
 
 - An absent `q` gives `AUDIT_DEFAULT_QUERY`; an empty `q` stays empty, meaning no filters. `view.q` is the raw string, whose own errors come from `parseAuditQuery`.
 - With no range parameter the range is the last 24 hours; unbounded is `range=all`.
-- `from` and `to` win over `range`. Both are required, must carry `Z` or an offset, and are normalised to UTC. A range that ends before it starts is an error.
+- `from` and `to` win over `range`. Both are required, must carry `Z` or an offset, and are normalised to UTC, where they must lie in the years 1970 to 9999. A range that ends before it starts is an error.
 
 ---
 

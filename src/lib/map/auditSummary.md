@@ -25,6 +25,6 @@ Reads `key` (`actor`, `system` or `sig`), `q` and the range from URL parameters.
 ### suggestAuditValues({ key, typed, from, to, mapId, hideActors }): Promise<AuditSuggestion[]>
 Up to 10 values containing the text, an exact match first, then the most frequent. Only values with events in the range are offered, and `count` is how many events `key:value` alone finds there.
 
-- `actor` matches any character of an account and offers its main. The hint names the matching alt when the main's own name does not match. Empty while actors are hidden.
+- `actor` matches any character of an account and offers its main. The hint names the matching alt when the main's own name does not match. The whole name of any character of the account is an exact match. Empty while actors are hidden.
 - `system` hints the system's security class.
 - `sig` hints the system it is in, or the number of systems when the ID was used in several. An ID that is part of longer ones counts their events too, and spellings that differ only in case are one value.

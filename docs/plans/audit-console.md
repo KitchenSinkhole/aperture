@@ -231,7 +231,7 @@ While Blackout restricts the viewer, every route runs with actors hidden, as the
 
 ## Stage 9b — Broad system filters stay fast
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 90c9865a
 **Goal:** Every query the limits allow answers in about the time of an unfiltered one, whatever number of systems its `system:` filters match.
 **References:** `src/lib/map/auditFeed.md`, `src/lib/map/auditSummary.md`, `src/lib/map/auditQuery.md`, the Stage 9 notes
 **Touches:** `src/lib/map/auditFeed.ts` (+ `.md`), `src/lib/map/auditSummary.ts` (+ `.md`), `src/lib/map/auditQuery.ts` (+ `.md`; the instant bound), the existing audit test files for these modules
@@ -317,6 +317,7 @@ _(worked by the user once, after the run; the plan is not complete until it pass
 - **Stage 6:** run `audit:backfill` on the deployed dev instance, then on prod. It finishes, any "Unreadable payloads" it lists are few, a second run reports nothing to do, and map edits stay responsive throughout.
 - **Stage 8:** on the prod-size map after the backfill, a signature ID from months ago with range "All" returns in well under a second, and a system name finds the signature and connection events in that system.
 - **Stage 9:** on the prod-size map, the histogram and facet counts for "All" arrive within about two seconds and never hold up the rows.
+- **Stage 9b:** on the prod-size map over "All", the summary for `system:j` and for `-system:j` arrives about as fast as with no filter.
 - **Stage 10:** the table reads like `Main.dc.html`; a signature paste shows as one expandable row; no markdown markers appear anywhere.
 - **Stage 12:** set a custom range in Local, switch to EVE, and confirm the same instants are shown in both.
 - **Stage 13:** with Live on in one tab, edit the map in another and watch the row arrive; scroll down, edit again, and see the counter instead.
@@ -366,3 +367,18 @@ _(appended by executing sessions; non-obvious findings only)_
 - Stage 9: on a synthetic map with 2 million events in a local container, `GET summary` over "All" took 0.9 to 1.5 s, 30 days about 0.2 s and 24 hours under 0.1 s. On one with 1.5 million events, 2,000 systems all named `J1…` and 26,000 signature IDs, suggestions over "All" took 0.2 to 0.3 s for `system:` with nothing, `j` or `j1` typed, and 0.5 to 0.7 s for `sig:` while the text still matches most IDs, so debounce them in Stage 11. Prod was not measured.
 - Stage 9: a freshly migrated throwaway database has no `ap_instance` row, and `blackout-attribution` fails there because it only updates that row. Insert one with `id = 1` first.
 - Stage 9: run in parallel on a throwaway container, `audit-feed` can time out in `beforeAll` (36 tests skipped). Commits took 300 to 750 ms there and the hook makes dozens in a row; nothing waits on a lock. `alter system set fsync = off` plus `select pg_reload_conf()` in that container fixes it and makes the suites about three times faster.
+- Stage 9b: on a synthetic map with 2 million events and 2,000 systems all named `J1…` in a local container, over "All":
+
+  | Query | `GET summary` before | after | `GET events` before | after |
+  |---|---|---|---|---|
+  | no filter | 1.0 s | 1.0 s | 0.02 s | 0.02 s |
+  | `system:j1` | 13.1 s | 1.4 s | 0.02 s | 0.03 s |
+  | `-system:j1` | 5.0 s | 0.3 s | 0.02 s | 0.3 s |
+  | 20 × `system:` | 16.9 s | 1.4 s | 0.05 s | 0.05 s |
+  | 20 × `-system:` | 6.5 s | 0.3 s | 0.1 s | 0.3 s |
+  | 10 × `system:` with 10 × `-system:`, no match | 6.0 s | 0.3 s | 14.8 s | 0.3 s |
+
+  Prod was not measured.
+- Stage 9b: the lookup is fast only while Postgres sees the id list as a constant when it plans. `node-postgres` plans unnamed statements with their values, so it does; a named prepared statement with a generic plan would compare the list one by one again.
+- Stage 9b: 20 free-text words that each match most events still take `GET summary` over "All" about 3 s on that map, and 20 `-sig:` filters 1.5 to 2.6 s. No number of systems is involved, and this stage did not change it.
+- Stage 9b review: with several `system:` filters Postgres underestimates the matching rows and sorts the whole map instead of walking the time index, so a feed page over "All" can take 0.5 to 0.7 s where it took 10 to 25 ms before. The cost recurs on every page while scrolling.

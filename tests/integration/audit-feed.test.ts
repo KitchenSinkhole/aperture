@@ -62,6 +62,11 @@ const NAME_B = 'J810801';
 // Contains the whole name of system A.
 const NAME_C = 'J810800X';
 const MAP_NAME = 'Audit Feed Test Map';
+/** Systems of a map of its own, where a broad `system:` filter matches over a hundred. */
+const WIDE_SYSTEMS = [
+  ...Array.from({ length: 120 }, (_, i) => `J8109${String(i).padStart(3, '0')}`),
+  ...Array.from({ length: 5 }, (_, i) => `Quiet Feed ${i}`),
+].map((name, i) => ({ id: 98108100 + i, constellationId: CONSTELLATION, name, security: 'C2' }));
 
 const MAIN = 98108011n;
 const ALT = 98108012n;
@@ -666,6 +671,75 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
       expect(await find('-system:nowhere')).toEqual(await find(''));
     });
 
+    it('finds the same events for broad system filters as a plain comparison', async () => {
+      const [map] = await db
+        .insert(apMap)
+        .values({ name: MAP_NAME, scope: 'all', type: 'private', ownerCharacterId: MAIN })
+        .returning({ id: apMap.id });
+      const wideMapId = map!.id;
+      await db.insert(universeSystem).values(WIDE_SYSTEMS);
+      const mapSystems = await db
+        .insert(apMapSystem)
+        .values(WIDE_SYSTEMS.map(({ id }) => ({ mapId: wideMapId, systemId: id, visible: true })))
+        .returning({ id: apMapSystem.id, systemId: apMapSystem.systemId });
+      const nameById = new Map(WIDE_SYSTEMS.map(({ id, name }) => [id, name]));
+      const idByName = new Map(mapSystems.map((s) => [nameById.get(s.systemId)!, s.id]));
+
+      // No system, only quiet ones, and one broad system at every place among up to five.
+      const quiet = WIDE_SYSTEMS.slice(120).map(({ name }) => name);
+      const lists: string[][] = [[], ...quiet.map((_, i) => quiet.slice(0, i + 1))];
+      for (let length = 1; length <= 5; length++) {
+        for (let place = 0; place < length; place++) {
+          const broad = WIDE_SYSTEMS[(lists.length * 17) % 120]!.name;
+          lists.push(quiet.slice(0, length).with(place, broad));
+        }
+      }
+      const inserted = await db
+        .insert(apMapEvent)
+        .values(
+          lists.map((names, i) => ({
+            mapId: wideMapId,
+            characterId: MAIN,
+            occurredAt: at(i),
+            kind: 'map.restore',
+            payload: { kind: 'map.restore', eventId: 1, id: '1' },
+            systemIds: names.map((name) => idByName.get(name)!),
+          })),
+        )
+        .returning({ id: apMapEvent.id });
+
+      const touches = (names: string[], text: string) =>
+        names.some((name) => name.toLowerCase().includes(text));
+      for (const [included, excluded] of [
+        [['j8109'], []],
+        [[], ['j8109']],
+        [['j81090', 'j81091'], []],
+        [[], ['j81090', 'j81091']],
+        [['j8109', 'feed 1'], ['feed 3']],
+        [['feed 0'], ['j8109', 'feed 4']],
+        [['j810905', 'j810911'], ['feed 2']],
+        [['j8109'], ['j81090']],
+      ] as [string[], string[]][]) {
+        const q = [
+          ...included.map((text) => `system:"${text}"`),
+          ...excluded.map((text) => `-system:"${text}"`),
+        ].join(' ');
+        const expected = inserted.flatMap(({ id }, i) => {
+          const isIncluded =
+            included.length === 0 || included.some((text) => touches(lists[i]!, text));
+          const isExcluded = excluded.some((text) => touches(lists[i]!, text));
+          return isIncluded && !isExcluded ? [id.toString()] : [];
+        });
+        expect(expected.length).toBeGreaterThan(0);
+        expect(expected.length).toBeLessThan(lists.length);
+        const { body } = await request({ q, range: 'all', limit: '200', sort: 'asc' }, wideMapId);
+        expect(
+          body.data.rows.map((row) => row.id),
+          q,
+        ).toEqual(expected);
+      }
+    });
+
     it('files every kind under the type and action its row shows', async () => {
       const { rows } = await page({});
       for (const type of ['system', 'connection', 'signature', 'note', 'map', 'access']) {
@@ -838,7 +912,9 @@ describe.skipIf(!run)('audit feed (real Postgres)', () => {
     { q: 'colour:red' },
     { q: 'type:planet' },
     { q: 'a\0b' },
+    { from: at(1).toISOString(), to: '9999-12-31T23:59:59-01:00' },
     { cursor: 'abc' },
+    { after: '9999-12-31T23:59:59-01:00_0' },
     { cursor: `${at(1).toISOString()}_99999999999999999999` },
     { after: '' },
     { limit: '0' },
@@ -882,7 +958,7 @@ async function cleanup() {
   await db.delete(apCharacter).where(inArray(apCharacter.id, CHARACTERS));
   const userIds = users.map((u) => u.userId);
   if (userIds.length) await db.delete(apUser).where(inArray(apUser.id, userIds));
-  await db.delete(universeSystem).where(inArray(universeSystem.id, [SYSTEM_A, SYSTEM_B, SYSTEM_C]));
+  await db.delete(universeSystem).where(eq(universeSystem.constellationId, CONSTELLATION));
   await db.delete(universeConstellation).where(eq(universeConstellation.id, CONSTELLATION));
   await db.delete(universeRegion).where(eq(universeRegion.id, REGION));
 }

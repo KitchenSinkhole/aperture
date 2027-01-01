@@ -230,6 +230,7 @@ describe('audit view parameters', () => {
     '2026-12-31T25:00:00Z',
     '1798747200000',
     '0000-01-01T00:00:00Z',
+    '9999-12-31T23:59:59-01:00',
   ])('rejects %j as an instant', (bad) => {
     const good = '2026-12-31T20:00:00Z';
     for (const [from, to, token] of [
@@ -240,6 +241,13 @@ describe('audit view parameters', () => {
       expect(result.errors.map((e) => e.token)).toEqual([token]);
       expect(result.view.range).toEqual({ preset: '24h' });
     }
+  });
+
+  it('takes an offset that ends in the last moment of year 9999', () => {
+    const range = { from: '2026-12-31T20:00:00Z', to: '9999-12-31T22:59:59.999-01:00' };
+    const result = parseAuditView(new URLSearchParams(range));
+    expect(result.errors).toEqual([]);
+    expect(result.view.range).toMatchObject({ to: '9999-12-31T23:59:59.999Z' });
   });
 
   it('rejects half a range and a reversed one', () => {
@@ -303,6 +311,7 @@ describe('auditCursor', () => {
     '2026-12-31T20:06:41.123Z_-1',
     '2026-12-31T20:06:41.123Z_9223372036854775808',
     '2026-12-31T20:06:41.123Z_41_2',
+    '9999-12-31T23:59:59-01:00_41',
   ])('refuses %o', (cursor) => {
     expect(parseAuditCursor(cursor)).toBeNull();
   });

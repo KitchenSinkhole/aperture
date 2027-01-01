@@ -246,8 +246,11 @@ export async function suggestAuditValues(
   }
 }
 
-function best(suggestions: AuditSuggestion[], typed: string): AuditSuggestion[] {
-  const isExact = ({ value }: AuditSuggestion) => Number(value.toLowerCase() === typed);
+function best(
+  suggestions: AuditSuggestion[],
+  isWhole: (value: string) => boolean,
+): AuditSuggestion[] {
+  const isExact = ({ value }: AuditSuggestion) => Number(isWhole(value));
   return suggestions
     .filter(({ count }) => count > 0)
     .sort((a, b) => isExact(b) - isExact(a) || b.count - a.count || (a.value < b.value ? -1 : 1))
@@ -288,10 +291,15 @@ async function suggestActors(selection: AuditSelection, typed: string): Promise<
   ]);
 
   const matches = (name: string) => name.toLowerCase().includes(typed);
+  /** Values of accounts with a character, or a main, of exactly this name. */
+  const whole = new Set<string>();
   const suggestions = [...Map.groupBy(characters, (c) => c.userId).values()].map((account) => {
     const { mainName } = account[0]!;
     // Without a main, any of its names selects the account.
     const value = mainName ?? account.find(({ name }) => matches(name))!.name;
+    if ([value, ...account.map(({ name }) => name)].some((name) => name.toLowerCase() === typed)) {
+      whole.add(value);
+    }
     const size = `${account.length} ${account.length === 1 ? 'character' : 'characters'}`;
     return {
       value,
@@ -302,7 +310,7 @@ async function suggestActors(selection: AuditSelection, typed: string): Promise<
       count: account.reduce((sum, { id }) => sum + (counted.get(id.toString()) ?? 0), 0),
     };
   });
-  return best(suggestions, typed);
+  return best(suggestions, (value) => whole.has(value));
 }
 
 /** The map's systems, past and present, whose name contains the text. */
@@ -331,7 +339,7 @@ async function suggestSystems(
       hint: security,
       count: counted.get(id.toString()) ?? 0,
     })),
-    typed,
+    (value) => value.toLowerCase() === typed,
   );
 }
 
@@ -398,7 +406,7 @@ async function suggestSignatures(
   const found = countWithin(used);
   const offered = best(
     used.map(({ id, value }) => ({ value, label: value, hint: null, count: found.get(id)! })),
-    typed,
+    (value) => value.toLowerCase() === typed,
   );
   if (offered.length === 0) return [];
 
