@@ -3,7 +3,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { JobHelpers } from 'graphile-worker';
 import { Client } from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, pool } from '@/db/client';
 import {
   apCharacter,
@@ -23,13 +23,36 @@ import {
 import { env } from '@/lib/env';
 import { eolExpiry } from '@/lib/jobs/tasks/eolExpiry';
 import { expiredConnections } from '@/lib/jobs/tasks/expiredConnections';
-import { deleteConnection } from '@/lib/map/mutations/connections';
-import { addSystem } from '@/lib/map/mutations/systems';
+import { foldJumpOntoMap } from '@/lib/jobs/locationCommit';
+import { applyEvent } from '@/lib/map/applyEvent';
+import type * as deathSnapshotModule from '@/lib/map/connectionDeathSnapshot';
+import { logConnectionJump } from '@/lib/map/connectionMassLog';
+import {
+  loadVisibleMapConnections,
+  loadVisibleMapSystems,
+  type MapViewData,
+} from '@/lib/map/loadMap';
+import { deleteConnection, updateConnection } from '@/lib/map/mutations/connections';
+import { addSystem, removeSystem } from '@/lib/map/mutations/systems';
+import { mapEventPayloadSchema } from '@/lib/realtime/protocol';
 import type { AuditExtras } from '@/types';
+
+/** A connection whose jumps cannot be read, to fail a delete partway through a batch. */
+const unreadable = vi.hoisted(() => ({ connectionId: null as bigint | null }));
+vi.mock('@/lib/map/connectionDeathSnapshot', async (importOriginal) => {
+  const actual = await importOriginal<typeof deathSnapshotModule>();
+  return {
+    ...actual,
+    readConnectionJumps: (...args: Parameters<typeof actual.readConnectionJumps>) => {
+      if (args[1] === unreadable.connectionId) throw new Error('Jump log unreadable.');
+      return actual.readConnectionJumps(...args);
+    },
+  };
+});
 
 /**
  * The jumps a `connection.delete` event keeps in `audit.jumps`, through each of the
- * three sites that delete a connection.
+ * sites that delete a connection.
  *
  *   docker compose up -d && pnpm db:migrate && RUN_DB_TESTS=1 pnpm test audit-jumps
  */
@@ -40,6 +63,7 @@ const REGION = 98100001;
 const CONSTELLATION = 98100001;
 const SYSTEM_A = 98100002;
 const SYSTEM_B = 98100003;
+const SYSTEM_C = 98100004;
 const CATEGORY = 98100001;
 const GROUP = 98100001;
 const SHIP = 98100010;
@@ -53,6 +77,7 @@ const SECOND_JUMP = new Date('2026-06-01T12:05:00.000Z');
 let mapId = 0n;
 let systemA = 0n;
 let systemB = 0n;
+let systemC = 0n;
 
 async function connect(fields: Partial<typeof apMapConnection.$inferInsert> = {}): Promise<bigint> {
   const [row] = await db
@@ -116,6 +141,36 @@ async function removeByHand(connectionId: bigint) {
   if (!result.ok) throw new Error(result.error);
 }
 
+/** Puts a system on the map, or back on it, and returns its `ap_map_system` id. */
+async function place(systemId: number): Promise<bigint> {
+  const result = await addSystem({ mapId, systemId, characterId: null });
+  if (!result.ok || !('id' in result.data)) throw new Error('system not placed');
+  return BigInt(result.data.id);
+}
+
+async function takeOff(mapSystemId: bigint) {
+  return removeSystem({ mapId, mapSystemId, characterId: PILOT });
+}
+
+async function retypeToAbyssal(connectionId: bigint) {
+  const result = await updateConnection({
+    mapId,
+    connectionId,
+    characterId: null,
+    patch: { scope: 'abyssal' },
+  });
+  if (!result.ok) throw new Error(result.error);
+}
+
+async function eventIds(): Promise<bigint[]> {
+  const rows = await db
+    .select({ id: apMapEvent.id })
+    .from(apMapEvent)
+    .where(eq(apMapEvent.mapId, mapId))
+    .orderBy(apMapEvent.id);
+  return rows.map((row) => row.id);
+}
+
 describe.skipIf(!run)('audit.jumps on connection.delete (real Postgres)', () => {
   beforeAll(async () => {
     await migrate(db, { migrationsFolder: 'src/db/migrations' });
@@ -138,6 +193,7 @@ describe.skipIf(!run)('audit.jumps on connection.delete (real Postgres)', () => 
     await db.insert(universeSystem).values([
       { id: SYSTEM_A, constellationId: CONSTELLATION, name: 'J181002', security: 'C4' },
       { id: SYSTEM_B, constellationId: CONSTELLATION, name: 'J181003', security: 'C4' },
+      { id: SYSTEM_C, constellationId: CONSTELLATION, name: 'J181004', security: 'C4' },
     ]);
     await db.insert(universeCategory).values({ id: CATEGORY, name: 'Audit Jumps Cat' });
     await db
@@ -156,13 +212,9 @@ describe.skipIf(!run)('audit.jumps on connection.delete (real Postgres)', () => 
       })
       .returning({ id: apMap.id });
     mapId = m!.id;
-    const place = async (systemId: number) => {
-      const result = await addSystem({ mapId, systemId, characterId: null });
-      if (!result.ok || !('id' in result.data)) throw new Error('system not placed');
-      return BigInt(result.data.id);
-    };
     systemA = await place(SYSTEM_A);
     systemB = await place(SYSTEM_B);
+    systemC = await place(SYSTEM_C);
   });
 
   afterEach(async () => {
@@ -262,6 +314,132 @@ describe.skipIf(!run)('audit.jumps on connection.delete (real Postgres)', () => 
       await listener.end();
     }
   });
+
+  describe('when removing a system deletes its abyssal links', () => {
+    afterEach(async () => {
+      unreadable.connectionId = null;
+      for (const systemId of [SYSTEM_A, SYSTEM_B, SYSTEM_C]) await place(systemId);
+    });
+
+    it('keeps the jumps of a wormhole retyped to abyssal', async () => {
+      const id = await connect();
+      await logTwoJumps(id);
+      await retypeToAbyssal(id);
+      expect((await takeOff(systemB)).ok).toBe(true);
+      const event = await deleteEvent(id);
+      expect(event.audit).toEqual({ jumps: TWO_JUMPS });
+      expect(event.payload).toMatchObject({
+        source: systemA.toString(),
+        target: systemB.toString(),
+        cause: 'manual_removed',
+        scope: 'abyssal',
+        bornAt: expect.any(String),
+        lastAliveAt: expect.any(String),
+      });
+    });
+
+    it('keeps a wormhole jump folded onto an abyssal link', async () => {
+      const id = await connect({ scope: 'abyssal' });
+      const fold = await foldJumpOntoMap({
+        mapId,
+        characterId: PILOT,
+        fromSystemId: SYSTEM_A,
+        toSystemId: SYSTEM_B,
+        addNewSystems: false,
+        scope: 'wh',
+      });
+      expect(fold.connectionId).toBe(id);
+      await logConnectionJump({
+        mapId,
+        connectionId: id,
+        characterId: PILOT,
+        shipTypeId: SHIP,
+        mass: 5_000_000,
+      });
+      expect((await takeOff(systemA)).ok).toBe(true);
+      expect((await deleteEvent(id)).audit).toEqual({
+        jumps: [{ c: PILOT.toString(), s: SHIP, m: 5_000_000, t: expect.any(String) }],
+      });
+    });
+
+    it('commits one delete per link, and nothing when one of them fails', async () => {
+      const first = await connect({ scope: 'abyssal' });
+      const second = await connect({
+        scope: 'abyssal',
+        sourceMapSystemId: systemC,
+        targetMapSystemId: systemA,
+      });
+      await logTwoJumps(first);
+
+      const before = await eventIds();
+      unreadable.connectionId = second;
+      expect(await takeOff(systemA)).toEqual({ ok: false, error: 'Jump log unreadable.' });
+      expect(await eventIds()).toEqual(before);
+      const [system] = await db
+        .select({ visible: apMapSystem.visible })
+        .from(apMapSystem)
+        .where(eq(apMapSystem.id, systemA));
+      expect(system!.visible).toBe(true);
+      const logged = await db
+        .select({ id: apMapConnectionLog.id })
+        .from(apMapConnectionLog)
+        .where(eq(apMapConnectionLog.connectionId, first));
+      expect(logged).toHaveLength(2);
+
+      unreadable.connectionId = null;
+      expect((await takeOff(systemA)).ok).toBe(true);
+      expect((await deleteEvent(first)).audit).toEqual({ jumps: TWO_JUMPS });
+      expect((await deleteEvent(second)).audit).toEqual({ jumps: [] });
+      expect(await eventIds()).toHaveLength(before.length + 3);
+    });
+
+    it('removes both ends of a link at once, deleting it once', async () => {
+      const id = await connect({ scope: 'abyssal' });
+      await logTwoJumps(id);
+      const results = await Promise.all([takeOff(systemA), takeOff(systemB)]);
+      expect(results.map((result) => result.ok)).toEqual([true, true]);
+      expect((await deleteEvent(id)).audit).toEqual({ jumps: TWO_JUMPS });
+    });
+
+    it('leaves an open client with what the server would load, and brings no link back', async () => {
+      const gone = await connect({ scope: 'abyssal' });
+      const hole = await connect({ targetMapSystemId: systemC });
+      await logTwoJumps(gone);
+      const load = async () => {
+        const systems = await loadVisibleMapSystems(mapId);
+        const ids = systems.map((system) => BigInt(system.id));
+        const connections = await loadVisibleMapConnections(mapId, ids);
+        return { systems, connections, signatures: [] } as unknown as MapViewData;
+      };
+      const open = await load();
+      expect(open.connections.map((c) => c.id).sort()).toEqual(
+        [gone.toString(), hole.toString()].sort(),
+      );
+
+      const listener = new Client({ connectionString: env.DATABASE_URL });
+      await listener.connect();
+      try {
+        const messages: string[] = [];
+        listener.on('notification', (msg) => messages.push(msg.payload ?? ''));
+        await listener.query(`LISTEN "map:${mapId}"`);
+        expect((await takeOff(systemB)).ok).toBe(true);
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        const payloads = messages.map((m) => mapEventPayloadSchema.parse(JSON.parse(m)));
+        expect(payloads.map((p) => p.kind)).toEqual(['connection.delete', 'system.removed']);
+        expect(messages.join()).not.toContain('jumps');
+
+        const folded = payloads.reduce(applyEvent, open);
+        const reloaded = await load();
+        expect(folded.systems.map((s) => s.id)).toEqual(reloaded.systems.map((s) => s.id));
+        expect(folded.connections).toEqual(reloaded.connections);
+      } finally {
+        await listener.end();
+      }
+
+      await place(SYSTEM_B);
+      expect((await load()).connections.map((c) => c.id)).toEqual([hole.toString()]);
+    });
+  });
 });
 
 async function cleanup() {
@@ -282,7 +460,7 @@ async function cleanup() {
   await db.delete(universeType).where(eq(universeType.id, SHIP));
   await db.delete(universeGroup).where(eq(universeGroup.id, GROUP));
   await db.delete(universeCategory).where(eq(universeCategory.id, CATEGORY));
-  await db.delete(universeSystem).where(inArray(universeSystem.id, [SYSTEM_A, SYSTEM_B]));
+  await db.delete(universeSystem).where(inArray(universeSystem.id, [SYSTEM_A, SYSTEM_B, SYSTEM_C]));
   await db.delete(universeConstellation).where(eq(universeConstellation.id, CONSTELLATION));
   await db.delete(universeRegion).where(eq(universeRegion.id, REGION));
 }
