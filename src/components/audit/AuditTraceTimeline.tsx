@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ACTION_STYLE, targetSeparator } from '@/components/audit/AuditTable';
 import { formatWormholeMass } from '@/lib/eve/wormholeFormat';
 import { count, duration } from '@/lib/map/auditDescribe';
+import { auditActorName } from '@/lib/map/auditQuery';
 import { auditClock } from '@/lib/map/auditTime';
 import {
   auditEventHref,
@@ -223,9 +224,9 @@ function Event({
   );
 }
 
-function Actor({ event: { source, actor } }: { event: AuditTraceEvent }) {
-  if (source === 'automation') return <span className="text-muted-foreground">Automation</span>;
-  if (!actor) return <span className="text-muted-foreground">Hidden</span>;
+function Actor({ event }: { event: AuditTraceEvent }) {
+  const { actor } = event;
+  if (!actor) return <span className="text-muted-foreground">{auditActorName(event)}</span>;
   return (
     <span className="text-foreground">
       {actor.mainName}

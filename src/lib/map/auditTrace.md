@@ -40,7 +40,7 @@ The lifespan of one entity. Null when this map has neither the entity nor an eve
 - `isJumpListCapped` is set when the stored list is full, so older jumps may be missing.
 - With actors hidden, `jumpsHidden` stands in for both, whether or not there are jumps, and no jump is read.
 
-**People** are accounts under their main as of now, automation as one, and jumps by an unknown pilot as one.
+**People** are accounts under their main as of now, automation as one, changes by deleted pilots as one, and jumps by an unknown pilot as one.
 
 ### Depends On
 - `selectAuditEvents`, `toAuditRows`, `KIND_CLASS`, `isOneOf` (`@/lib/map/auditFeed`).

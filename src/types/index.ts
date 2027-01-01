@@ -1352,7 +1352,7 @@ export type AuditDescriptor = {
 
 // Audit console query and view (src/lib/map/auditQuery.ts).
 
-/** Who made a change; automation means the event has no acting character. */
+/** Who made a change. A pilot whose character was deleted since is still a pilot. */
 export type AuditSource = 'pilot' | 'automation';
 
 /** One `key:value` term of an audit query. */
@@ -1465,7 +1465,7 @@ export type AuditSummary = {
   facets: {
     type: Record<AuditSubjectType, number>;
     action: Record<AuditAction, number>;
-    /** Events without an acting character. */
+    /** Events no pilot made. */
     automation: number;
     /** Different actors, each account counted once; null while actors are hidden. */
     pilots: number | null;
@@ -1566,9 +1566,9 @@ export type AuditTraceConnection = {
   isJumpListCapped?: boolean;
 };
 
-/** One account, automation as a whole, or every jump whose pilot is unknown. */
+/** One account, automation, all deleted pilots' changes, or every jump whose pilot is unknown. */
 export type AuditTracePerson = {
-  who: 'pilot' | 'automation' | 'unknown';
+  who: 'pilot' | 'automation' | 'deleted' | 'unknown';
   /** The account's main; null unless `who` is `pilot`. */
   mainId: string | null;
   mainName: string | null;

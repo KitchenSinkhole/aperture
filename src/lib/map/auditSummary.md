@@ -13,7 +13,7 @@ Counts the events of a selection in total, over time and per facet.
 - An open `from` is the map's first shown event, whatever the query finds. An open `to` is `now`, so later events are not counted.
 - Buckets start at `from`, are whole seconds long, and number 60 at most, oldest first without gaps. The last one may end after `to`. A map without events gets one empty bucket.
 - Each facet is counted as if the query had no filter on its own key: `type`, `action`, `source` for `automation`, `actor` for `pilots`. A facet can therefore count more events than `total`.
-- `automation` is a number of events. `pilots` is a number of different actors, where an account counts once, and null while actors are hidden.
+- `automation` is a number of events. `pilots` is a number of different actors, where an account counts once and deleted pilots are left out, and null while actors are hidden.
 
 ---
 

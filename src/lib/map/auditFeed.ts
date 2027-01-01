@@ -6,8 +6,6 @@ import {
   eq,
   gte,
   inArray,
-  isNotNull,
-  isNull,
   lte,
   or,
   sql,
@@ -281,6 +279,9 @@ async function systemCondition(mapId: bigint, names: string[], exclude: boolean)
   )!;
 }
 
+/** No pilot made the event, as opposed to one whose character is gone. Never null. */
+export const isAutomatedEvent = sql<boolean>`(${apMapEvent.characterId} is null and not ${apMapEvent.actorErased})`;
+
 /** The SQL meaning of one filter, ignoring `exclude`. It can be null. */
 async function filterCondition(mapId: bigint, filter: AuditFilter): Promise<SQL> {
   switch (filter.key) {
@@ -313,9 +314,7 @@ async function filterCondition(mapId: bigint, filter: AuditFilter): Promise<SQL>
     case 'field':
       return sql`${apMapEvent.changed} && array[${filter.value}]::text[]`;
     case 'source':
-      return filter.value === 'automation'
-        ? isNull(apMapEvent.characterId)
-        : isNotNull(apMapEvent.characterId);
+      return filter.value === 'automation' ? isAutomatedEvent : sql`not ${isAutomatedEvent}`;
     default:
       return filter satisfies never;
   }
@@ -478,6 +477,7 @@ export function selectAuditEvents(exec: Pick<Tx, 'select'> = db) {
       // Not the whole column: it can hold hundreds of jumps.
       prev: sql<AuditPrev | null>`${apMapEvent.audit} -> 'prev'`,
       characterId: apMapEvent.characterId,
+      isAutomated: isAutomatedEvent,
       characterName: apCharacter.name,
       mainId: mainCharacter.id,
       mainName: mainCharacter.name,
@@ -534,7 +534,7 @@ export async function toAuditRows(
         id: event.id.toString(),
         occurredAt: occurredAt.toISOString(),
         kind: event.kind,
-        source: event.characterId === null ? ('automation' as const) : ('pilot' as const),
+        source: event.isAutomated ? ('automation' as const) : ('pilot' as const),
         ...(hideActors ? {} : { actor: actorOf(event) }),
       },
     ];

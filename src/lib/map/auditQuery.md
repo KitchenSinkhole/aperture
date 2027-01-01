@@ -55,7 +55,12 @@ The query with a free-text phrase added. Returns the same object when the phrase
 ---
 
 ### auditActorFilter(row: Pick<AuditLogRow, 'source' | 'actor'>, exclude?: boolean): AuditFilter | null
-The filter that selects events by whoever made this one: `actor:` with the account main's name, or `source:automation`. Null for a pilot's event while actors are hidden.
+The filter that selects events by whoever made this one: `actor:` with the account main's name, or `source:automation`. Null for a pilot's event while actors are hidden, and for a deleted pilot's.
+
+---
+
+### auditActorName(row: Pick<AuditLogRow, 'source' | 'actor'>): string
+Who made an event, as the log names them: the account main's name, "Automation", "Deleted pilot", or "Hidden" while the row carries no actor.
 
 ---
 

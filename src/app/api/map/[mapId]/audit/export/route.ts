@@ -3,7 +3,7 @@ import { type NextRequest } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getBlackoutStatus, isBlackedOut } from '@/lib/auth/blackout';
 import { queryAuditLog, readAuditRequest } from '@/lib/map/auditFeed';
-import { AUDIT_EXPORT_LIMIT } from '@/lib/map/auditQuery';
+import { AUDIT_EXPORT_LIMIT, auditActorName } from '@/lib/map/auditQuery';
 import { auditClock } from '@/lib/map/auditTime';
 import { withApiMetrics } from '@/lib/metrics/httpInstrumentation';
 import type { AuditLogRow, AuditQueryError } from '@/types';
@@ -72,7 +72,7 @@ export const GET = withApiMetrics(
 type Column = [title: string, cell: (row: AuditLogRow) => string];
 
 const ACTOR_COLUMNS: Column[] = [
-  ['Actor', ({ actor }) => actor?.mainName ?? ''],
+  ['Actor', (row) => (row.source === 'automation' ? '' : auditActorName(row))],
   ['Acting as', ({ actor }) => actor?.actingName ?? ''],
 ];
 

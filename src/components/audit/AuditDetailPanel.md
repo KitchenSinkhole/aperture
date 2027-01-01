@@ -27,6 +27,7 @@ The event in words, its kind and id, its time in both zones, age, actor and sour
 - The age starts from the server's clock and counts on while the panel is open.
 - "Trace lifespan" links to the trace of the event's subject. It is absent for map and access events.
 - "Only this actor" replaces all `actor:` and `source:` filters. "Exclude this actor" keeps the others. For automation both act on `source:automation`.
+- A deleted pilot reads "Deleted pilot", without actor buttons.
 - While actors are hidden the actor reads "Hidden", the actor buttons are absent, and a removed connection says that its jumps are hidden during Blackout.
 
 ### Depends On

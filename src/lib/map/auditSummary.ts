@@ -7,6 +7,7 @@ import {
   auditConditions,
   auditTextError,
   contains,
+  isAutomatedEvent,
   isOneOf,
   isRestoringDelete,
   KIND_CLASS,
@@ -150,7 +151,7 @@ async function countByKind(selection: AuditSelection & { from: Date }, bucketSec
         ),
       kind: apMapEvent.kind,
       isRestore: sql<boolean>`${isRestoringDelete}`.as('is_restore'),
-      isAutomated: sql<boolean>`${apMapEvent.characterId} is null`.as('is_automated'),
+      isAutomated: sql<boolean>`${isAutomatedEvent}`.as('is_automated'),
     })
     .from(apMapEvent)
     .where(and(...where))

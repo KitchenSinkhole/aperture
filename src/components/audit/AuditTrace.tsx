@@ -219,11 +219,14 @@ function StatusBadge({ trace: { summary } }: { trace: Trace }) {
   return <Badge className="text-emerald-400">Alive</Badge>;
 }
 
+const LIST = new Intl.ListFormat('en-GB');
+
 function Tiles({ trace, tz }: { trace: Trace; tz: Zone }) {
   const { subject, summary, connection, stints, people } = trace;
   const isAlive = summary.status === 'alive';
   const pilots = people?.filter(({ who, changes }) => who === 'pilot' && changes > 0).length;
-  const isAutomated = people?.some(({ who, changes }) => who === 'automation' && changes > 0);
+  const changedBy = (kind: AuditTracePerson['who']) =>
+    people?.some(({ who, changes }) => who === kind && changes > 0);
 
   let lived = isAlive ? 'so far' : null;
   if (subject.type === 'system' && stints.length > 1)
@@ -258,9 +261,13 @@ function Tiles({ trace, tz }: { trace: Trace; tz: Zone }) {
         title="Changes"
         note={
           pilots !== undefined &&
-          [pilots > 0 && count(pilots, 'pilot'), isAutomated && 'automation']
-            .filter(Boolean)
-            .join(' and ')
+          LIST.format(
+            [
+              pilots > 0 && count(pilots, 'pilot'),
+              changedBy('deleted') && 'deleted pilots',
+              changedBy('automation') && 'automation',
+            ].filter((part) => typeof part === 'string'),
+          )
         }
       >
         {count(summary.changes, 'event')}
@@ -304,6 +311,7 @@ function madeBy({ events }: Trace, { eventId }: AuditTraceMoment): string {
   // Only a signature ends with an event that is not its own.
   if (!event) return 'with the connection it led through';
   if (event.source === 'automation') return 'by automation';
+  if (event.actor === null) return 'by a deleted pilot';
   return event.actor ? `by ${event.actor.mainName}` : 'by a hidden pilot';
 }
 
@@ -361,6 +369,12 @@ function Tile({
   );
 }
 
+const PERSON_LABEL = {
+  automation: 'Automation',
+  deleted: 'Deleted pilots',
+  unknown: 'Unknown pilot',
+};
+
 function People({
   people,
   isJumpListCapped,
@@ -374,7 +388,7 @@ function People({
         {people.map(({ who, mainId, mainName, changes, jumps }) => (
           <li key={mainId ?? who} className="flex justify-between gap-2.5">
             <span className={cn('min-w-0 truncate', who === 'pilot' && 'text-foreground')}>
-              {who === 'pilot' ? mainName : who === 'automation' ? 'Automation' : 'Unknown pilot'}
+              {who === 'pilot' ? mainName : PERSON_LABEL[who]}
             </span>
             <span className="shrink-0 text-muted-foreground">
               {[

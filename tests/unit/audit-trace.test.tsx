@@ -227,6 +227,25 @@ describe('AuditTrace', () => {
     expect(card('Who touched it')!.textContent).toContain('Mira Tennant3 changes, 2 jumps');
   });
 
+  it('tells deleted pilots from automation', async () => {
+    const none = { mainId: null, mainName: null, jumps: 0 };
+    await open({
+      ...ENDED,
+      events: [created, linked, { ...reduced, actor: null }, { ...removed, actor: null }],
+      people: [
+        ...ENDED.people!.slice(0, 1),
+        { ...none, who: 'deleted', changes: 2 },
+        { ...none, who: 'automation', changes: 1 },
+      ],
+    });
+    expect(tile('Died')).toBe('2026-12-31 18:00:00by a deleted pilot');
+    expect(tile('Changes')).toBe('4 events1 pilot, deleted pilots and automation');
+    expect(card('Who touched it')!.textContent).toContain('Deleted pilots2 changes');
+    expect(container.querySelector('section[aria-label="Timeline"]')!.textContent).toContain(
+      'Deleted pilot',
+    );
+  });
+
   it('reads again for each toggle, and keeps them in the URL', async () => {
     await open(ENDED, { search: '?signatures=off' });
     expect(toggle('Signatures linked to this connection')!.checked).toBe(false);

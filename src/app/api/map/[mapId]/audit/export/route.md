@@ -6,7 +6,7 @@
 ### GET
 Answers with an attachment that holds the events the event list gives for the view, in its order, `AUDIT_EXPORT_LIMIT` at most. Beyond that the last ones in the view's order are left out.
 
-- `csv`: UTF-8 with a byte order mark. Columns: EVE time, Actor, Acting as, Source, Action, Target, Changes, Details, Kind, Event ID. A `'` stands before any text that a spreadsheet could run as a formula, whether it splits the file on commas, `;` or tabs. The file does not say whether events were left out.
+- `csv`: UTF-8 with a byte order mark. Columns: EVE time, Actor, Acting as, Source, Action, Target, Changes, Details, Kind, Event ID. Automation leaves the actor columns empty, and a deleted pilot's Actor reads "Deleted pilot". A `'` stands before any text that a spreadsheet could run as a formula, whether it splits the file on commas, `;` or tabs. The file does not say whether events were left out.
 - `json`: `{ now: string, actorsHidden?: true, isComplete: boolean, rows: AuditLogRow[] }`. `isComplete` is false when events were left out.
 
 **Access:** the `audit_view` capability via `requireMapCapability` (401 / 404 / 403 as for the event list).

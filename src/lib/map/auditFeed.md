@@ -61,12 +61,13 @@ The rows the log shows for these events, in their order. A canvas drag yields no
 Shared with `auditSummary.ts` and `auditTrace.ts`:
 - `KIND_CLASS`: the subject type and action each event kind files under. A `map.delete` counts as `removed` here even when it is a restore.
 - `isRestoringDelete`: condition for a `map.delete` that undoes one, whose action is `changed`.
+- `isAutomatedEvent`: condition for an event no pilot made. An event whose pilot was deleted is not one.
 - `isOneOf(column, ids)`: the column equals one of the ids.
 - `contains(column, lowerCased)`: case-insensitive substring match, with no wildcards.
 
 ---
 
 ### Rows
-- The actor is the main of the acting character's account as of now, with the acting character beside it. It is null for automation.
+- The actor is the main of the acting character's account as of now, with the acting character beside it. It is null for automation, and for a deleted pilot, whose events keep the source `pilot`.
 - System names and a token owner's name are resolved at read time, in one query each per page.
 - A payload no known schema reads is shown with its kind as `verb`, an empty `noun`, and no subject id, targets or changes.

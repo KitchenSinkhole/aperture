@@ -170,13 +170,19 @@ export function withAuditText(query: AuditQuery, text: string): AuditQuery {
   return !phrase || known ? query : { ...query, text: [...query.text, phrase] };
 }
 
-/** The filter that selects events by whoever made this one, or null while actors are hidden. */
+/** The filter that selects events by whoever made this one, or null if they are hidden or deleted. */
 export function auditActorFilter(
   { source, actor }: Pick<AuditLogRow, 'source' | 'actor'>,
   exclude = false,
 ): AuditFilter | null {
   if (source === 'automation') return { key: 'source', value: 'automation', exclude };
   return actor ? { key: 'actor', value: actor.mainName, exclude } : null;
+}
+
+/** Who made an event, as the log names them. */
+export function auditActorName({ source, actor }: Pick<AuditLogRow, 'source' | 'actor'>): string {
+  if (source === 'automation') return 'Automation';
+  return actor === null ? 'Deleted pilot' : (actor?.mainName ?? 'Hidden');
 }
 
 /**

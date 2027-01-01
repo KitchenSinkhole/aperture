@@ -713,15 +713,16 @@ async function readPilots(ids: bigint[]): Promise<Map<string, AuditLogActor>> {
 
 const PERSON_ORDER: Record<AuditTracePerson['who'], number> = {
   pilot: 0,
-  unknown: 1,
-  automation: 2,
+  deleted: 1,
+  unknown: 2,
+  automation: 3,
 };
 
 function countPeople(events: AuditTraceEvent[], jumps: AuditTraceJump[]): AuditTracePerson[] {
   const people = new Map<string, AuditTracePerson>();
   const count = (
     actor: AuditLogActor | null | undefined,
-    nobody: 'automation' | 'unknown',
+    nobody: Exclude<AuditTracePerson['who'], 'pilot'>,
     what: 'changes' | 'jumps',
   ) => {
     const key = actor?.mainId ?? nobody;
@@ -735,7 +736,9 @@ function countPeople(events: AuditTraceEvent[], jumps: AuditTraceJump[]): AuditT
     person[what] += 1;
     people.set(key, person);
   };
-  for (const { actor } of events) count(actor, 'automation', 'changes');
+  for (const { actor, source } of events) {
+    count(actor, source === 'automation' ? 'automation' : 'deleted', 'changes');
+  }
   for (const { pilot } of jumps) count(pilot, 'unknown', 'jumps');
   return [...people.values()].sort(
     (a, b) =>

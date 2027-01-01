@@ -24,7 +24,7 @@ Day headings, events, runs of jumps, and long pauses as one line with their dura
 - A change of the subject itself shows only what changed. Other events also name their action and targets, and those that are not the subject's own carry a tag saying why they are here.
 - A run of jumps names each pilot with a count, and the ship where one pilot used only one.
 - Change values are cut to one line and notes to two.
-- A pilot reads "Hidden" while the events carry no actor.
+- A pilot reads "Hidden" while the events carry no actor, and "Deleted pilot" once their character is gone.
 
 ### Exports
 - `jumpRunText(run)`: the number of jumps and their mass, as a minimum when the run is partial.

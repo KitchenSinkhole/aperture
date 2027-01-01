@@ -12,7 +12,12 @@ import {
 import { useAuditShortcuts } from '@/components/audit/useAuditShortcuts';
 import { ccpImageUrl } from '@/lib/integrations/links';
 import { UNKNOWN_SIGNATURE, UNKNOWN_SYSTEM } from '@/lib/map/auditDescribe';
-import { auditActorFilter, withAuditFilter, withAuditText } from '@/lib/map/auditQuery';
+import {
+  auditActorFilter,
+  auditActorName,
+  withAuditFilter,
+  withAuditText,
+} from '@/lib/map/auditQuery';
 import { auditClock, localUtcOffset } from '@/lib/map/auditTime';
 import { cn } from '@/lib/utils';
 import type {
@@ -288,11 +293,9 @@ function auditRowText(rows: AuditLogRow[], tz: AuditView['tz']): string {
   const first = rows[0]!;
   const { date, time, ms } = auditClock(first.occurredAt, tz);
   const zone = tz === 'eve' ? 'EVE' : localUtcOffset(first.occurredAt);
-  const { source, actor } = first;
-  let who = source === 'automation' ? 'Automation' : 'Hidden';
-  if (actor) {
-    who = actor.mainName + (actor.actingId === actor.mainId ? '' : ` as ${actor.actingName}`);
-  }
+  const { actor } = first;
+  let who = auditActorName(first);
+  if (actor && actor.actingId !== actor.mainId) who += ` as ${actor.actingName}`;
   const changes = first.changes.map(({ label, from, to }) =>
     from === null ? `${label} ${to}` : `${label} ${from} → ${to}`,
   );
@@ -537,7 +540,7 @@ function TimeButton({
 function Actor({ row, onEditQuery }: { row: AuditLogRow; onEditQuery: EditAuditQuery }) {
   const { actor } = row;
   const filter = auditActorFilter(row);
-  if (!filter) return <span className="text-muted-foreground">Hidden</span>;
+  if (!filter) return <span className="text-muted-foreground">{auditActorName(row)}</span>;
   return (
     <>
       {actor ? (

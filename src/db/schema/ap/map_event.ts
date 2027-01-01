@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
+  boolean,
   index,
   jsonb,
   pgTable,
@@ -44,6 +45,9 @@ export const apMapEvent = pgTable(
     changed: text('changed').array().notNull().default(sql`'{}'`),
     searchText: text('search_text'),
     audit: jsonb('audit'),
+    // Set by `tg_map_event_actor_erased` when the FK clears `character_id`, which
+    // would otherwise make a pilot's change look like automation.
+    actorErased: boolean('actor_erased').notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.id, t.occurredAt] }),

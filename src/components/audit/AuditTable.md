@@ -30,7 +30,7 @@ A table with Time (`MM-DD HH:MM:SS.mmm`, full date on hover), Actor, Action, Tar
 - `Enter` opens the selected event or opens and closes the selected burst. The keys of `AuditRowMenu` act on the selected row. They do nothing while it is not in the list.
 - A selected event in a closed burst selects the burst.
 - Clicking an actor, system or signature adds its filter to the query; clicking a title searches for it. These clicks do not select the row. Unknown names are not clickable.
-- Automation filters to `source:automation`. A pilot reads "Hidden" while the row carries no actor.
+- Automation filters to `source:automation`. A pilot reads "Hidden" while the row carries no actor. A deleted pilot reads "Deleted pilot" and is not clickable.
 - A burst shows the number of different things it touched, its system and its time span. Clicking it opens or closes it. While closed it is highlighted if it contains the open event.
 - A burst stays open while more of it loads. Remount the table (a new `key`) to close all bursts.
 - Change values are cut to one line and notes to two. The detail panel shows them whole.

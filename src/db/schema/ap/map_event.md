@@ -19,6 +19,7 @@
   - `changed` — `text[]`, required, default `{}`. Canonical keys of the changed fields (`AuditFieldKey`).
   - `search_text` — `text`, nullable. Lower-cased plain text of everything the audit row renders except time and actor.
   - `audit` — `jsonb`, nullable. Audit extras that must not be broadcast (`AuditExtras`): `prev`, the raw previous value of each changed field, and on `connection.delete` `jumps`, the connection's logged jumps.
+- `actor_erased` — `boolean`, required, default `false` (migration 0080). Set by a trigger when the FK clears `character_id`, so an event with no character is a deleted pilot's if set and automation's if not. Events cleared before migration 0080 are not marked.
 
 **Primary key:** composite `(id, occurred_at)` — Postgres requires the partition key in the PK.
 
@@ -29,4 +30,6 @@ Drizzle cannot emit partitioned DDL, so `0004_map_schema.sql` hand-writes:
 - `CREATE TABLE … PARTITION BY RANGE (occurred_at)` + `partman.create_parent(...)` for monthly partitions.
 - `fn_map_event_notify()` + trigger `tg_map_event_notify` (`AFTER INSERT … FOR EACH ROW`) that runs `pg_notify('map:'||map_id, payload)`. No other column is published.
 
-This `.ts` definition carries the columns, FKs and audit indexes; partitioning, the trigger and the two indexes above live in the migration.
+`0080_audit_actor_erased.sql` adds `fn_map_event_actor_erased()` + trigger `tg_map_event_actor_erased` (`BEFORE UPDATE OF character_id … FOR EACH ROW`), which sets `actor_erased` when the id becomes NULL.
+
+This `.ts` definition carries the columns, FKs and audit indexes; partitioning, the triggers and the two indexes above live in the migration.

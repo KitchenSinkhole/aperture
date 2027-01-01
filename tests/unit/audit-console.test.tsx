@@ -804,6 +804,19 @@ describe('AuditConsole', () => {
       ]);
     });
 
+    it('tells a deleted pilot from automation', async () => {
+      answer = serveRows([event(1, { actor: null })]);
+      await open();
+      expect(bodyRows()[0]!.textContent).toContain('Deleted pilot');
+      await press('j');
+      await press('c');
+      expect(copied()).toBe(
+        '2026-12-31 20:01:00.007 EVE · Deleted pilot · Added signature SIG-1 in J105961',
+      );
+      await click('Actions for event 1');
+      expect(items()).not.toContain('Only automation');
+    });
+
     it('names no pilot while Blackout hides them', async () => {
       answer = serveRows([event(1, { actor: undefined })], { actorsHidden: true });
       await open();

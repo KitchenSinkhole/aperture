@@ -8,6 +8,7 @@ import { eventTitle, type EditAuditQuery } from '@/components/audit/AuditTable';
 import { useAuditEvent, type useAuditReading } from '@/components/audit/useAuditData';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { duration } from '@/lib/map/auditDescribe';
+import { auditActorName } from '@/lib/map/auditQuery';
 import { auditClock, localUtcOffset } from '@/lib/map/auditTime';
 import { auditTraceHref } from '@/lib/map/auditTraceView';
 import type { AuditLogRow, AuditView } from '@/types';
@@ -139,12 +140,13 @@ function Age({ now, occurredAt }: { now: string; occurredAt: string }) {
   return <>{duration(Date.parse(now) - Date.parse(occurredAt) + elapsed)} ago</>;
 }
 
-function ActorFacts({ row: { source, actor } }: { row: AuditLogRow }) {
+function ActorFacts({ row }: { row: AuditLogRow }) {
+  const { source, actor } = row;
   if (source === 'automation') return null;
   return (
     <>
       <dt>Actor</dt>
-      <dd className={actor ? 'text-foreground' : undefined}>{actor?.mainName ?? 'Hidden'}</dd>
+      <dd className={actor ? 'text-foreground' : undefined}>{auditActorName(row)}</dd>
       {actor && (
         <>
           <dt>Acting as</dt>

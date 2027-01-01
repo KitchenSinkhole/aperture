@@ -22,9 +22,9 @@ A menu at `at` with the pivots, a line between groups, and the key of each pivot
 
 ### Exports
 - `auditRowPivots(rows, actions)`: the pivots that apply to a row, a burst being given as its events: trace (`t`), ±5 minutes around it (`a`), only and exclude its actor (`f`, `x`), only each of its systems, copy link (`l`), copy as text (`c`).
-  - No trace for map and access events, or for a burst of several subjects. No link for a burst. No unknown system. No actor pivots while the actor is hidden.
+  - No trace for map and access events, or for a burst of several subjects. No link for a burst. No unknown system. No actor pivots while the actor is hidden, or for a deleted pilot.
   - "Only system" replaces all `system:` filters.
-- `auditActorEdits(row)`: the query edits behind "only" and "exclude" an event's actor, or null while it is hidden. "Only" replaces all `actor:` and `source:` filters; for automation both act on `source:automation`.
+- `auditActorEdits(row)`: the query edits behind "only" and "exclude" an event's actor, or null while it is hidden or for a deleted pilot. "Only" replaces all `actor:` and `source:` filters; for automation both act on `source:automation`.
 - `AuditRowActions`: the callbacks that pivots run, with the map and the zone traces open in.
 - `AuditPivot`: `{ label, shortcut?, href?, run }`.
 - `Kbd`: a key as printed on a keyboard.
