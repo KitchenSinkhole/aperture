@@ -71,24 +71,56 @@ describe('findGangs', () => {
     expect(findGangs([kill(0, [NPC, pilot(1)])], STRANGER)[0]?.pilots).toBe(1);
   });
 
-  it.each([
-    ['corporation', { corporationId: CORP, allianceId: null }],
-    ['alliance', { corporationId: 98999999, allianceId: ALLIANCE }],
-  ])("leaves out a whole gang with one pilot of the viewer's %s", (_what, viewer) => {
-    const foreign = 98000002;
-    const shared = pilot(2, foreign);
-    const friend = pilot(1, CORP, ALLIANCE);
-    const alone = kill(3, [shared, pilot(3, foreign)]);
-    const together = kill(0, [friend, shared]);
-    const stranger = kill(4, [pilot(9, foreign)]);
-    for (const order of [
-      [together, alone, stranger],
-      [alone, stranger, together],
-    ]) {
-      expect(findGangs(order, viewer)).toEqual([
-        { systemId: J1, pilots: 1, kills: 1, firstAt: at(4), lastAt: at(4) },
-      ]);
-    }
+  describe('with pilots of the viewer on the kills', () => {
+    const FOREIGN = 98000002;
+    const viewer = { corporationId: CORP, allianceId: null };
+    const own = (id: number) => pilot(id, CORP);
+    const enemy = (id: number) => pilot(id, FOREIGN);
+    const sizes = (...kills: GangKill[]) =>
+      findGangs(kills, viewer)
+        .map((g) => g.pilots)
+        .sort();
+
+    it.each([
+      ['corporation', viewer],
+      ['alliance', { corporationId: 98999999, allianceId: ALLIANCE }],
+    ])("hides a gang mostly of the viewer's %s", (_what, side) => {
+      const friends = [pilot(1, CORP, ALLIANCE), pilot(2, CORP, ALLIANCE)];
+      expect(findGangs([kill(0, [...friends, enemy(3)])], side)).toEqual([]);
+    });
+
+    it('shows an enemy gang with one or two own pilots in it', () => {
+      const enemies = [enemy(11), enemy(12), enemy(13)];
+      expect(sizes(kill(0, [...enemies, own(1)]))).toEqual([4]);
+      expect(sizes(kill(0, [...enemies, own(1), own(2)]))).toEqual([5]);
+    });
+
+    it('shows a gang of which exactly half is own', () => {
+      expect(sizes(kill(0, [enemy(11), own(1)]))).toEqual([2]);
+    });
+
+    it('counts each pilot once towards the majority, however many kills they are on', () => {
+      const kills = [0, 1, 2].map((minute) => kill(minute, [own(1), enemy(11)]));
+      expect(sizes(...kills, kill(3, [enemy(11), enemy(12)]))).toEqual([3]);
+    });
+
+    it('does not let a friendly-fire pilot join an enemy gang to their own fleet', () => {
+      const ownFleet = [1, 2, 3, 4, 5, 6].map(own);
+      const friendlyFire = kill(0, [enemy(11), enemy(12), own(1)]);
+      const byEnemies = kill(4, [enemy(12), enemy(13)]);
+      const byOwnFleet = kill(2, ownFleet);
+      const expected = [{ systemId: J1, pilots: 4, kills: 2, firstAt: at(0), lastAt: at(4) }];
+      for (const order of [
+        [friendlyFire, byEnemies, byOwnFleet],
+        [friendlyFire, byOwnFleet, byEnemies],
+        [byEnemies, friendlyFire, byOwnFleet],
+        [byEnemies, byOwnFleet, friendlyFire],
+        [byOwnFleet, friendlyFire, byEnemies],
+        [byOwnFleet, byEnemies, friendlyFire],
+      ]) {
+        expect(findGangs(order, viewer)).toEqual(expected);
+      }
+    });
   });
 
   it('keeps a gang that shares only an NPC corporation with the viewer', () => {

@@ -15,7 +15,7 @@ import type { MapKillRows, MapKillView } from '@/types';
  * GET /api/map/[mapId]/recent-kills: the last hour's kills in the map's systems,
  * with `?view=latest` each system's newest kill of the last six hours, with
  * `?view=value` each system's ISK destroyed over the last 24 hours, or with
- * `?view=gangs` the gangs of the last two hours, less the viewer's own side.
+ * `?view=gangs` the gangs of the last two hours, less those mostly of the viewer's own side.
  */
 
 export const runtime = 'nodejs';

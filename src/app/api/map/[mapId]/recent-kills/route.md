@@ -15,7 +15,7 @@ Read-only. Returns `{ ok, kills }`, where `kills` holds the view's `MapKillRows`
 | `value` | `iskDestroyedOnMap` | `MapSystemIskDestroyed[]` |
 | `gangs` | `gangsOnMap` | `MapGang[]` |
 
-`gangs` depends on the viewer: gangs with a pilot of the active character's player corporation or alliance are left out. The answer names no pilot, corporation or alliance.
+`gangs` depends on the viewer: gangs mostly of the active character's player corporation or alliance are left out. The answer names no pilot, corporation or alliance.
 
 **Access:** `map_view`.
 

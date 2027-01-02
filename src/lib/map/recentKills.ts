@@ -83,7 +83,7 @@ export async function iskDestroyedOnMap(mapId: bigint): Promise<MapSystemIskDest
 
 /**
  * The gangs that killed in the map's visible systems within the last two hours,
- * without those flying with the viewing character's corporation or alliance.
+ * without those mostly of the viewing character's corporation or alliance.
  */
 export async function gangsOnMap(mapId: bigint, viewerCharacterId: bigint): Promise<MapGang[]> {
   const [[viewer], kills] = await Promise.all([
