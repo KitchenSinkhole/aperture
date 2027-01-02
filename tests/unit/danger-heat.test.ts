@@ -1,25 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeDangerHeat, findPossibleCamps, isPossibleCamp } from '@/lib/map/dangerHeat';
+import {
+  CAMP_PICKS,
+  computeDangerHeat,
+  findPossibleCamps,
+  pickCamps,
+} from '@/lib/map/dangerHeat';
 import { HEAT_LEVELS } from '@/lib/map/heatField';
-import type { MapGang, MapSystemNode } from '@/types';
+import type { MapCamp, MapGang, MapSystemNode } from '@/types';
 
 const NOW = Date.parse('2026-05-01T12:00:00Z');
 const MINUTE = 60_000;
 const SYSTEMS = [
-  { id: '1', systemId: 100 },
-  { id: '2', systemId: 200 },
+  { id: '1', systemId: 100, name: 'Tama', alias: null },
+  { id: '2', systemId: 200, name: 'Amamake', alias: ' Home ' },
 ] as unknown as MapSystemNode[];
 
 const gang = (
   pilots: number,
-  { kills = 1, firstMs = 0, lastMs = 0, systemId = 100 } = {},
+  { lastMs = 0, systemId = 100, camps = [] as MapCamp[] } = {},
 ): MapGang => ({
   systemId,
   pilots,
-  kills,
-  firstAt: new Date(NOW - Math.max(firstMs, lastMs)).toISOString(),
   lastAt: new Date(NOW - lastMs).toISOString(),
+  camps,
 });
 
 describe('computeDangerHeat', () => {
@@ -47,9 +51,8 @@ describe('computeDangerHeat', () => {
     expect(aged(6, -3)).toBe(aged(6, 0));
   });
 
-  it('keeps ten kills by one pilot below one kill by a fleet, however old', () => {
-    const solo = heatOf(gang(1, { kills: 10, firstMs: 60 * MINUTE }))!;
-    expect(solo).toBe(heatOf(gang(1)));
+  it('keeps a lone pilot below a fleet, however old', () => {
+    const solo = heatOf(gang(1))!;
     expect(solo).toBeLessThan(aged(15, 0)!);
     expect(solo).toBeLessThan(aged(15, 120)!);
   });
@@ -65,19 +68,50 @@ describe('computeDangerHeat', () => {
 });
 
 describe('possible camps', () => {
-  const camp = { kills: 2, firstMs: 35 * MINUTE, lastMs: 30 * MINUTE };
+  const camp = (gate: string, pilots: number, lastMs = 0): MapCamp => ({
+    gate,
+    pilots,
+    lastAt: new Date(NOW - lastMs).toISOString(),
+  });
+  const holding = (...camps: MapCamp[]) => gang(20, { camps });
 
-  it('needs two kills five minutes apart, the last within 30 minutes', () => {
-    expect(isPossibleCamp(gang(4, camp), NOW)).toBe(true);
-    expect(isPossibleCamp(gang(4, { ...camp, kills: 1 }), NOW)).toBe(false);
-    expect(isPossibleCamp(gang(4, { ...camp, firstMs: camp.firstMs - 1 }), NOW)).toBe(false);
-    expect(
-      isPossibleCamp(gang(4, { ...camp, firstMs: 60 * MINUTE, lastMs: camp.lastMs + 1 }), NOW),
-    ).toBe(false);
+  it('keeps a camp until 30 minutes after the last kill on its gate', () => {
+    for (const [lastMs, stands] of [
+      [30 * MINUTE, true],
+      [30 * MINUTE + 1, false],
+    ] as const) {
+      const gangs = [holding(camp('Nourvukaiken', 4, lastMs))];
+      expect(findPossibleCamps(SYSTEMS, gangs, NOW).size).toBe(stands ? 1 : 0);
+      expect(pickCamps(SYSTEMS, gangs, NOW)).toHaveLength(stands ? 1 : 0);
+    }
   });
 
-  it('gives the pilots of the largest camp in each system', () => {
-    const camps = findPossibleCamps(SYSTEMS, [gang(3, camp), gang(7, camp), gang(20)], NOW);
-    expect([...camps]).toEqual([['1', 7]]);
+  it('gives the pilots of the largest camp in each system, not of the gang', () => {
+    const gangs = [
+      holding(camp('Nourvukaiken', 3), camp('Sujarento', 7), camp('Kedama', 9, 40 * MINUTE)),
+      holding(camp('Nourvukaiken', 5)),
+      gang(40),
+    ];
+    expect([...findPossibleCamps(SYSTEMS, gangs, NOW)]).toEqual([['1', 7]]);
+  });
+
+  it('lists every camp on the map with its system and gate, largest and then latest first', () => {
+    const gangs = [
+      holding(camp('Nourvukaiken', 3, 9 * MINUTE), camp('Sujarento', 7)),
+      gang(20, { systemId: 200, camps: [camp('Osoggur', 3, MINUTE)] }),
+      gang(20, { systemId: 300, camps: [camp('Jita', 50)] }),
+    ];
+    expect(pickCamps(SYSTEMS, gangs, NOW)).toEqual([
+      { systemName: 'Tama', gate: 'Sujarento', pilots: 7 },
+      { systemName: 'Home', gate: 'Osoggur', pilots: 3 },
+      { systemName: 'Tama', gate: 'Nourvukaiken', pilots: 3 },
+    ]);
+  });
+
+  it('lists no more than the five largest', () => {
+    const camps = [4, 9, 2, 8, 6, 7, 3].map((pilots) => camp(`Gate ${pilots}`, pilots));
+    const picks = pickCamps(SYSTEMS, [holding(...camps)], NOW);
+    expect(CAMP_PICKS).toBe(5);
+    expect(picks.map((pick) => pick.pilots)).toEqual([9, 8, 7, 6, 4]);
   });
 });

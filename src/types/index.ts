@@ -884,15 +884,27 @@ export type MapSystemIskDestroyed = { systemId: number; iskDestroyed: number };
 
 /**
  * A group of pilots who killed together in a system on a map within the last two
- * hours. Names nobody: only how many they are, how many they killed and when.
+ * hours. Names nobody: only how many they are, when they last killed, and the
+ * gates they seem to be camping.
  */
 export type MapGang = {
   systemId: number;
   pilots: number;
-  kills: number;
-  firstAt: string;
   lastAt: string;
+  camps: MapCamp[];
 };
+
+/**
+ * A gang's repeated kills on one stargate, named by the system the gate leads to.
+ * `pilots` and `lastAt` are of the kills on that gate alone.
+ */
+export type MapCamp = { gate: string; pilots: number; lastAt: string };
+
+/** The gangs about, and the time to weigh their age against. */
+export type MapDanger = { gangs: MapGang[]; nowMs: number };
+
+/** A camp named for a whole map. */
+export type CampPick = { systemName: string; gate: string; pilots: number };
 
 /**
  * The row each view of a map's recent kills answers with: every kill in the last

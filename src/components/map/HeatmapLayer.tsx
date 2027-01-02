@@ -23,6 +23,7 @@ import type {
   EveHour,
   HeatSpot,
   HeatmapKind,
+  MapDanger,
   MapHunting,
   MapKillRows,
   MapKillView,
@@ -163,11 +164,6 @@ function SignatureHeat({
   return <PlacedZones kind={kind} heat={heat} />;
 }
 
-/** One view of the recent kills in these systems, and the time to weigh it against. */
-function useKillRows<V extends MapKillView>(mapId: string, view: V, systems: MapSystemNode[]) {
-  return { rows: useRecentKills(mapId, view, solarSystemsKey(systems)), nowMs: useNow() };
-}
-
 function KillHeat<V extends MapKillView>({
   kind,
   view,
@@ -181,13 +177,19 @@ function KillHeat<V extends MapKillView>({
   mapId: string;
   systems: MapSystemNode[];
 }) {
-  const { rows, nowMs } = useKillRows(mapId, view, systems);
+  const rows = useRecentKills(mapId, view, solarSystemsKey(systems));
+  const nowMs = useNow();
   const heat = useMemo(() => compute(systems, rows, nowMs), [compute, systems, rows, nowMs]);
   return <PlacedZones kind={kind} heat={heat} />;
 }
 
-function DangerHeat({ mapId, systems }: { mapId: string; systems: MapSystemNode[] }) {
-  const { rows: gangs, nowMs } = useKillRows(mapId, 'gangs', systems);
+function DangerHeat({
+  systems,
+  danger: { gangs, nowMs },
+}: {
+  systems: MapSystemNode[];
+  danger: MapDanger;
+}) {
   const heat = useMemo(() => computeDangerHeat(systems, gangs, nowMs), [systems, gangs, nowMs]);
   const camps = useMemo(() => findPossibleCamps(systems, gangs, nowMs), [systems, gangs, nowMs]);
   return (
@@ -235,6 +237,7 @@ export function HeatmapLayer({
   systems,
   signatures,
   thresholdMinutes,
+  danger,
   hunting,
   primeTime,
   primeTimeAt,
@@ -244,6 +247,7 @@ export function HeatmapLayer({
   systems: MapSystemNode[];
   signatures: MapSignature[];
   thresholdMinutes: number;
+  danger: MapDanger;
   hunting: MapHunting | null;
   primeTime: MapSystemActivity[] | null;
   primeTimeAt: EveHour;
@@ -257,7 +261,7 @@ export function HeatmapLayer({
     case 'iskDestroyed':
       return <KillHeat kind={kind} view="value" compute={computeIskHeat} {...onMap} />;
     case 'danger':
-      return <DangerHeat {...onMap} />;
+      return <DangerHeat systems={systems} danger={danger} />;
     case 'hunting':
       return <HuntingHeat systems={systems} hunting={hunting} />;
     case 'primeTime':

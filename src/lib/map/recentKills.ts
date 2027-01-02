@@ -1,8 +1,14 @@
 import 'server-only';
 import { and, desc, eq, gte, isNotNull, lte, sql, sum } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { apCharacter, apMapSystem, universeKillmail } from '@/db/schema';
-import { findGangs, GANG_WINDOW_MS } from '@/lib/map/gangs';
+import {
+  apCharacter,
+  apMapSystem,
+  universeKillmail,
+  universeStargateEdge,
+  universeSystem,
+} from '@/db/schema';
+import { findGangs, GANG_WINDOW_MS, type GangGate } from '@/lib/map/gangs';
 import {
   ISK_HEAT_WINDOW_MS,
   KILL_HEAT_PEAK,
@@ -81,12 +87,31 @@ export async function iskDestroyedOnMap(mapId: bigint): Promise<MapSystemIskDest
     .groupBy(apMapSystem.systemId);
 }
 
+/** The stargates of the map's visible systems. Ones loaded without a position are left out. */
+async function gatesOnMap(mapId: bigint): Promise<GangGate[]> {
+  const rows = await db
+    .select({
+      systemId: apMapSystem.systemId,
+      leadsTo: universeSystem.name,
+      x: universeStargateEdge.x,
+      y: universeStargateEdge.y,
+      z: universeStargateEdge.z,
+    })
+    .from(apMapSystem)
+    .innerJoin(universeStargateEdge, eq(universeStargateEdge.fromSystemId, apMapSystem.systemId))
+    .innerJoin(universeSystem, eq(universeSystem.id, universeStargateEdge.toSystemId))
+    .where(and(eq(apMapSystem.mapId, mapId), eq(apMapSystem.visible, true)));
+  return rows.flatMap(({ x, y, z, ...gate }) =>
+    x === null || y === null || z === null ? [] : [{ ...gate, position: { x, y, z } }],
+  );
+}
+
 /**
  * The gangs that killed in the map's visible systems within the last two hours,
  * without those mostly of the viewing character's corporation or alliance.
  */
 export async function gangsOnMap(mapId: bigint, viewerCharacterId: bigint): Promise<MapGang[]> {
-  const [[viewer], kills] = await Promise.all([
+  const [[viewer], kills, gates] = await Promise.all([
     db
       .select({ corporationId: apCharacter.corporationId, allianceId: apCharacter.allianceId })
       .from(apCharacter)
@@ -96,14 +121,17 @@ export async function gangsOnMap(mapId: bigint, viewerCharacterId: bigint): Prom
         systemId: apMapSystem.systemId,
         killedAt: universeKillmail.killmailTime,
         attackers: sql<unknown>`${universeKillmail.body} -> 'attackers'`,
+        position: sql<unknown>`${universeKillmail.body} #> '{victim,position}'`,
       })
       .from(apMapSystem)
       .innerJoin(universeKillmail, eq(universeKillmail.solarSystemId, apMapSystem.systemId))
       .where(onMapSince(mapId, GANG_WINDOW_MS)),
+    gatesOnMap(mapId),
   ]);
   const toId = (id: bigint | null | undefined) => (id == null ? null : Number(id));
-  return findGangs(kills, {
-    corporationId: toId(viewer?.corporationId),
-    allianceId: toId(viewer?.allianceId),
-  });
+  return findGangs(
+    kills,
+    { corporationId: toId(viewer?.corporationId), allianceId: toId(viewer?.allianceId) },
+    gates,
+  );
 }

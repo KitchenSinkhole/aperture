@@ -24,7 +24,7 @@ The summed `total_value` of cached kills within `ISK_HEAT_WINDOW_MS`, per `visib
 - `mapId` — the map; the caller is responsible for the view check.
 
 ### gangsOnMap(mapId: bigint, viewerCharacterId: bigint): Promise<MapGang[]>
-The gangs behind the cached kills within `GANG_WINDOW_MS` in the map's `visible` systems, grouped by `findGangs`. Gangs mostly of the viewing character's own side, by the corporation and alliance in `ap_character`, are left out.
+The gangs behind the cached kills within `GANG_WINDOW_MS` in the map's `visible` systems, grouped by `findGangs`. Gangs mostly of the viewing character's own side, by the corporation and alliance in `ap_character`, are left out. Each gang's camps are judged against the stargates of those systems; a gate without a stored position is ignored.
 
 **Parameters:**
 - `mapId` — the map; the caller is responsible for the view check.
@@ -33,4 +33,4 @@ The gangs behind the cached kills within `GANG_WINDOW_MS` in the map's `visible`
 ---
 
 ### Depends On
-- `@/db/client` (`db`), `@/db/schema` (`apCharacter`, `apMapSystem`, `universeKillmail`), `@/lib/map/gangs` (`findGangs`, `GANG_WINDOW_MS`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK` and the window lengths)
+- `@/db/client` (`db`), `@/db/schema` (`apCharacter`, `apMapSystem`, `universeKillmail`, `universeStargateEdge`, `universeSystem`), `@/lib/map/gangs` (`findGangs`, `GANG_WINDOW_MS`), `@/lib/map/killHeat` (`KILL_HEAT_PEAK` and the window lengths)

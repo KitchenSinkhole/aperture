@@ -1,11 +1,21 @@
 import { z } from 'zod';
-import type { MapGang } from '@/types';
+import type { MapCamp, MapGang } from '@/types';
 
 /** How far back a kill still places a gang. */
 export const GANG_WINDOW_MS = 2 * 60 * 60_000;
 
-/** A kill as cached: `attackers` is the raw killmail array. */
-export type GangKill = { systemId: number; killedAt: Date; attackers: unknown };
+/** How close to a stargate a kill must be to count as one made on it, in metres. */
+export const CAMP_RANGE_M = 100_000;
+/** How long a gang must have been killing on one gate to look like a camp. */
+export const CAMP_MIN_SPAN_MS = 5 * 60_000;
+
+type Position = { x: number; y: number; z: number };
+
+/** A kill as cached: `attackers` and `position` (the victim's) are raw killmail values. */
+export type GangKill = { systemId: number; killedAt: Date; attackers: unknown; position: unknown };
+
+/** A stargate in `systemId`, named by the system it leads to. */
+export type GangGate = { systemId: number; leadsTo: string; position: Position };
 
 export type GangViewer = { corporationId: number | null; allianceId: number | null };
 
@@ -17,12 +27,10 @@ const pilotSchema = z.object({
 });
 type Pilot = z.infer<typeof pilotSchema>;
 
-type Gang = {
-  pilots: Set<number>;
-  kills: number;
-  firstMs: number;
-  lastMs: number;
-};
+const positionSchema = z.object({ x: z.number(), y: z.number(), z: z.number() });
+
+type ReadKill = { killedMs: number; pilots: number[]; position: Position | null };
+type Gang = { pilots: Set<number>; kills: ReadKill[] };
 
 function readPilots(attackers: unknown): Pilot[] {
   if (!Array.isArray(attackers)) return [];
@@ -41,27 +49,56 @@ const isOwnSide = (viewer: GangViewer) => (pilot: Pilot) =>
     !isNpcCorporation(pilot.corporation_id)) ||
   (pilot.alliance_id !== undefined && pilot.alliance_id === viewer.allianceId);
 
+const isOnGate = (gate: GangGate) => (kill: ReadKill) =>
+  kill.position !== null &&
+  Math.hypot(
+    kill.position.x - gate.position.x,
+    kill.position.y - gate.position.y,
+    kill.position.z - gate.position.z,
+  ) <= CAMP_RANGE_M;
+
+/** The gates on which these kills of one gang look like a camp. Each gate is judged by its own kills alone. */
+function findCamps(kills: ReadKill[], gates: GangGate[]): MapCamp[] {
+  return gates.flatMap((gate) => {
+    const onGate = kills.filter(isOnGate(gate));
+    const times = onGate.map((kill) => kill.killedMs);
+    const lastMs = Math.max(...times);
+    if (onGate.length < 2 || lastMs - Math.min(...times) < CAMP_MIN_SPAN_MS) return [];
+    return [
+      {
+        gate: gate.leadsTo,
+        pilots: new Set(onGate.flatMap((kill) => kill.pilots)).size,
+        lastAt: new Date(lastMs).toISOString(),
+      },
+    ];
+  });
+}
+
 /**
  * The gangs behind a set of kills. Kills in one system that share a player
  * attacker, directly or through other kills, are one gang; kills with no player
  * attacker count for none. Gangs of which more than half flies for the viewer's
  * own side are left out: their player corporation or alliance, never a shared
- * NPC corporation.
+ * NPC corporation. Each gang carries the camps it seems to hold on the `gates`.
  */
-export function findGangs(kills: GangKill[], viewer: GangViewer): MapGang[] {
+export function findGangs(kills: GangKill[], viewer: GangViewer, gates: GangGate[]): MapGang[] {
   const read = kills.map((kill) => ({ ...kill, pilots: readPilots(kill.attackers) }));
   const ownSide = new Set(
     read.flatMap((kill) => kill.pilots.filter(isOwnSide(viewer)).map((p) => p.character_id)),
   );
   const bySystem = new Map<number, Gang[]>();
-  for (const { systemId, killedAt, pilots } of read) {
+  for (const { systemId, killedAt, pilots, position } of read) {
     if (pilots.length === 0) continue;
-    const killedMs = killedAt.getTime();
+    const ids = pilots.map((p) => p.character_id);
     const gang: Gang = {
-      pilots: new Set(pilots.map((p) => p.character_id)),
-      kills: 1,
-      firstMs: killedMs,
-      lastMs: killedMs,
+      pilots: new Set(ids),
+      kills: [
+        {
+          killedMs: killedAt.getTime(),
+          pilots: ids,
+          position: positionSchema.safeParse(position).data ?? null,
+        },
+      ],
     };
     // Own pilots do not join kills: one who shot a friend by accident would
     // otherwise make a single gang of the enemy's and their own fleet.
@@ -73,23 +110,21 @@ export function findGangs(kills: GangKill[], viewer: GangViewer): MapGang[] {
         continue;
       }
       for (const id of other.pilots) gang.pilots.add(id);
-      gang.kills += other.kills;
-      gang.firstMs = Math.min(gang.firstMs, other.firstMs);
-      gang.lastMs = Math.max(gang.lastMs, other.lastMs);
+      gang.kills.push(...other.kills);
     }
     bySystem.set(systemId, [...apart, gang]);
   }
   const mostlyOwn = ({ pilots }: Gang) =>
     [...pilots].filter((id) => ownSide.has(id)).length > pilots.size / 2;
-  return [...bySystem].flatMap(([systemId, gangs]) =>
-    gangs
+  return [...bySystem].flatMap(([systemId, gangs]) => {
+    const gatesHere = gates.filter((gate) => gate.systemId === systemId);
+    return gangs
       .filter((gang) => !mostlyOwn(gang))
       .map((gang) => ({
         systemId,
         pilots: gang.pilots.size,
-        kills: gang.kills,
-        firstAt: new Date(gang.firstMs).toISOString(),
-        lastAt: new Date(gang.lastMs).toISOString(),
-      })),
-  );
+        lastAt: new Date(Math.max(...gang.kills.map((kill) => kill.killedMs))).toISOString(),
+        camps: findCamps(gang.kills, gatesHere),
+      }));
+  });
 }

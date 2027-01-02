@@ -92,6 +92,7 @@ import {
 } from '@/lib/realtime/useRealtime';
 import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatmapLayer } from '@/components/map/HeatmapLayer';
+import { useDanger } from '@/components/map/useDanger';
 import { useHunting } from '@/components/map/useHunting';
 import { useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { usePrimeTime, usePrimeTimeChoice } from '@/components/map/usePrimeTime';
@@ -420,6 +421,7 @@ export function MapCanvas({
   const [lazyDeleteSigs, setLazyDeleteSigs] = useState(false);
   const [viewData, setViewData] = useState<MapViewData>(data);
   const [heatmap, setHeatmap] = useMapHeatmap();
+  const danger = useDanger(viewData.map.id, viewData.systems, heatmap === 'danger');
   const hunting = useHunting(viewData.map.id, viewData.systems, heatmap === 'hunting');
   const primeTimeChoice = usePrimeTimeChoice(heatmap === 'primeTime');
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
@@ -2082,6 +2084,7 @@ export function MapCanvas({
                 value={heatmap}
                 onChange={setHeatmap}
                 systems={viewData.systems}
+                danger={danger}
                 hunting={hunting}
                 primeTime={primeTime}
                 primeTimeChoice={primeTimeChoice}
@@ -2179,6 +2182,7 @@ export function MapCanvas({
                     systems={viewData.systems}
                     signatures={viewData.signatures}
                     thresholdMinutes={signatureIndicators.thresholdMinutes}
+                    danger={danger}
                     hunting={hunting}
                     primeTime={primeTime}
                     primeTimeAt={primeTimeChoice.at}

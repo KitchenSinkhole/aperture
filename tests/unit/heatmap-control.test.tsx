@@ -7,14 +7,22 @@ import { HeatZones } from '@/components/map/HeatmapLayer';
 import { useHeatmapStrength, useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { usePrimeTimeChoice } from '@/components/map/usePrimeTime';
 import { HEAT_LEVELS, zoneOpacity } from '@/lib/map/heatField';
-import type { HuntingTarget, MapHunting, MapSystemNode } from '@/types';
+import type { HuntingTarget, MapCamp, MapDanger, MapHunting, MapSystemNode } from '@/types';
 
 const SYSTEMS = [
   { id: '1', systemId: 100, name: 'Nourvukaiken', alias: null },
   { id: '2', systemId: 200, name: 'Tama', alias: null },
 ] as unknown as MapSystemNode[];
 
-function Harness({ hunting = null }: { hunting?: MapHunting | null }) {
+const NO_DANGER: MapDanger = { gangs: [], nowMs: 0 };
+
+function Harness({
+  danger = NO_DANGER,
+  hunting = null,
+}: {
+  danger?: MapDanger;
+  hunting?: MapHunting | null;
+}) {
   const [heatmap, setHeatmap] = useMapHeatmap();
   const primeTimeChoice = usePrimeTimeChoice(heatmap === 'primeTime');
   return (
@@ -22,6 +30,7 @@ function Harness({ hunting = null }: { hunting?: MapHunting | null }) {
       value={heatmap}
       onChange={setHeatmap}
       systems={SYSTEMS}
+      danger={danger}
       hunting={hunting}
       primeTime={null}
       primeTimeChoice={primeTimeChoice}
@@ -180,6 +189,34 @@ describe('map heatmap UI', () => {
       store.set('aperture:map:heatmap', 'danger');
       act(() => root.render(<Harness hunting={{ hour: null, systems: [] }} />));
       expect(legend()!.textContent).toBe('Danger, last 2hSolo15+ pilots');
+    });
+  });
+
+  describe('danger key', () => {
+    const NOW = Date.parse('2027-01-02T12:00:00Z');
+    const lastAt = new Date(NOW).toISOString();
+    const camp = (gate: string, pilots: number): MapCamp => ({ gate, pilots, lastAt });
+    const showKey = (kind: string, ...camps: MapCamp[]) => {
+      store.set('aperture:map:heatmap', kind);
+      const gangs = [{ systemId: 200, pilots: 30, lastAt, camps }];
+      act(() => root.render(<Harness danger={{ gangs, nowMs: NOW }} />));
+      return legend()!;
+    };
+
+    it('lists the camps with their gate, each one of a system on its own', () => {
+      const key = showKey('danger', camp('Kedama', 1), camp('Nourvukaiken', 12));
+      expect(key.textContent).toBe(
+        'Danger, last 2hSolo15+ pilotsTama 12 pilots Nourvukaiken gateTama 1 pilot Kedama gate',
+      );
+      expect(key.querySelector('ul')!.getAttribute('aria-label')).toBe('Possible camps');
+    });
+
+    it('adds nothing for a gang away from gates, or for another heatmap', () => {
+      expect(showKey('danger').textContent).toBe('Danger, last 2hSolo15+ pilots');
+      expect(legend()!.querySelector('ul')).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(container);
+      expect(showKey('gas', camp('Nourvukaiken', 12)).querySelector('ul')).toBeNull();
     });
   });
 

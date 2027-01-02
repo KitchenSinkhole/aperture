@@ -1,4 +1,4 @@
-import type { MapGang, MapSystemNode } from '@/types';
+import type { CampPick, MapCamp, MapGang, MapSystemNode } from '@/types';
 import { GANG_WINDOW_MS } from './gangs';
 
 // Pure scoring for the danger heatmap.
@@ -56,20 +56,12 @@ export function computeDangerHeat(
   });
 }
 
-/** How long a gang must have been killing in one place to look like a camp. */
-export const CAMP_MIN_SPAN_MS = 5 * 60_000;
-/** How long after its last kill a gang still looks like a camp. */
+/** How long after its last kill on a gate a gang still looks like a camp. */
 export const CAMP_MAX_AGE_MS = 30 * 60_000;
 
-/** Whether a gang looks like a camp at `nowMs`. A guess: a long fight looks the same. */
-export function isPossibleCamp(gang: MapGang, nowMs: number): boolean {
-  const lastMs = Date.parse(gang.lastAt);
-  return (
-    gang.kills >= 2 &&
-    lastMs - Date.parse(gang.firstAt) >= CAMP_MIN_SPAN_MS &&
-    nowMs - lastMs <= CAMP_MAX_AGE_MS
-  );
-}
+/** A gang's camps that still look like one at `nowMs`. A guess: a long fight on a gate looks the same. */
+const currentCamps = (gang: MapGang, nowMs: number): MapCamp[] =>
+  gang.camps.filter((camp) => nowMs - Date.parse(camp.lastAt) <= CAMP_MAX_AGE_MS);
 
 /**
  * Pilots in the possible camp of each system that has one, per
@@ -80,7 +72,25 @@ export function findPossibleCamps(
   gangs: MapGang[],
   nowMs: number,
 ): Map<string, number> {
-  return highestPerSystem(systems, gangs, (gang) =>
-    isPossibleCamp(gang, nowMs) ? gang.pilots : null,
-  );
+  return highestPerSystem(systems, gangs, (gang) => {
+    const pilots = currentCamps(gang, nowMs).map((camp) => camp.pilots);
+    return pilots.length === 0 ? null : Math.max(...pilots);
+  });
+}
+
+/** How many camps are named for a whole map. */
+export const CAMP_PICKS = 5;
+
+/** The largest possible camps on the map, each gate on its own; of equal ones the latest to kill first. */
+export function pickCamps(systems: MapSystemNode[], gangs: MapGang[], nowMs: number): CampPick[] {
+  const names = new Map(systems.map((s) => [s.systemId, s.alias?.trim() || s.name]));
+  return gangs
+    .flatMap((gang) => {
+      const systemName = names.get(gang.systemId);
+      if (systemName === undefined) return [];
+      return currentCamps(gang, nowMs).map((camp) => ({ ...camp, systemName }));
+    })
+    .sort((a, b) => b.pilots - a.pilots || b.lastAt.localeCompare(a.lastAt))
+    .slice(0, CAMP_PICKS)
+    .map(({ systemName, gate, pilots }) => ({ systemName, gate, pilots }));
 }

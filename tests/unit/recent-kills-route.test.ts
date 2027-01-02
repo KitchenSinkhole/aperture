@@ -70,9 +70,8 @@ describe('GET /api/map/[mapId]/recent-kills', () => {
       {
         systemId: 31000005,
         pilots: 15,
-        kills: 2,
-        firstAt: '2027-01-02T12:00:00.000Z',
         lastAt: '2027-01-02T12:07:00.000Z',
+        camps: [{ gate: 'Nourvukaiken', pilots: 12, lastAt: '2027-01-02T12:07:00.000Z' }],
       },
     ];
     mocks.gangsOnMap.mockResolvedValue(rows);

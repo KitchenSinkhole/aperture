@@ -14,12 +14,14 @@ const NONE: never[] = [];
 
 /**
  * One view of the recent kills in the map's systems, refetched every minute,
- * shortly after a live kill, and when `systemsKey` changes.
+ * shortly after a live kill, and when `systemsKey` changes. Empty while not
+ * `enabled`, when nothing is fetched either.
  */
 export function useRecentKills<V extends MapKillView>(
   mapId: string,
   view: V,
   systemsKey: string,
+  enabled = true,
 ): MapKillRows[V][] {
   const url = `/api/map/${mapId}/recent-kills?view=${view}`;
   const [loaded, setLoaded] = useState<{ url: string; kills: MapKillRows[V][] } | null>(null);
@@ -27,18 +29,19 @@ export function useRecentKills<V extends MapKillView>(
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const id = setInterval(() => setVersion((v) => v + 1), REFRESH_MS);
     return () => {
       clearInterval(id);
       if (pending.current) clearTimeout(pending.current);
       pending.current = null;
     };
-  }, []);
+  }, [enabled]);
 
   useRealtimeEvents(
     useCallback(
       (envelope: Envelope) => {
-        if (envelope.task !== 'systemNotification' || pending.current) return;
+        if (!enabled || envelope.task !== 'systemNotification' || pending.current) return;
         const load = systemNotificationLoadSchema.safeParse(envelope.load);
         if (!load.success || load.data.kind !== 'killmail') return;
         if (load.data.mapId !== Number(mapId)) return;
@@ -47,11 +50,12 @@ export function useRecentKills<V extends MapKillView>(
           setVersion((v) => v + 1);
         }, NOTIFY_DELAY_MS);
       },
-      [mapId],
+      [mapId, enabled],
     ),
   );
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     void (async () => {
       try {
@@ -68,7 +72,13 @@ export function useRecentKills<V extends MapKillView>(
       }
     })();
     return () => controller.abort();
-  }, [url, systemsKey, version]);
+  }, [url, systemsKey, version, enabled]);
+
+  // Forgotten once off, so turning it on again never starts from old kills.
+  useEffect(() => {
+    if (!enabled) return;
+    return () => setLoaded(null);
+  }, [enabled]);
 
   return loaded?.url === url ? loaded.kills : NONE;
 }

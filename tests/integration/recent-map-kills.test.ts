@@ -11,6 +11,7 @@ import {
   universeConstellation,
   universeKillmail,
   universeRegion,
+  universeStargateEdge,
   universeSystem,
 } from '@/db/schema';
 import {
@@ -60,6 +61,8 @@ const KILL_IDS = [
   ...GANG_IDS,
 ];
 
+const GATE = { x: 4386820546560, y: 1099574845440, z: 426254376960 };
+
 let mapIds: bigint[] = [];
 let userId: number | null = null;
 
@@ -81,9 +84,10 @@ const gangKill = (
   systemId: number,
   minutesAgo: number,
   attackers: Record<string, number>[],
+  position?: typeof GATE,
 ) => ({
   ...kill(id, systemId, minutesAgo),
-  body: { solar_system_id: systemId, attackers },
+  body: { solar_system_id: systemId, attackers, victim: { ship_type_id: 587, position } },
 });
 
 async function cleanup() {
@@ -115,6 +119,12 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
         security: 'C3',
       })),
     );
+    await db.insert(universeStargateEdge).values([
+      { fromSystemId: FOUGHT, toSystemId: QUIET, ...GATE },
+      // A gate loaded without a position is left out.
+      { fromSystemId: FOUGHT, toSystemId: STALE },
+      { fromSystemId: QUIET, toSystemId: FOUGHT, ...GATE },
+    ]);
     const maps = await db
       .insert(apMap)
       .values(
@@ -170,11 +180,23 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
       kill(VALUED_IDS[3]!, VALUED, 10, null),
       kill(VALUED_IDS[4]!, UNVALUED, 10, null),
       kill(VALUED_IDS[5]!, HIDDEN, 10, 4_000_000_000),
-      gangKill(GANG_IDS[0]!, FOUGHT, 119, [
-        { character_id: 1, corporation_id: FOREIGN_CORP },
-        { character_id: 2, corporation_id: FOREIGN_CORP },
-      ]),
-      gangKill(GANG_IDS[1]!, FOUGHT, 20, [{ character_id: 2, corporation_id: FOREIGN_CORP }]),
+      gangKill(
+        GANG_IDS[0]!,
+        FOUGHT,
+        119,
+        [
+          { character_id: 1, corporation_id: FOREIGN_CORP },
+          { character_id: 2, corporation_id: FOREIGN_CORP },
+        ],
+        { ...GATE, x: GATE.x + 20_000 },
+      ),
+      gangKill(
+        GANG_IDS[1]!,
+        FOUGHT,
+        20,
+        [{ character_id: 2, corporation_id: FOREIGN_CORP }],
+        { ...GATE, z: GATE.z - 99_000 },
+      ),
       gangKill(GANG_IDS[2]!, FOUGHT, 121, [
         { character_id: 2, corporation_id: FOREIGN_CORP },
         { character_id: 3, corporation_id: FOREIGN_CORP },
@@ -229,15 +251,11 @@ describe.skipIf(!run)('recentMapKills (real Postgres)', () => {
       {
         systemId: FOUGHT,
         pilots: 2,
-        kills: 2,
-        firstAt: expect.any(String),
         lastAt: expect.any(String),
+        camps: [{ gate: `Ktest ${QUIET}`, pilots: 2, lastAt: gangs[0]!.lastAt }],
       },
     ]);
-    expect(Date.parse(gangs[0]!.lastAt) - Date.parse(gangs[0]!.firstAt)).toBeCloseTo(
-      99 * 60_000,
-      -3,
-    );
+    expect(Date.now() - Date.parse(gangs[0]!.lastAt)).toBeGreaterThanOrEqual(20 * 60_000);
   });
 
   it('shows every gang to a viewer with no corporation or alliance on record', async () => {

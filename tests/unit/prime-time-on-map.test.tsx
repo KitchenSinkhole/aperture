@@ -39,6 +39,8 @@ const ready = (systemId: number): MapSystemActivity => ({
   corporations: [],
 });
 
+const NO_DANGER = { gangs: [], nowMs: 0 };
+
 /** The heatmap as `MapCanvas` wires it: the key lies over the canvas, in a layer that lets presses through. */
 function MapWithPrimeTime({ systems }: { systems: MapSystemNode[] }) {
   const primeTime = usePrimeTime('7', systems, true);
@@ -52,6 +54,7 @@ function MapWithPrimeTime({ systems }: { systems: MapSystemNode[] }) {
           systems={systems}
           signatures={[]}
           thresholdMinutes={60}
+          danger={NO_DANGER}
           hunting={null}
           primeTime={primeTime}
           primeTimeAt={choice.at}
@@ -62,6 +65,7 @@ function MapWithPrimeTime({ systems }: { systems: MapSystemNode[] }) {
           value="primeTime"
           onChange={() => {}}
           systems={systems}
+          danger={NO_DANGER}
           hunting={null}
           primeTime={primeTime}
           primeTimeChoice={choice}

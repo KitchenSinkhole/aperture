@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { Key, ReactNode } from 'react';
 import { Flame, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -15,10 +15,12 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from '@/components/ui/menu';
+import { pickCamps } from '@/lib/map/dangerHeat';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatColor } from '@/lib/map/heatmap';
 import { pickHuntingTargets } from '@/lib/map/huntingHeat';
 import type {
   HeatmapKind,
+  MapDanger,
   MapHeatmap,
   MapHunting,
   MapSystemActivity,
@@ -93,6 +95,46 @@ function KeyNote({ children }: { children: ReactNode }) {
   return <p className="text-muted-foreground mt-2 text-right text-[11px]">{children}</p>;
 }
 
+/** A short list under a key's scale: a name and a number each, over a smaller line. */
+function KeyList({
+  label,
+  rows,
+}: {
+  label: string;
+  rows: { key: Key; name: string; value: string; note: string }[];
+}) {
+  return (
+    <ul aria-label={label} className="mt-2 flex flex-col gap-1.5 text-xs">
+      {rows.map(({ key, name, value, note }) => (
+        <li key={key}>
+          <div className="flex justify-between gap-2">
+            <span className="truncate font-medium">{name}</span>{' '}
+            <span className="shrink-0 tabular-nums">{value}</span>
+          </div>{' '}
+          <div className="text-muted-foreground truncate text-[11px]">{note}</div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What the danger key says under its scale: the map's possible camps, if any. */
+function PossibleCamps({ systems, danger }: { systems: MapSystemNode[]; danger: MapDanger }) {
+  const camps = pickCamps(systems, danger.gangs, danger.nowMs);
+  if (camps.length === 0) return null;
+  return (
+    <KeyList
+      label="Possible camps"
+      rows={camps.map((camp, i) => ({
+        key: i,
+        name: camp.systemName,
+        value: `${camp.pilots} ${camp.pilots === 1 ? 'pilot' : 'pilots'}`,
+        note: `${camp.gate} gate`,
+      }))}
+    />
+  );
+}
+
 /** What the hunting key says under its scale: the map's best targets, or why there are none. */
 function HuntingTargets({
   systems,
@@ -113,22 +155,15 @@ function HuntingTargets({
       {picks.length === 0 ? (
         <KeyNote>No NPC kills in lowsec or nullsec nearby</KeyNote>
       ) : (
-        <ul aria-label="Best targets" className="mt-2 flex flex-col gap-1.5 text-xs">
-          {picks.map((pick) => (
-            <li key={pick.systemId}>
-              <div className="flex justify-between gap-2">
-                <span className="truncate font-medium">{pick.systemName}</span>{' '}
-                <span className="shrink-0 tabular-nums">
-                  {pick.npcKills.toLocaleString('en-US')} NPC{' '}
-                  {pick.npcKills === 1 ? 'kill' : 'kills'}
-                </span>
-              </div>{' '}
-              <div className="text-muted-foreground truncate text-[11px]">
-                {jumpsFrom(pick.jumps, pick.exitName)}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <KeyList
+          label="Best targets"
+          rows={picks.map((pick) => ({
+            key: pick.systemId,
+            name: pick.systemName,
+            value: `${pick.npcKills.toLocaleString('en-US')} NPC ${pick.npcKills === 1 ? 'kill' : 'kills'}`,
+            note: jumpsFrom(pick.jumps, pick.exitName),
+          }))}
+        />
       )}
       <KeyNote>Hourly data from {hunting.hour.slice(11, 16)} EVE</KeyNote>
     </>
@@ -210,6 +245,7 @@ export function HeatmapControl({
   value,
   onChange,
   systems,
+  danger,
   hunting,
   primeTime,
   primeTimeChoice,
@@ -217,6 +253,7 @@ export function HeatmapControl({
   value: MapHeatmap;
   onChange: (value: MapHeatmap) => void;
   systems: MapSystemNode[];
+  danger: MapDanger;
   hunting: MapHunting | null;
   primeTime: MapSystemActivity[] | null;
   primeTimeChoice: PrimeTimeChoice;
@@ -273,6 +310,7 @@ export function HeatmapControl({
       </Menu>
       {value !== 'off' && (
         <HeatmapKey kind={value} onClose={() => onChange('off')}>
+          {value === 'danger' && <PossibleCamps systems={systems} danger={danger} />}
           {value === 'hunting' && <HuntingTargets systems={systems} hunting={hunting} />}
           {value === 'primeTime' && (
             <PrimeTimeDetails systems={systems} activity={primeTime} choice={primeTimeChoice} />

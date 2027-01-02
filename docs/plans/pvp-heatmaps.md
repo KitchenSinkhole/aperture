@@ -125,7 +125,7 @@ The week comes from `/api/map/[mapId]/prime-time`, which answers for a whole map
 
 ## Stage 11 — Where the stargates are
 **Mode:** Execute
-**Status:** done — ca74bebd
+**Status:** done — da29f922
 **Goal:** The database knows where in its system each stargate stands.
 **References:** `src/db/schema/universe/geography.md`, `src/lib/sde/ingest.md`, `src/lib/sde/decoders.md`, `src/lib/jobs/tasks/sdeRefresh.md`, `README.md` (static data)
 **Touches:** `src/db/schema/universe/geography.ts`, migration `0083` with its rollback, `src/lib/sde/decoders.ts`, `src/lib/sde/ingest.ts`, `src/lib/jobs/tasks/sdeRefresh.ts` (+ companions), `README.md`, tests
@@ -135,10 +135,10 @@ Nullable `x`, `y` and `z` on `universe_stargate_edge`, in metres like a killmail
 
 ## Stage 12 — Camps on gates
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 93c43f8a
 **Goal:** "Camp?" shows only for a gang that kills at a stargate.
 **References:** `src/lib/map/gangs.md`, `src/lib/map/dangerHeat.md`, `src/lib/map/recentKills.md`, `src/components/map/useRecentKills.md`, `src/components/map/useHunting.md`, `src/components/map/HeatmapLayer.md`, `src/components/map/HeatmapControl.md`
-**Touches:** `src/lib/map/gangs.ts` (the camps of each gang, from kills, viewer and gates), `src/lib/map/recentKills.ts`, `src/lib/map/dangerHeat.ts`, `src/types/index.ts`, `src/components/map/useRecentKills.ts`, `HeatmapLayer.tsx`, `HeatmapControl.tsx`, `MapCanvas.tsx` (+ companions), tests
+**Touches:** `src/lib/map/gangs.ts` (the camps of each gang, from kills, viewer and gates), `src/lib/map/recentKills.ts`, `src/lib/map/dangerHeat.ts`, `src/types/index.ts`, `src/components/map/useRecentKills.ts`, new `useDanger.ts`, `HeatmapLayer.tsx`, `HeatmapControl.tsx`, `MapCanvas.tsx` (+ companions), tests
 The distances are worked out on the server. Each gang in the answer carries its camps, each with the system its gate leads to, its pilots and its last kill, and no kill positions. The 30 minutes are checked in the browser, where time passes between two answers.
 A system with several camps shows the largest on its label. The Danger key lists the map's camps as the Hunting grounds key lists targets: system, pilots and gate, largest first, at most five, each camp of a system on its own, and nothing at all when there are none. Label and key read the same answer against the same clock, so they cannot disagree.
 **Done when:** unit tests cover each edge of the rule (100 km, five minutes, 30 minutes, two kills); kills split over two gates; one kill at a gate and one elsewhere; a kill without a readable position; no gate data; a system without gates; the pilot count; the own side rule coming first; any order of the kills; the key with no camps, several in one system and more than fit; the DB test `recent-map-kills` covers a gate camp end to end. CI green.

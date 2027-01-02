@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ReactFlow, type Node } from '@xyflow/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HeatmapLayer } from '@/components/map/HeatmapLayer';
 import * as heatField from '@/lib/map/heatField';
 import type { Envelope } from '@/lib/realtime/protocol';
+import { useDanger } from '@/components/map/useDanger';
 import type { HeatmapKind, MapHunting, MapSignature, MapSystemNode } from '@/types';
 
 const realtime = vi.hoisted(() => ({ listener: null as unknown as (env: unknown) => void }));
@@ -23,6 +24,12 @@ const NO_SIGNATURES: MapSignature[] = [];
 const nodeAt = (x: number): Node[] => [
   { id: '1', type: 'system', position: { x, y: 0 }, data: {} },
 ];
+
+// Fed as on the canvas, where the danger heatmap's key reads the same answer.
+function Layer(props: Omit<ComponentProps<typeof HeatmapLayer>, 'danger'>) {
+  const danger = useDanger(props.mapId, props.systems, props.kind === 'danger');
+  return <HeatmapLayer {...props} danger={danger} />;
+}
 
 describe('HeatmapLayer on a ReactFlow canvas', () => {
   let container: HTMLDivElement;
@@ -58,7 +65,7 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     act(async () => {
       root.render(
         <ReactFlow nodes={nodes} edges={[]}>
-          <HeatmapLayer
+          <Layer
             kind={kind}
             mapId="7"
             systems={SYSTEMS}
@@ -235,12 +242,13 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
   describe('danger', () => {
     const campMarks = () => Array.from(container.querySelectorAll('[data-slot="camp-mark"]'));
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const camp = (pilots: number, lastAt: string) => ({ gate: 'Nourvukaiken', pilots, lastAt });
     const respondWithGangs = (...gangs: object[]) => {
       const fetchMock = vi.fn(async (url: string) =>
         Response.json({
           ok: true,
           kills: url.endsWith('view=gangs')
-            ? gangs.map((gang) => ({ systemId: 31000005, pilots: 12, kills: 3, ...gang }))
+            ? gangs.map((gang) => ({ systemId: 31000005, pilots: 15, camps: [], ...gang }))
             : [],
         }),
       );
@@ -249,7 +257,10 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     };
 
     it('marks a possible camp beside its system, without taking pointer events', async () => {
-      const fetchMock = respondWithGangs({ firstAt: minutesAgo(20), lastAt: minutesAgo(3) });
+      const fetchMock = respondWithGangs({
+        lastAt: minutesAgo(3),
+        camps: [camp(12, minutesAgo(3))],
+      });
       await render(nodeAt(0), NO_SIGNATURES, 'danger');
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/map/7/recent-kills?view=gangs',
@@ -271,17 +282,19 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
       expect(campMarks()).toEqual([]);
     });
 
-    it('heats a gang that does not look like a camp without marking it', async () => {
-      respondWithGangs({ kills: 1, firstAt: minutesAgo(3), lastAt: minutesAgo(3) });
+    it('heats a gang away from gates without marking it', async () => {
+      respondWithGangs({ lastAt: minutesAgo(3) });
       await render(nodeAt(0), NO_SIGNATURES, 'danger');
       expect(zone()).not.toBeNull();
       expect(campMarks()).toEqual([]);
     });
 
-    it('drops the mark once the last kill is over 30 minutes old, keeping the heat', async () => {
+    it('drops the mark once the last kill on the gate is over 30 minutes old, keeping the heat', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      vi.setSystemTime('2027-01-02T12:00:10Z');
       try {
-        respondWithGangs({ firstAt: minutesAgo(60), lastAt: minutesAgo(28.5) });
+        // The gang killed elsewhere since, which keeps it about but not on the gate.
+        respondWithGangs({ lastAt: minutesAgo(1), camps: [camp(12, minutesAgo(28.5))] });
         await render(nodeAt(0), NO_SIGNATURES, 'danger');
         expect(campMarks()).toHaveLength(1);
         await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
