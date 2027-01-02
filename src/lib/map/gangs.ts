@@ -33,15 +33,20 @@ function readPilots(attackers: unknown): Pilot[] {
   });
 }
 
+// EVE reserves these ids for NPC corporations, whose members are strangers to each other.
+const isNpcCorporation = (id: number) => id >= 1_000_000 && id < 2_000_000;
+
 const fliesWith = (viewer: GangViewer) => (pilot: Pilot) =>
-  (pilot.corporation_id !== undefined && pilot.corporation_id === viewer.corporationId) ||
+  (pilot.corporation_id !== undefined &&
+    pilot.corporation_id === viewer.corporationId &&
+    !isNpcCorporation(pilot.corporation_id)) ||
   (pilot.alliance_id !== undefined && pilot.alliance_id === viewer.allianceId);
 
 /**
  * The gangs behind a set of kills. Kills in one system that share a player
  * attacker, directly or through other kills, are one gang; kills with no player
- * attacker count for none. A gang with any pilot of the viewer's corporation or
- * alliance is left out whole.
+ * attacker count for none. A gang with any pilot of the viewer's player corporation
+ * or alliance is left out whole; a shared NPC corporation does not count.
  */
 export function findGangs(kills: GangKill[], viewer: GangViewer): MapGang[] {
   const isFriendly = fliesWith(viewer);

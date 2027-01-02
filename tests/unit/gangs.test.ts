@@ -91,6 +91,13 @@ describe('findGangs', () => {
     }
   });
 
+  it('keeps a gang that shares only an NPC corporation with the viewer', () => {
+    const npcCorporation = 1000167;
+    const viewer = { corporationId: npcCorporation, allianceId: null };
+    const gangs = findGangs([kill(0, [pilot(1, npcCorporation), pilot(2)])], viewer);
+    expect(gangs).toEqual([{ systemId: J1, pilots: 2, kills: 1, firstAt: at(0), lastAt: at(0) }]);
+  });
+
   it('does not take a missing alliance for a shared one', () => {
     const gangs = findGangs([kill(0, [pilot(1)])], { corporationId: null, allianceId: null });
     expect(gangs).toHaveLength(1);
