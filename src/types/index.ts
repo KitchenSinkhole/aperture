@@ -42,6 +42,7 @@ import type {
   universeSystemStatic,
   universeSovereigntyMap,
   universeFactionWarSystem,
+  universeActivityGrid,
   universeKillmail,
   universeType,
   universeTypeAttribute,
@@ -123,6 +124,11 @@ export type NewUniverseWormhole = InferInsertModel<typeof universeWormhole>;
 
 export type UniverseKillmail = InferSelectModel<typeof universeKillmail>;
 export type NewUniverseKillmail = InferInsertModel<typeof universeKillmail>;
+
+export type UniverseActivityGrid = InferSelectModel<typeof universeActivityGrid>;
+export type NewUniverseActivityGrid = InferInsertModel<typeof universeActivityGrid>;
+export type ActivityGridEntity = UniverseActivityGrid['entityType'];
+export type { ActivityGrid } from '@/lib/map/activityGrid';
 
 export type ApUser = InferSelectModel<typeof apUser>;
 export type NewApUser = InferInsertModel<typeof apUser>;

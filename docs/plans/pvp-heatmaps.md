@@ -75,7 +75,7 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 
 ## Stage 6 — Store zKillboard's weekly activity
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 06cd604e
 **Goal:** A system's or corporation's weekly activity grid can be fetched, decoded and stored.
 **References:** `src/lib/integrations/zkb.md`, `src/db/schema/universe/killmail.md`; see "zKillboard activity format" in Notes
 **Touches:** new `src/db/schema/universe/activity_grid.ts` (+ `.md`) and the schema index, migration via `pnpm db:generate` plus a hand-written `.rollback.sql`, `src/lib/integrations/zkb.ts` (+ `.md`), new `src/lib/map/activityGrid.ts` (+ `.md`; the grid type and its pure helpers), tests
@@ -86,9 +86,9 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 **Mode:** Execute
 **Status:** todo
 **Goal:** A background job keeps the grids of every system in use up to date, gently.
-**References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`; memory: modules the job runner reaches must not import `server-only`
+**References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`, `src/lib/integrations/zkb.md`, `src/db/schema/universe/activity_grid.md`; memory: modules the job runner reaches must not import `server-only`
 **Touches:** new `src/lib/jobs/tasks/activityGridRefresh.ts` (+ `.md`), `src/lib/jobs/registry.ts`, `aperture.config.ts` (+ companions), a DB test
-In use means: visible systems on maps that are not deleted, and the owner corporations of structures in their J-space systems. Every 5 minutes the job takes the entities never fetched, then the oldest over 24 hours, at most 60 per run and one request per second. A rate limit ends the run; other failures skip the entity. Rows not in use and older than 30 days are deleted. `maxAttempts: 1`, since the next run supersedes a failed one.
+In use means: visible systems on maps that are not deleted, and the owner corporations of structures in their J-space systems. Every 5 minutes the job takes the entities never fetched, then the oldest over 24 hours, at most 60 per run and one request per second. A rate limit (`ZkbRateLimitError`) ends the run; other failures skip the entity. Null from `weeklyActivity` is an answer, not a failure, and is stored like a grid. Rows not in use and older than 30 days are deleted. `maxAttempts: 1`, since the next run supersedes a failed one.
 **Done when:** DB tests with a stubbed fetch cover: never-fetched before stale; fresh ones skipped; the cap; a rate limit stops the run and keeps what was stored; one failing entity does not stop the others; cleanup spares rows in use. CI green.
 
 ## Stage 8 — Prime time scores
@@ -142,3 +142,5 @@ _(appended by executing sessions — non-obvious findings only)_
 - **The hunting scale is a square root, not a line.** Over all gated k-space systems and 23 hours the 90th percentile is 1,357, but it moves between about 900 and 2,100 by time of day, and the median is only 158: on a linear scale half of all exits would look alike at the bottom.
 - **Colour ramp kept free for Prime time:** dark indigo to violet, `[235, 60, 30]` to `[265, 60, 60]` in HSL. With Hunting grounds at mint to teal, it was among the best in a coarse search that compared middles and whole ramps in normal, red-blind and green-blind vision (nearest neighbour `gas`, OKLab distance 15 of 100 between the middles). Its hot end is the weak spot, 4.5 from the nearest existing one.
 - **The `hour` of an NPC kill count is when it was fetched.** `system-stats-refresh` runs at half past and files ESI's count of the closing hour under the hour it runs in, so the kills were made up to an hour or so before the label suggests.
+- **"Invalid type or id" does not mean a bad id.** zKillboard gives it, with status 200, for a corporation that exists in the game but has no statistics there (98000001, a corporation with no members, checked 2027-01-02). `weeklyActivity` therefore answers null for it, so quiet structure owners are stored and do not stay at the front of Stage 7's queue. Every other error body throws.
+- **A day can probably be an array shorter than 24.** PHP writes a map as a list whenever its keys run 0, 1, 2 and so on, so a day with kills only in its first hours should arrive that way. This follows from the encoder and was not seen in an answer; the decoder accepts it.

@@ -9,6 +9,7 @@ export * from './universe/corporation';
 export * from './universe/incursion';
 export * from './universe/entityName';
 export * from './universe/killmail';
+export * from './universe/activity_grid';
 export * from './ap/enums';
 export * from './ap/instance';
 export * from './ap/access_grant';
