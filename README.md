@@ -105,7 +105,7 @@ appears while the data on disk is genuinely older, until the refresh loads the m
 positions as described next. One manual ingest replaces the guess with the truth, and every later
 upgrade is fine.
 
-**Upgrading past the stargate positions** (migration 0083). The Danger heatmap labels a gang as a
+**Upgrading past the stargate positions** (migration 0082). The Danger heatmap labels a gang as a
 camp only near a stargate, so no label shows until an ingest has loaded the gates' positions. The
 next daily refresh does that by itself, even when the build has not changed. To have it at once,
 run **Re-ingest current build** after the deploy. A reload that fails is tried again by

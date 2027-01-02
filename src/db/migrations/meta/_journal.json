@@ -572,22 +572,8 @@
     {
       "idx": 82,
       "version": "7",
-      "when": 1798850315655,
-      "tag": "0082_activity_grid",
-      "breakpoints": true
-    },
-    {
-      "idx": 83,
-      "version": "7",
-      "when": 1798886058389,
-      "tag": "0083_stargate_position",
-      "breakpoints": true
-    },
-    {
-      "idx": 84,
-      "version": "7",
-      "when": 1798892262900,
-      "tag": "0084_activity_grid_system",
+      "when": 1798893055419,
+      "tag": "0082_pvp_heatmaps",
       "breakpoints": true
     }
   ]

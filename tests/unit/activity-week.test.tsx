@@ -98,7 +98,7 @@ describe("a system's usual week in the killboard panel", () => {
     [
       'too few kills',
       { systemId: SYSTEM.systemId, status: 'tooFewKills' },
-      'Not enough data to show a usual week: too few kills in this system over about the last 90 days.',
+      'Not enough data to show a usual week: too few kills in this system over about the last 90 days. That does not mean it is safe.',
     ],
     ['a week not fetched yet', { systemId: SYSTEM.systemId, status: 'notFetched' }, 'not been fetched yet'],
     ['no answer yet', null, 'Loading weekly activity…'],

@@ -1,5 +1,5 @@
 {
-  "id": "cab3df25-1330-4bed-851e-94073c141a00",
+  "id": "cf11bcca-5d0d-43b3-855a-5ac6eb25901c",
   "prevId": "b4b08d01-3a76-4083-95b5-f6a755a41e0d",
   "version": "7",
   "dialect": "postgresql",
@@ -113,6 +113,24 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "x": {
+          "name": "x",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "y": {
+          "name": "y",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "z": {
+          "name": "z",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1252,17 +1270,10 @@
       "name": "universe_activity_grid",
       "schema": "",
       "columns": {
-        "entity_type": {
-          "name": "entity_type",
-          "type": "activity_grid_entity",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entity_id": {
-          "name": "entity_id",
-          "type": "bigint",
-          "primaryKey": false,
+        "system_id": {
+          "name": "system_id",
+          "type": "integer",
+          "primaryKey": true,
           "notNull": true
         },
         "hours": {
@@ -1280,16 +1291,22 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "universe_activity_grid_entity_type_entity_id_pk": {
-          "name": "universe_activity_grid_entity_type_entity_id_pk",
-          "columns": [
-            "entity_type",
-            "entity_id"
-          ]
+      "foreignKeys": {
+        "universe_activity_grid_system_id_universe_system_id_fk": {
+          "name": "universe_activity_grid_system_id_universe_system_id_fk",
+          "tableFrom": "universe_activity_grid",
+          "tableTo": "universe_system",
+          "columnsFrom": [
+            "system_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
@@ -5188,14 +5205,6 @@
     }
   },
   "enums": {
-    "public.activity_grid_entity": {
-      "name": "activity_grid_entity",
-      "schema": "public",
-      "values": [
-        "system",
-        "corporation"
-      ]
-    },
     "public.access_capability": {
       "name": "access_capability",
       "schema": "public",

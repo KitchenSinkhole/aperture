@@ -6,7 +6,7 @@
 ---
 
 ### universeActivityGrid
-`pgTable('universe_activity_grid', …)` (migrations 0082 and 0084):
+`pgTable('universe_activity_grid', …)` (migration 0082):
 - `system_id` — `integer`, primary key, FK to `universe_system.id` (`ON DELETE CASCADE`).
 - `hours` — `integer[]`, nullable. Kills per hour of the EVE week, in the order of `gridIndex` (`src/lib/map/activityGrid.ts`). A CHECK holds it to 168 entries. Null means zKillboard was asked and has no grid.
 - `fetched_at` — `timestamptz`, default `now()`. When zKillboard was last asked, whatever the answer.
