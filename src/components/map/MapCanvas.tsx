@@ -183,6 +183,7 @@ import {
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
+  shownMember,
 } from '@/lib/map/layout/panels';
 import { mapLayoutConfigSchema } from '@/lib/map/layout/schema';
 import { setMapLayoutAction } from '@/app/(app)/actions/account';
@@ -420,7 +421,6 @@ export function MapCanvas({
   const [viewData, setViewData] = useState<MapViewData>(data);
   const [heatmap, setHeatmap] = useMapHeatmap();
   const hunting = useHunting(viewData.map.id, viewData.systems, heatmap === 'hunting');
-  const primeTime = usePrimeTime(viewData.map.id, viewData.systems, heatmap === 'primeTime');
   const primeTimeChoice = usePrimeTimeChoice(heatmap === 'primeTime');
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
@@ -2032,6 +2032,16 @@ export function MapCanvas({
     g.members.some((m) => !renderHidden.includes(m)),
   );
 
+  // Two readers share one fetch: the prime time heatmap and the killboard panel.
+  const killboardShown = visibleGroups.some(
+    (g) => shownMember(g, renderHidden) === 'systemKillboard',
+  );
+  const primeTime = usePrimeTime(
+    viewData.map.id,
+    viewData.systems,
+    heatmap === 'primeTime' || killboardShown,
+  );
+
   // The JSX for one panel's body. The canvas keeps its own positioned wrapper
   // (overlays + menu + dialog); the rest are the existing sidebar/signature
   // modules with unchanged props.
@@ -2289,7 +2299,12 @@ export function MapCanvas({
       case 'systemGraph':
         return <SystemGraphModule system={selectedSystem} />;
       case 'systemKillboard':
-        return <SystemKillboardModule system={selectedSystem} />;
+        return (
+          <SystemKillboardModule
+            system={selectedSystem}
+            activity={primeTime?.find((row) => row.systemId === selectedSystem?.systemId) ?? null}
+          />
+        );
       case 'tags':
         return <TagsModule viewData={viewData} selectedSystemId={selectedSystem?.id ?? null} />;
       case 'thera':

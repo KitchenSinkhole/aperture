@@ -22,3 +22,4 @@ The hour showing in words ("Friday 21:00 EVE") beside a "Now" toggle, then a row
 
 ### Depends On
 - `Button` (`@/components/ui/button`)
+- `WEEKDAYS` (`@/lib/map/activityGrid`)

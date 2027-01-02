@@ -113,7 +113,7 @@ Count the systems without data by `status`: every row that is not `ready`. Do no
 
 ## Stage 10 — A system's week in the killboard panel
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 5cdacfa0
 **Goal:** The System Killboard panel shows the selected system's usual week.
 **References:** `src/components/sidebar/SystemKillboardModule.md`, `src/lib/map/primeTimeHeat.md`, `src/components/map/usePrimeTime.md`
 **Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/usePrimeTime.ts` (+ `.md`), tests
@@ -153,3 +153,4 @@ _(appended by executing sessions — non-obvious findings only)_
 - **The all-week average has to carry most of an hour's score.** With an even blend, a burst of 13 kills still outranked 4 kills on each of five weekdays; at 70% it loses to 3.
 - **A clicked slider or radio button keeps the focus,** and the map's CTRL+V scan paste ignored every `INPUT`, so picking an hour would have silently switched it off. `SignaturePasteHotkey` now lets those two types through; any other kind of input left on the canvas needs the same thought.
 - **Prime time's zones need about twice the opacity of the others** (0.18 a step). At the usual 0.1 its dark indigo outer bands nearly vanish on the dark canvas; at 0.18 the outermost is about as strong as that of `latestKills`, the faintest of the rest.
+- **Most open maps now ask for prime time every five minutes.** The System Killboard panel is visible by default and shares `usePrimeTime` with the heatmap, so the route is no longer called only by viewers who picked Prime time. It still only reads stored grids.

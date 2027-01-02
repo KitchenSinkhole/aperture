@@ -1,6 +1,6 @@
 ## usePrimeTime.ts
 
-**Purpose:** Client hooks behind the Prime time heatmap: the usual week of each system on a map, and the hour of it to show.
+**Purpose:** Client hooks for the usual week of each system on a map, the current hour of the EVE week, and the hour the Prime time heatmap shows.
 **File:** `src/components/map/usePrimeTime.ts`
 
 ---
@@ -12,6 +12,14 @@ While `enabled`, fetches `GET /api/map/[mapId]/prime-time` at once, every five m
 - `mapId` — the map.
 - `systems` — the map's systems.
 - `enabled` — whether the data is wanted; nothing is fetched otherwise.
+
+---
+
+### useEveHour(active?: boolean): EveHour
+The current hour of the EVE week. It moves on with the clock.
+
+**Parameters:**
+- `active` — whether to follow the clock; defaults to true.
 
 ---
 

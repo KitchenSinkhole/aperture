@@ -61,22 +61,28 @@ const watchClock = (onChange: () => void) => {
 };
 const ignoreClock = () => () => {};
 
+/** The current hour of the EVE week, which moves on with the clock while `active`. */
+export function useEveHour(active = true): EveHour {
+  const hour = useSyncExternalStore(active ? watchClock : ignoreClock, currentHour, currentHour);
+  const now = new Date(hour * HOUR_MS);
+  return { weekday: now.getUTCDay(), hour: now.getUTCHours() };
+}
+
 /**
  * The hour of the EVE week the prime time heatmap shows. It follows the clock
  * until another is chosen, and does so again each time `active` turns off.
  */
 export function usePrimeTimeChoice(active: boolean): PrimeTimeChoice {
   const [chosen, setChosen] = useState<EveHour | null>(null);
-  const hour = useSyncExternalStore(active ? watchClock : ignoreClock, currentHour, currentHour);
+  const now = useEveHour(active);
 
   useEffect(() => {
     if (!active) return;
     return () => setChosen(null);
   }, [active]);
 
-  const now = new Date(hour * HOUR_MS);
   return {
-    at: chosen ?? { weekday: now.getUTCDay(), hour: now.getUTCHours() },
+    at: chosen ?? now,
     isNow: chosen === null,
     choose: setChosen,
   };

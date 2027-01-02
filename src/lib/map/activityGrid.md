@@ -10,6 +10,11 @@ The hours in a week, and so the length of every grid: 168.
 
 ---
 
+### WEEKDAYS
+The weekdays' names, Sunday first, by the weekday number `gridIndex` takes.
+
+---
+
 ### gridIndex(weekday: number, hour: number): number
 Where an hour sits in a grid. Sunday 00:00 EVE is 0 and Saturday 23:00 is 167.
 

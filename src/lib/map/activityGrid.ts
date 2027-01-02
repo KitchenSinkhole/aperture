@@ -1,5 +1,8 @@
 export const ACTIVITY_GRID_HOURS = 7 * 24;
 
+/** Names by weekday number, 0 to 6. */
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 /** Kills in each hour of the EVE week, `ACTIVITY_GRID_HOURS` long and ordered by `gridIndex`. */
 export type ActivityGrid = number[];
 

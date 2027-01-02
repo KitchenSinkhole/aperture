@@ -45,6 +45,9 @@ Version normaliser run before `ensurePanelsPlaced` when seeding layout state and
 
 **Returns:** A complete `MapLayoutConfig`. Returns an already-grouped config's grouping intact.
 
+### shownMember(group: PanelGroup, hidden: PanelId[]): PanelId | undefined
+The member whose body a group shows: `group.active` when it is visible, else the first visible member. Undefined when every member is hidden.
+
 ### removePanelFromLayout(config: MapLayoutConfig, panel: PanelId): MapLayoutConfig
 Removes `panel` from the group model in every breakpoint (the hide pathway). The panel leaves its group's `members`; if it was the group's `active` a sibling takes over, if it was the group's anchor id the group and its `layouts[bp]` item are re-keyed to a surviving member (a group id is always one of its members), and if it was the sole member the group and its grid item are dropped. Surviving groups keep their geometry. Callers then add `panel` to `hidden`.
 

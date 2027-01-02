@@ -3,10 +3,8 @@
 import { useId } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { WEEKDAYS } from '@/lib/map/activityGrid';
 import type { PrimeTimeChoice } from '@/types';
-
-/** Sunday first, as `EveHour` numbers them. */
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** Picks the hour of the EVE week the prime time heatmap shows, or follows the clock. */
 export function PrimeTimePicker({ at, isNow, choose }: PrimeTimeChoice) {
