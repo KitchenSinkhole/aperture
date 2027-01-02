@@ -10,9 +10,8 @@ import type { ActivityGrid, MapSystemActivity } from '@/types';
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** Hours between two labels under the grid. */
 const LABEL_STEP = 6;
-const SPAN = 'last 90 days or so';
+const SCOPE = 'in this system over about the last 90 days';
 
-const LIST = new Intl.ListFormat('en-GB');
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 /** Seven days by 24 hours, each cell shaded by how active it usually is. */
@@ -69,11 +68,11 @@ function ActivityDetails({ activity }: { activity: MapSystemActivity | null }) {
       <p className="text-muted-foreground">
         {activity.status === 'notFetched'
           ? 'Weekly activity has not been fetched yet. It will show here once it has.'
-          : `Too few kills in the ${SPAN} to show a usual week.`}
+          : `Not enough data to show a usual week: too few kills ${SCOPE}. That does not mean it is safe.`}
       </p>
     );
   }
-  const { grid, corporations } = activity;
+  const { grid } = activity;
   const { from, to } = busiestHours(grid);
   return (
     <>
@@ -81,10 +80,7 @@ function ActivityDetails({ activity }: { activity: MapSystemActivity | null }) {
       <p>
         Usually busiest {clock(from)} to {clock(to)} EVE
       </p>
-      <p className="text-muted-foreground wrap-break-word">
-        Based on kills {corporations.length > 0 ? `by ${LIST.format(corporations)}` : 'in this system'}
-        , {SPAN}
-      </p>
+      <p className="text-muted-foreground">Kills {SCOPE}</p>
     </>
   );
 }

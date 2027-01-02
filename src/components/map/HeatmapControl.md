@@ -22,7 +22,7 @@ With `danger`, the key also lists up to five camps under the title "Possible cam
 
 With `hunting`, the key also lists up to three targets for the whole map under the title "Best targets", each with its NPC kills and its jumps from the nearest exit ("On this map" for a system that is itself on the map), then the EVE time of the data. In place of the title and list it says when there are no NPC kills in lowsec or nullsec nearby, no k-space system on the map, no recent data, or no answer yet.
 
-With `primeTime`, the key also holds a `PrimeTimePicker`, how many of the map's systems lack data (too few kills, or not fetched yet) when any do, and a reminder that quiet does not mean safe.
+With `primeTime`, the key also holds a `PrimeTimePicker` and a reminder that quiet does not mean safe. When any of the map's systems lack data (too few kills, or not fetched yet), it says how many, and that an unshaded system can be unknown rather than quiet, in stronger text than its other notes.
 
 ### Behaviour & Interactions
 - One heatmap shows at a time.

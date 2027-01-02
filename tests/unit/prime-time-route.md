@@ -5,4 +5,4 @@
 
 ### Covers
 - A viewer without access to the map gets the guard's status and nothing is read.
-- A viewer with access gets the map's activity, read as their own character.
+- A viewer with access gets the map's activity.

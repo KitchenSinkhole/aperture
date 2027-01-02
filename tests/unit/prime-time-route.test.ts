@@ -26,12 +26,12 @@ describe('GET /api/map/[mapId]/prime-time', () => {
     expect(mocks.primeTimeOnMap).not.toHaveBeenCalled();
   });
 
-  it("answers with the map's activity, read as the viewer", async () => {
+  it("answers with the map's activity", async () => {
     const systems = [{ systemId: 31002222, status: 'tooFewKills' }];
     mocks.requireMapView.mockResolvedValue({ ok: true, mapId: 7n, characterId: 42n });
     mocks.primeTimeOnMap.mockResolvedValue(systems);
     const res = await get();
-    expect(mocks.primeTimeOnMap).toHaveBeenCalledWith(7n, 42n);
+    expect(mocks.primeTimeOnMap).toHaveBeenCalledWith(7n);
     expect(await res.json()).toEqual({ ok: true, systems });
   });
 });

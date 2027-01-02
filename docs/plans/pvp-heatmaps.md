@@ -15,12 +15,11 @@ The issue that started this, #327 (gas and ore by ISK value), is **not** part of
 - **A camp is on a stargate; anything else is just a gang.** "Camp?" marks a gang with at least two kills within 100 km of the same stargate, the first and last of them five or more minutes apart and the last within 30 minutes. Kills away from that gate do not count towards it, and the number shown is the distinct pilots on the kills at the gate. The rule about the viewer's own side comes first. A gang away from gates heats its system as usual and gets no label, and so does every gang where a position is missing: in a wormhole system, on a kill without one, or before the gate positions are imported. It is worded as a guess, because a long fight on a gate looks the same.
 - **Every heatmap's key has a soft translucent backing,** because its text cannot be read straight over system cards. It lets the pointer through to the map like the rest of the key.
 - **Hunting grounds** scores each k-space system on the map by NPC kills in the newest hour of `ap_system_stats`, over every system within 5 gate jumps, nearer ones counting more. Highsec systems are travelled through but never counted as prey: mission running there is not huntable. J-space systems never get heat, since the game publishes no hourly activity for them.
-- **Prime time uses zKillboard's weekly grid everywhere**, k-space included, so it works from the first day on a new install and has one code path. `ap_system_stats` is not used for it.
-  - K-space systems use the system's own grid.
-  - J-space systems use the summed grids of the corporations that own structures there, as recorded in structure intel. With no usable owner grid they fall back to the system's own.
-  - **Which owners count depends on the viewer.** Structure intel is scoped, so the read route resolves owners through `structuresForSystems` for that viewer. A corporation from intel they cannot read must not show in any name, heat or flag.
+- **Prime time uses zKillboard's weekly grid of each system**, k-space and J-space alike, so it works from the first day on a new install and has one code path. `ap_system_stats` is not used for it.
+  - Structure owners are not used: holding corporations own the structures, so the owner says little about the pilots.
+  - Many wormhole systems have too few kills for a usual week, so the key and the killboard panel have to say so clearly.
 - **Viewers never cause a zKillboard request.** A background job fills a cache table; routes only read it.
-- **Prime time heat is relative to the source's own peak**, with a minimum number of kills. Below it a system has no heat and is counted as "not enough data", because unknown must not read as quiet.
+- **Prime time heat is relative to the system's own peak**, with a minimum number of kills. Below it a system has no heat and is counted as "not enough data", because unknown must not read as quiet.
 - **One fight must not look like a habit.** Counts are compressed (logarithm) before smoothing over neighbouring hours and blending with the hour's all-week average.
 - **All times are EVE time.**
 
@@ -78,10 +77,10 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 ## Stage 6 — Store zKillboard's weekly activity
 **Mode:** Execute
 **Status:** done — 84decba8
-**Goal:** A system's or corporation's weekly activity grid can be fetched, decoded and stored.
+**Goal:** A system's weekly activity grid can be fetched, decoded and stored.
 **References:** `src/lib/integrations/zkb.md`, `src/db/schema/universe/killmail.md`; see "zKillboard activity format" in Notes
 **Touches:** new `src/db/schema/universe/activity_grid.ts` (+ `.md`) and the schema index, migration via `pnpm db:generate` plus a hand-written `.rollback.sql`, `src/lib/integrations/zkb.ts` (+ `.md`), new `src/lib/map/activityGrid.ts` (+ `.md`; the grid type and its pure helpers), tests
-`universe_activity_grid`: `entity_type` (`pgEnum`: `system`, `corporation`) and `entity_id` as the primary key, `hours` (`integer[]` of 168, Sunday 00:00 EVE first, null when zKillboard has no grid), `fetched_at`. A missing grid is stored, so it is not asked for again at once.
+`universe_activity_grid`: `system_id` as the primary key, `hours` (`integer[]` of 168, Sunday 00:00 EVE first, null when zKillboard has no grid), `fetched_at`. A missing grid is stored, so it is not asked for again at once.
 **Done when:** decoder tests cover a day as an array, a day as a sparse object, a missing day, a missing `activity`, an error body sent with status 200, and a rate-limit response; the migration applies and rolls back on the dev database; a stored grid reads back unchanged. CI green.
 
 ## Stage 7 — Keep the grids fresh
@@ -90,17 +89,17 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 **Goal:** A background job keeps the grids of every system in use up to date, gently.
 **References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`, `src/lib/integrations/zkb.md`, `src/db/schema/universe/activity_grid.md`; memory: modules the job runner reaches must not import `server-only`
 **Touches:** new `src/lib/jobs/tasks/activityGridRefresh.ts` (+ `.md`), `src/lib/jobs/registry.ts`, `aperture.config.ts` (+ companions), a DB test
-In use means: visible systems on maps that are not deleted, and the owner corporations of structures in their J-space systems. Every 5 minutes the job takes the entities never fetched, then the oldest over 24 hours, at most 60 per run and one request per second. A rate limit (`ZkbRateLimitError`) ends the run; other failures skip the entity. Null from `weeklyActivity` is an answer, not a failure, and is stored like a grid. Rows not in use and older than 30 days are deleted. `maxAttempts: 1`, since the next run supersedes a failed one.
-**Done when:** DB tests with a stubbed fetch cover: never-fetched before stale; fresh ones skipped; the cap; a rate limit stops the run and keeps what was stored; one failing entity does not stop the others; cleanup spares rows in use. CI green.
+In use means: visible systems on maps that are not deleted. Every 5 minutes the job takes the systems never fetched, then the oldest over 24 hours, at most 60 per run and one request per second. A rate limit (`ZkbRateLimitError`) ends the run; other failures skip the system. Null from `weeklyActivity` is an answer, not a failure, and is stored like a grid. Rows not in use and older than 30 days are deleted. `maxAttempts: 1`, since the next run supersedes a failed one.
+**Done when:** DB tests with a stubbed fetch cover: never-fetched before stale; fresh ones skipped; the cap; a rate limit stops the run and keeps what was stored; one failing system does not stop the others; cleanup spares rows in use. CI green.
 
 ## Stage 8 — Prime time scores
 **Mode:** Execute
 **Status:** done — 941e4f0d
-**Goal:** A viewer can get the weekly activity of each system on a map, from the right source.
-**References:** `src/lib/map/activityGrid.md`, `src/db/schema/universe/activity_grid.md`, `src/lib/structures/read.md`, `src/lib/structures/guard.md`
+**Goal:** A viewer can get the weekly activity of each system on a map.
+**References:** `src/lib/map/activityGrid.md`, `src/db/schema/universe/activity_grid.md`
 **Touches:** new `src/lib/map/primeTime.ts` (+ `.md`; server read), new `src/lib/map/primeTimeHeat.ts` (+ `.md`; pure: smoothing, heat for a weekday and hour, busiest hours), new `src/app/api/map/[mapId]/prime-time/route.ts` (+ `.md`), `src/types/index.ts`, tests
-Per system the answer holds the grid, its source (the system, or corporations by name) and whether there is enough data. A system whose grid has not been fetched yet (no row, as opposed to a row with null `hours`) is told apart from one with too little data, which Stage 10 needs: a newly mapped system waits at least for the next run of `activity-grid-refresh`. It sends grids rather than heat, so the time slider needs no request.
-**Done when:** unit tests cover: one burst of 13 kills in one hour does not outrank a modest count spread over that hour on five weekdays; smoothing wraps from Saturday 23:00 to Sunday 00:00; too few kills gives no heat; busiest hours can span midnight. DB tests cover: two owners are summed; fallback to the system's own grid; **an owner from a structure the viewer cannot read changes nothing in the answer**. CI green.
+Per system the answer holds the system's own grid, or that there is not enough data. A system whose grid has not been fetched yet (no row, as opposed to a row with null `hours`) is told apart from one with too little data, which Stage 10 needs: a newly mapped system waits at least for the next run of `activity-grid-refresh`. It sends grids rather than heat, so the time slider needs no request.
+**Done when:** unit tests cover: one burst of 13 kills in one hour does not outrank a modest count spread over that hour on five weekdays; smoothing wraps from Saturday 23:00 to Sunday 00:00; too few kills gives no heat; busiest hours can span midnight. A DB test covers a J-space and a k-space system, too few kills, no grid and a grid not fetched yet. CI green.
 
 ## Stage 9 — Prime time on the map
 **Mode:** Execute
@@ -109,7 +108,7 @@ Per system the answer holds the grid, its source (the system, or corporations by
 **References:** `src/lib/map/primeTimeHeat.md`, `src/app/api/map/[mapId]/prime-time/route.md`
 **Touches:** new `src/components/map/usePrimeTime.ts` (+ `.md`), new `src/components/map/PrimeTimePicker.tsx` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx`, `src/types/index.ts` (`HeatmapKind`) (+ companions), tests
 `HeatmapKey` already takes children for what goes under its scale, and `useHunting` is the model for a fetch that `MapCanvas` shares between the layer and the key.
-The picker sits in the key: weekday, an hour slider in EVE time, and "Now", which follows the clock. It starts at "Now" and is not remembered. The key also says how many systems lack data, and that quiet does not mean safe.
+The picker sits in the key: weekday, an hour slider in EVE time, and "Now", which follows the clock. It starts at "Now" and is not remembered. The key also says how many systems lack data and that an unshaded system can be unknown rather than quiet, in stronger text than its other notes, and that quiet does not mean safe.
 Count the systems without data by `status`: every row that is not `ready`. Do not count systems missing from `computePrimeTimeHeat`, since a quiet system is missing there too.
 **Done when:** component tests cover: "Now" moves on with the hour; a chosen time stays put; moving the slider makes no request and does not pan the map; the keyboard can operate it; the count of systems without data. CI green.
 
@@ -119,9 +118,9 @@ Count the systems without data by `status`: every row that is not `ready`. Do no
 **Goal:** The System Killboard panel shows the selected system's usual week.
 **References:** `src/components/sidebar/SystemKillboardModule.md`, `src/lib/map/primeTimeHeat.md`, `src/components/map/usePrimeTime.md`
 **Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/usePrimeTime.ts` (+ `.md`), tests
-A compact grid of seven days by 24 hours in one hue, the current hour outlined, and a line such as "Usually busiest 18:00 to 22:00 EVE" (`busiestHours`). Cells are shaded by `weeklyHeat`. It names its source ("Based on kills by <corporation>", where a system can have several, or "in this system") and "last 90 days or so". With too little data it says so in place of the grid. It works whichever heatmap is showing.
+A compact grid of seven days by 24 hours in one hue, the current hour outlined, and a line such as "Usually busiest 18:00 to 22:00 EVE" (`busiestHours`). Cells are shaded by `weeklyHeat`. It says that the numbers are kills in this system over about the last 90 days. With too little data it says "Not enough data" and why in place of the grid. It works whichever heatmap is showing.
 The week comes from `/api/map/[mapId]/prime-time`, which answers for a whole map, and the panel is given only its system. `MapCanvas` renders the panel, so it can hand over the selected system's row from the `usePrimeTime` it already holds, which then has to fetch while the panel is open too. Its null means no answer yet, and a system added a moment ago can have no row in an answer. Leave `usePrimeTimeChoice` tied to the heatmap alone: turning it off is what sends the picker back to "Now". The panel's current hour is the clock's, not the picker's; the hour clock in `usePrimeTime.ts` is not exported yet.
-**Done when:** component tests cover a full grid, both sources, too little data, a system not fetched yet, and a text alternative for screen readers. CI green.
+**Done when:** component tests cover a full grid, what it counts, too little data, a system not fetched yet, and a text alternative for screen readers. CI green.
 
 ## Stage 11 — Where the stargates are
 **Mode:** Execute
@@ -152,14 +151,16 @@ _(worked by the user once, after the run — the plan is not complete until it p
 - **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems: in its `ap_job_run` notes `due` falls to a few per run and `failed` stays near 0, and the log has no `activity_grid.rate_limited` warning.
 - **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map, and the weekdays and notes in the key stay readable over a busy part of it.
 - **Stage 9:** dragging the hour slider, or pressing and dragging on a weekday, does not move the map underneath. The arrow keys change the weekday and the hour.
+- **Stage 9:** on a map where most J-space systems have too few kills, the key says clearly how many lack data, and only the systems with enough kills are shaded.
 - **Stage 10:** the panel stays usable at its narrowest width.
+- **Stage 10:** a J-space system with enough kills shows its usual week, and one with too few says "Not enough data" and why.
 - **All:** the four new colour ramps can be told apart from each other and from the existing five, also with a colour-blindness filter. The owner accepts that ISK destroyed looks close to Latest kills (blue-blind) and to Danger (red-blind): one heatmap shows at a time, and the key names it.
 
 ## Notes
 _(appended by executing sessions — non-obvious findings only)_
-- **zKillboard activity format**, checked 2027-01-01. `GET https://zkillboard.com/api/stats/solarSystemID/<id>/kills/` and `.../corporationID/<id>/kills/`. Without the `/kills/` ending the API answers with a redirect. `activity` is keyed by weekday (`"0"` is Sunday), plus `max` and `days`. A day is an array of 24 counts when every hour has kills, and otherwise an object holding only the hours that do. Days with no kills are absent. An alliance tested had no `activity` at all. An unknown type or id answers status 200 with `{"error": ...}`.
+- **zKillboard activity format**, checked 2027-01-01. `GET https://zkillboard.com/api/stats/solarSystemID/<id>/kills/`. Without the `/kills/` ending the API answers with a redirect. `activity` is keyed by weekday (`"0"` is Sunday), plus `max` and `days`. A day is an array of 24 counts when every hour has kills, and otherwise an object holding only the hours that do. Days with no kills are absent. A system without kills (30001457) has no `activity` at all. An id zKillboard does not know answers status 200 with `{"error": ...}`.
 - **The grid is in EVE time and covers about 90 days.** Compared with the kill times of J-system 31002222: a kill 82 days old was counted in its UTC hour, and kills 92 days old were not. The exact length is zKillboard's to change.
-- **Why J-space needs the owner's grid:** that system had 19 kills in its grid, 13 of them from one fight on one morning.
+- **Most wormhole systems have too few kills for Prime time.** Of 40 random ones sampled on 2027-01-02, 12 reached the minimum of 30 counted kills. J-system 31002222 had 19 kills in its grid, 13 of them from one fight on one morning.
 - **Kill history has gaps.** `universe_killmail` holds live kills only from the time a system was on an active map, plus what the killboard panel fetched. ISK destroyed and Danger therefore read low for a system that was just mapped.
 - **Scale of NPC kills** on the dev database: summed over 5 jumps without highsec and without distance weighting, one hour has a median of 500 and a 90th percentile of about 2,200 (60 random k-space systems).
 - **Gang sizes on the dev database** (818 cached kills cut into two-hour slices, grouped by `findGangs`): 175 gangs, of which 115 were one pilot, 42 two to five, 17 six to eleven, and one 17. About half had more than one kill.
@@ -168,11 +169,10 @@ _(appended by executing sessions — non-obvious findings only)_
 - **The hunting scale is a square root, not a line.** Over all gated k-space systems and 23 hours the 90th percentile is 1,357, but it moves between about 900 and 2,100 by time of day, and the median is only 158: on a linear scale half of all exits would look alike at the bottom.
 - **Colour ramp kept free for Prime time:** dark indigo to violet, `[235, 60, 30]` to `[265, 60, 60]` in HSL. With Hunting grounds at mint to teal, it was among the best in a coarse search that compared middles and whole ramps in normal, red-blind and green-blind vision (nearest neighbour `gas`, OKLab distance 15 of 100 between the middles). Its hot end is the weak spot, 4.5 from the nearest existing one.
 - **The `hour` of an NPC kill count is when it was fetched.** `system-stats-refresh` runs at half past and files ESI's count of the closing hour under the hour it runs in, so the kills were made up to an hour or so before the label suggests.
-- **"Invalid type or id" does not mean a bad id.** zKillboard gives it, with status 200, for a corporation that exists in the game but has no statistics there (98000001, a corporation with no members, checked 2027-01-02). `weeklyActivity` therefore answers null for it, so quiet structure owners are stored and do not stay at the front of Stage 7's queue. Every other error body throws.
 - **A day can probably be an array shorter than 24.** PHP writes a map as a list whenever its keys run 0, 1, 2 and so on, so a day with kills only in its first hours should arrive that way. This follows from the encoder and was not seen in an answer; the decoder accepts it.
 - **After a hard kill the grids can stand still for up to 4 hours.** `activity-grid-refresh` runs under a named queue, and graphile-worker frees the queue of a worker that died without shutting down only then. The runs that pile up meanwhile are short, since each finds only what is still due.
-- **Real weekly grids, checked 2027-01-02** (Jita, Tama, Thera, J173506 and two wormhole corporations): totals ran from 2,975 to 29,808 kills, except 19 in J173506. Scores kept in logarithms put half of Jita's and Tama's hours above 80% of the peak, so `weeklyHeat` turns them back into kills, which puts their median hour near 60% and 40%.
-- **A plain minimum number of kills does not stop one fight.** Heat is relative to the source's own peak, so a system whose only kills are one fight of 60 would be at full heat at that hour every week. `hasEnoughKills` therefore counts at most 5 kills for each hour of the week towards its minimum of 30.
+- **Real weekly grids, checked 2027-01-02:** Jita had 29,757 kills in its grid, Tama 16,727 and J173506 only 19. Scores kept in logarithms put half of Jita's and Tama's hours above 80% of the peak, so `weeklyHeat` turns them back into kills, which puts their median hour near 60% and 40%.
+- **A plain minimum number of kills does not stop one fight.** Heat is relative to the system's own peak, so a system whose only kills are one fight of 60 would be at full heat at that hour every week. `hasEnoughKills` therefore counts at most 5 kills for each hour of the week towards its minimum of 30.
 - **The all-week average has to carry most of an hour's score.** With an even blend, a burst of 13 kills still outranked 4 kills on each of five weekdays; at 70% it loses to 3.
 - **A clicked slider or radio button keeps the focus,** and the map's CTRL+V scan paste ignored every `INPUT`, so picking an hour would have silently switched it off. `SignaturePasteHotkey` now lets those two types through; any other kind of input left on the canvas needs the same thought.
 - **Prime time's zones need about twice the opacity of the others** (0.18 a step). At the usual 0.1 its dark indigo outer bands nearly vanish on the dark canvas; at 0.18 the outermost is about as strong as that of `latestKills`, the faintest of the rest.

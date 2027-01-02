@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { setTimeout as sleep } from 'node:timers/promises';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { and, desc, eq, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
+import { desc, eq, inArray, notInArray } from 'drizzle-orm';
 import type { JobHelpers } from 'graphile-worker';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, pool } from '@/db/client';
@@ -9,18 +9,12 @@ import {
   apJobRun,
   apMap,
   apMapSystem,
-  apStructure,
   universeActivityGrid,
-  universeCategory,
   universeConstellation,
-  universeCorporation,
-  universeGroup,
   universeRegion,
   universeSystem,
-  universeType,
 } from '@/db/schema';
 import { activityGridRefresh } from '@/lib/jobs/tasks/activityGridRefresh';
-import type { ActivityGridEntity } from '@/types';
 import { apertureConfig } from '../../../aperture.config';
 
 vi.mock('node:timers/promises', async (importOriginal) => ({
@@ -31,7 +25,7 @@ vi.mock('node:timers/promises', async (importOriginal) => ({
 const run = process.env.RUN_DB_TESTS === '1';
 const BATCH = apertureConfig.ACTIVITY_GRID_REFRESH_BATCH;
 
-// One id for the region, constellation, category, group and type.
+// One id for the region and constellation.
 const FIXTURE = 98721000;
 const WH = 98721001;
 const WH_TWO = 98721002;
@@ -41,14 +35,9 @@ const ON_DELETED_MAP = 98721005;
 const OFF_MAP = 98721006;
 const SYSTEMS = [WH, WH_TWO, KSPACE, HIDDEN, ON_DELETED_MAP, OFF_MAP];
 const CROWD = Array.from({ length: BATCH + 5 }, (_, i) => 98721100 + i);
-const OWNER = 98721011n;
-const OWNER_KSPACE = 98721012n;
-const OWNER_HIDDEN = 98721013n;
-const OWNER_ON_DELETED_MAP = 98721014n;
-const OWNERS = [OWNER, OWNER_KSPACE, OWNER_HIDDEN, OWNER_ON_DELETED_MAP];
-const OUR_IDS = [...SYSTEMS, ...CROWD].map(BigInt).concat(OWNERS);
+const OUR_IDS = [...SYSTEMS, ...CROWD];
 
-const IN_USE = [`system:${WH}`, `system:${WH_TWO}`, `system:${KSPACE}`, `corporation:${OWNER}`];
+const IN_USE = [WH, WH_TWO, KSPACE];
 
 const OLD_GRID = new Array<number>(168).fill(1);
 const NEW_ACTIVITY = { activity: { '0': { '5': 7 } } };
@@ -56,19 +45,19 @@ const NEW_GRID = Object.assign(new Array<number>(168).fill(0), { 5: 7 });
 
 let mapId = 0n;
 let deletedMapId = 0n;
+let secondMapId = 0n;
 let notOurs: (typeof universeActivityGrid.$inferSelect)[] = [];
 
-const ours = inArray(universeActivityGrid.entityId, OUR_IDS);
-const keyOf = (type: string, id: bigint | number | string) => `${type}:${id}`;
+const ours = inArray(universeActivityGrid.systemId, OUR_IDS);
 
 const fetchMock = vi.fn<typeof fetch>();
 const answer = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init);
 
-/** What zKillboard was asked for, in order. */
+/** The systems zKillboard was asked for, in order. Any other request fails the test. */
 const asked = () =>
   fetchMock.mock.calls.map(([url]) => {
-    const [, type, id] = /\/stats\/(\w+)ID\/(\d+)\/kills\/$/.exec(String(url))!;
-    return keyOf(type === 'solarSystem' ? 'system' : type!, id!);
+    const [, id] = /\/stats\/solarSystemID\/(\d+)\/kills\/$/.exec(String(url))!;
+    return Number(id);
   });
 
 /** Answers the nth request with the nth response, and any later one with a grid. */
@@ -78,11 +67,9 @@ function answerInTurn(...responses: Response[]) {
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 
-async function seed(key: string, ageHours: number) {
-  const [type, id] = key.split(':');
+async function seed(systemId: number, ageHours: number) {
   await db.insert(universeActivityGrid).values({
-    entityType: type as ActivityGridEntity,
-    entityId: BigInt(id!),
+    systemId,
     hours: OLD_GRID,
     fetchedAt: hoursAgo(ageHours),
   });
@@ -90,7 +77,7 @@ async function seed(key: string, ageHours: number) {
 
 async function stored() {
   const rows = await db.select().from(universeActivityGrid).where(ours);
-  return new Map(rows.map((row) => [keyOf(row.entityType, row.entityId), row]));
+  return new Map(rows.map((row) => [row.systemId, row]));
 }
 
 /** Runs the job and returns the note it left on `ap_job_run`. */
@@ -112,32 +99,19 @@ describe.skipIf(!run)('activity-grid-refresh (real Postgres, stubbed fetch)', ()
     await cleanup();
     await insertFixtures();
 
-    // The job looks at every map in the database. Entities of other maps are
+    // The job looks at every map in the database. Systems of other maps are
     // made fresh so that it leaves them alone, and put back afterwards.
     notOurs = await db
       .select()
       .from(universeActivityGrid)
-      .where(notInArray(universeActivityGrid.entityId, OUR_IDS));
-    const systems = await db
-      .selectDistinct({ entityId: sql`${apMapSystem.systemId}`.mapWith(BigInt) })
+      .where(notInArray(universeActivityGrid.systemId, OUR_IDS));
+    const fresh = await db
+      .selectDistinct({ systemId: apMapSystem.systemId })
       .from(apMapSystem)
-      .where(notInArray(apMapSystem.systemId, [...SYSTEMS, ...CROWD]));
-    const owners = await db
-      .selectDistinct({ entityId: sql`${apStructure.ownerCorporationId}`.mapWith(BigInt) })
-      .from(apStructure)
-      .where(
-        and(
-          isNotNull(apStructure.ownerCorporationId),
-          notInArray(apStructure.ownerCorporationId, OWNERS),
-        ),
-      );
+      .where(notInArray(apMapSystem.systemId, OUR_IDS));
     await db
       .delete(universeActivityGrid)
-      .where(notInArray(universeActivityGrid.entityId, OUR_IDS));
-    const fresh = [
-      ...systems.map((s) => ({ entityType: 'system' as const, ...s })),
-      ...owners.map((o) => ({ entityType: 'corporation' as const, ...o })),
-    ];
+      .where(notInArray(universeActivityGrid.systemId, OUR_IDS));
     if (fresh.length > 0) await db.insert(universeActivityGrid).values(fresh);
   });
 
@@ -157,43 +131,46 @@ describe.skipIf(!run)('activity-grid-refresh (real Postgres, stubbed fetch)', ()
     await pool.end();
   });
 
-  it('asks only for entities in use, and stores a missing grid as an answer', async () => {
+  it('asks only for systems in use, and stores a missing grid as an answer', async () => {
     fetchMock.mockImplementation(async (url) =>
-      answer(String(url).includes('corporationID') ? { error: 'Invalid type or id' } : NEW_ACTIVITY),
+      answer(String(url).includes(`/${KSPACE}/`) ? {} : NEW_ACTIVITY),
     );
     expect(await runJob()).toEqual({
-      due: 4,
-      stored: 4,
+      due: 3,
+      stored: 3,
       failed: 0,
       rateLimited: false,
       deleted: 0,
     });
     expect(asked().sort()).toEqual([...IN_USE].sort());
     const rows = await stored();
-    expect(rows.get(keyOf('system', WH))!.hours).toEqual(NEW_GRID);
-    expect(rows.get(keyOf('corporation', OWNER))!.hours).toBeNull();
+    expect(rows.get(WH)!.hours).toEqual(NEW_GRID);
+    expect(rows.get(KSPACE)!.hours).toBeNull();
 
     // The missing grid counts as fetched, like the others.
     await runJob();
-    expect(asked()).toHaveLength(4);
+    expect(asked()).toHaveLength(3);
   });
 
   it('takes the never fetched first, then the oldest, and skips the fresh', async () => {
-    await seed(keyOf('system', WH), 25);
-    await seed(keyOf('system', WH_TWO), 23);
-    await seed(keyOf('system', KSPACE), 72);
-    await runJob();
-    expect(asked()).toEqual([
-      keyOf('corporation', OWNER),
-      keyOf('system', KSPACE),
-      keyOf('system', WH),
+    await seed(WH, 72);
+    await seed(WH_TWO, 23);
+    await db.insert(apMapSystem).values([
+      { mapId, systemId: CROWD[0]!, visible: true },
+      { mapId, systemId: CROWD[1]!, visible: true },
     ]);
+    await seed(CROWD[0]!, 25);
+    await seed(CROWD[1]!, 100);
+    try {
+      await runJob();
+    } finally {
+      await db.delete(apMapSystem).where(inArray(apMapSystem.systemId, CROWD));
+    }
+    expect(asked()).toEqual([KSPACE, CROWD[1], WH, CROWD[0]]);
     const rows = await stored();
-    expect(rows.get(keyOf('system', WH))!.hours).toEqual(NEW_GRID);
-    expect(rows.get(keyOf('system', WH))!.fetchedAt.getTime()).toBeGreaterThan(
-      hoursAgo(1).getTime(),
-    );
-    expect(rows.get(keyOf('system', WH_TWO))!.hours).toEqual(OLD_GRID);
+    expect(rows.get(WH)!.hours).toEqual(NEW_GRID);
+    expect(rows.get(WH)!.fetchedAt.getTime()).toBeGreaterThan(hoursAgo(1).getTime());
+    expect(rows.get(WH_TWO)!.hours).toEqual(OLD_GRID);
   });
 
   it('stops at the cap, pausing between requests, and leaves the rest to the next run', async () => {
@@ -215,49 +192,36 @@ describe.skipIf(!run)('activity-grid-refresh (real Postgres, stubbed fetch)', ()
   });
 
   it('ends the run at a rate limit and keeps what it stored', async () => {
-    const order = IN_USE;
-    for (const [i, key] of order.entries()) await seed(key, 100 - i);
+    for (const [i, id] of IN_USE.entries()) await seed(id, 100 - i);
     answerInTurn(answer(NEW_ACTIVITY), answer({}, { status: 429 }));
-    expect(await runJob()).toMatchObject({ due: 4, stored: 1, failed: 0, rateLimited: true });
-    expect(asked()).toEqual(order.slice(0, 2));
+    expect(await runJob()).toMatchObject({ due: 3, stored: 1, failed: 0, rateLimited: true });
+    expect(asked()).toEqual(IN_USE.slice(0, 2));
     const rows = await stored();
-    expect(order.map((key) => rows.get(key)!.hours)).toEqual([
-      NEW_GRID,
-      OLD_GRID,
-      OLD_GRID,
-      OLD_GRID,
-    ]);
+    expect(IN_USE.map((id) => rows.get(id)!.hours)).toEqual([NEW_GRID, OLD_GRID, OLD_GRID]);
   });
 
-  it('carries on past entities that fail, leaving their rows as they were', async () => {
-    const order = IN_USE;
-    for (const [i, key] of order.entries()) await seed(key, 100 - i);
+  it('carries on past systems that fail, leaving their rows as they were', async () => {
+    for (const [i, id] of IN_USE.entries()) await seed(id, 100 - i);
     const before = await stored();
     answerInTurn(answer({}, { status: 500 }), answer({ error: 'Something else' }));
-    expect(await runJob()).toMatchObject({ due: 4, stored: 2, failed: 2, rateLimited: false });
-    expect(asked()).toEqual(order);
+    expect(await runJob()).toMatchObject({ due: 3, stored: 1, failed: 2, rateLimited: false });
+    expect(asked()).toEqual(IN_USE);
     const rows = await stored();
-    expect(rows.get(order[0]!)).toEqual(before.get(order[0]!));
-    expect(rows.get(order[1]!)).toEqual(before.get(order[1]!));
-    expect(rows.get(order[2]!)!.hours).toEqual(NEW_GRID);
-    expect(rows.get(order[3]!)!.hours).toEqual(NEW_GRID);
+    expect(rows.get(WH)).toEqual(before.get(WH));
+    expect(rows.get(WH_TWO)).toEqual(before.get(WH_TWO));
+    expect(rows.get(KSPACE)!.hours).toEqual(NEW_GRID);
   });
 
   it('deletes old rows that are not in use, and spares those that are', async () => {
     const old = 31 * 24;
-    for (const key of IN_USE) await seed(key, old);
-    await seed(keyOf('system', OFF_MAP), old);
-    await seed(keyOf('system', HIDDEN), old);
-    await seed(keyOf('corporation', OWNER_KSPACE), old);
-    // Same id as a system in use, but not that system.
-    await seed(keyOf('corporation', WH_TWO), old);
-    await seed(keyOf('system', ON_DELETED_MAP), 29 * 24);
+    for (const id of IN_USE) await seed(id, old);
+    await seed(OFF_MAP, old);
+    await seed(HIDDEN, old);
+    await seed(ON_DELETED_MAP, 29 * 24);
     // Nothing is refreshed, so the rows in use are still old when they are spared.
     answerInTurn(answer({}, { status: 429 }));
-    expect(await runJob()).toMatchObject({ stored: 0, deleted: 4 });
-    expect([...(await stored()).keys()].sort()).toEqual(
-      [...IN_USE, keyOf('system', ON_DELETED_MAP)].sort(),
-    );
+    expect(await runJob()).toMatchObject({ stored: 0, deleted: 2 });
+    expect([...(await stored()).keys()].sort()).toEqual([...IN_USE, ON_DELETED_MAP].sort());
   });
 
   it('ends early when the worker shuts down', async () => {
@@ -267,7 +231,7 @@ describe.skipIf(!run)('activity-grid-refresh (real Postgres, stubbed fetch)', ()
       return answer(NEW_ACTIVITY);
     });
     vi.mocked(sleep).mockRejectedValueOnce(new Error('aborted'));
-    expect(await runJob({ abortSignal: shutdown.signal })).toMatchObject({ due: 4, stored: 1 });
+    expect(await runJob({ abortSignal: shutdown.signal })).toMatchObject({ due: 3, stored: 1 });
     expect(asked()).toHaveLength(1);
   });
 });
@@ -285,61 +249,32 @@ async function insertFixtures() {
       security: id === KSPACE ? '0.0' : 'C5',
     })),
   );
-  await db.insert(universeCategory).values({ id: FIXTURE, name: 'Activity Grid Cat' });
-  await db
-    .insert(universeGroup)
-    .values({ id: FIXTURE, categoryId: FIXTURE, name: 'Activity Grid Grp' });
-  await db
-    .insert(universeType)
-    .values({ id: FIXTURE, groupId: FIXTURE, name: 'Activity Grid Type' });
-  await db
-    .insert(universeCorporation)
-    .values(OWNERS.map((id) => ({ id, name: `Activity Grid Corp ${id}` })));
 
   const map = { scope: 'all', type: 'private', name: 'activity-grid-refresh' } as const;
   const maps = await db
     .insert(apMap)
-    .values([map, { ...map, deletedAt: new Date() }])
+    .values([map, map, { ...map, deletedAt: new Date() }])
     .returning({ id: apMap.id, deletedAt: apMap.deletedAt });
-  mapId = maps.find((m) => m.deletedAt === null)!.id;
+  [mapId, secondMapId] = maps.filter((m) => m.deletedAt === null).map((m) => m.id) as [
+    bigint,
+    bigint,
+  ];
   deletedMapId = maps.find((m) => m.deletedAt !== null)!.id;
   await db.insert(apMapSystem).values([
     { mapId, systemId: WH, visible: true },
+    // On two live maps, but to be asked for once.
+    { mapId: secondMapId, systemId: WH, visible: true },
     { mapId, systemId: WH_TWO, visible: true },
     { mapId, systemId: KSPACE, visible: true },
     { mapId, systemId: HIDDEN, visible: false },
     { mapId: deletedMapId, systemId: ON_DELETED_MAP, visible: true },
   ]);
-
-  const structure = (systemId: number, ownerCorporationId: bigint | null) => ({
-    systemId,
-    ownerCorporationId,
-    name: 'Activity Grid Structure',
-    structureTypeId: FIXTURE,
-    scope: 'corp' as const,
-    scopeCorporationId: 98721099n,
-  });
-  await db
-    .insert(apStructure)
-    .values([
-      structure(WH, OWNER),
-      structure(WH_TWO, OWNER),
-      structure(WH, null),
-      structure(KSPACE, OWNER_KSPACE),
-      structure(HIDDEN, OWNER_HIDDEN),
-      structure(ON_DELETED_MAP, OWNER_ON_DELETED_MAP),
-    ]);
 }
 
 async function cleanup() {
   await db.delete(apJobRun).where(eq(apJobRun.name, activityGridRefresh.name));
   await db.delete(universeActivityGrid).where(ours);
-  await db.delete(apStructure).where(eq(apStructure.structureTypeId, FIXTURE));
   await db.delete(apMap).where(eq(apMap.name, 'activity-grid-refresh'));
-  await db.delete(universeCorporation).where(inArray(universeCorporation.id, OWNERS));
-  await db.delete(universeType).where(eq(universeType.id, FIXTURE));
-  await db.delete(universeGroup).where(eq(universeGroup.id, FIXTURE));
-  await db.delete(universeCategory).where(eq(universeCategory.id, FIXTURE));
   await db.delete(universeSystem).where(eq(universeSystem.constellationId, FIXTURE));
   await db.delete(universeConstellation).where(eq(universeConstellation.id, FIXTURE));
   await db.delete(universeRegion).where(eq(universeRegion.id, FIXTURE));

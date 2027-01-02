@@ -10,7 +10,7 @@
 | activity | MapSystemActivity \| null | yes | The system's usual week; null while there is no answer for it yet |
 
 ### Renders
-A "Usual week" section. With a `ready` row: a compact grid of seven weekdays (Sunday first) by 24 hours in one hue, stronger where the system is usually busier; the four usually busiest hours ("Usually busiest 18:00 to 22:00 EVE"); and what the kills are counted from, either the named structure-owning corporations or the system itself, over the last 90 days or so. In place of all that, one line says when there are too few kills, when the week has not been fetched yet, or that it is loading.
+A "Usual week" section. With a `ready` row: a compact grid of seven weekdays (Sunday first) by 24 hours in one hue, stronger where the system is usually busier; the four usually busiest hours ("Usually busiest 18:00 to 22:00 EVE"); and a line saying that these are kills in this system over about the last 90 days. In place of all that, one line says when there is not enough data because of too few kills (and that this does not mean safe), when the week has not been fetched yet, or that it is loading.
 
 ### Behaviour & Interactions
 - The current hour of the EVE week is outlined and follows the clock, whatever hour the Prime time heatmap shows.

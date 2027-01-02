@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ACTIVITY_GRID_HOURS, gridIndex } from '@/lib/map/activityGrid';
-import type { ActivityGrid, ActivityGridEntity } from '@/types';
+import type { ActivityGrid } from '@/types';
 import { apertureConfig } from '../../../aperture.config';
 
 const ZKB_BASE = 'https://zkillboard.com';
@@ -129,30 +129,17 @@ export const zkbActivitySchema = z.object({
     .optional(),
 });
 
-const STATS_TYPE: Record<ActivityGridEntity, string> = {
-  system: 'solarSystemID',
-  corporation: 'corporationID',
-};
-
-// Also the answer for a real corporation that zKillboard has no statistics for.
-const UNKNOWN_ENTITY_ERROR = 'Invalid type or id';
-
 /**
  * Kills per hour of the EVE week over about the last 90 days, or null when
- * zKillboard has no grid for the entity. Any other error it reports in the body
- * of a 200 throws.
+ * zKillboard has no kills for the system. An error it reports in the body of a 200
+ * throws.
  */
-export async function weeklyActivity(
-  entityType: ActivityGridEntity,
-  entityId: bigint,
-): Promise<ActivityGrid | null> {
+export async function weeklyActivity(systemId: number): Promise<ActivityGrid | null> {
   // Without the trailing `/kills/` the API answers with a redirect.
   const { error, activity } = zkbActivitySchema.parse(
-    await zkbJson(`/api/stats/${STATS_TYPE[entityType]}/${entityId}/kills/`),
+    await zkbJson(`/api/stats/solarSystemID/${systemId}/kills/`),
   );
-  if (error !== undefined && error !== UNKNOWN_ENTITY_ERROR) {
-    throw new Error(`zKillboard reported an error: ${error}`);
-  }
+  if (error !== undefined) throw new Error(`zKillboard reported an error: ${error}`);
   if (!activity) return null;
 
   const grid: ActivityGrid = new Array<number>(ACTIVITY_GRID_HOURS).fill(0);

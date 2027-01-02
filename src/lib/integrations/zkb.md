@@ -16,16 +16,15 @@ Fetches recent kills for one solar system from zKillboard, decodes the response 
 
 ---
 
-### weeklyActivity(entityType: ActivityGridEntity, entityId: bigint): Promise<ActivityGrid | null>
-Fetches the kills per hour of the EVE week, over about the last 90 days, for one system or corporation. Hours and days that zKillboard leaves out count as 0.
+### weeklyActivity(systemId: number): Promise<ActivityGrid | null>
+Fetches the kills per hour of the EVE week, over about the last 90 days, in one solar system. Hours and days that zKillboard leaves out count as 0.
 
 **Parameters:**
-- `entityType` - `'system'` or `'corporation'`.
-- `entityId` - EVE id of that entity.
+- `systemId` - EVE solar-system id.
 
-**Returns:** The grid, or null when zKillboard has none: an answer without `activity`, or the "Invalid type or id" error, which it also gives for a real corporation it has no statistics for.
+**Returns:** The grid, or null when zKillboard's answer has no `activity`, as for a system without kills.
 
-**Throws:** `ZkbRateLimitError`, `ZkbHttpError`, a `ZodError` on an unexpected shape, and a plain `Error` for any other error that zKillboard reports in the body of a 200.
+**Throws:** `ZkbRateLimitError`, `ZkbHttpError`, a `ZodError` on an unexpected shape, and a plain `Error` for an error that zKillboard reports in the body of a 200.
 
 ---
 

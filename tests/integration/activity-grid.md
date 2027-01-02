@@ -6,8 +6,8 @@
 ### Coverage
 - A stored grid and its fetch time read back unchanged.
 - A row without a grid is stored with null `hours`.
-- A system and a corporation with the same id are separate rows.
 - A grid that is not 168 hours long is refused.
+- A system's grid goes with the system.
 
 ### Running
 Requires containerised Postgres with migrations applied and `RUN_DB_TESTS=1`.

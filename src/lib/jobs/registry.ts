@@ -71,7 +71,7 @@ const modules: readonly JobModule[] = [
   incursionRefresh,
   // Age-by-kill-time retention reaper for the universe_killmail cache.
   killmailCleanup,
-  // Weekly activity grids from zKillboard for the systems and owners in use.
+  // Weekly activity grids from zKillboard for the systems in use.
   activityGridRefresh,
   // Activity-log materialized-view refresh.
   activityRollupRefresh,

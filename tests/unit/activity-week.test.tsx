@@ -19,12 +19,11 @@ const evenings = () => {
   grid[gridIndex(FRIDAY, 20)] = 40;
   return grid;
 };
-const ready = (...corporations: string[]): MapSystemActivity => ({
+const READY: MapSystemActivity = {
   systemId: SYSTEM.systemId,
   status: 'ready',
   grid: evenings(),
-  corporations,
-});
+};
 
 describe("a system's usual week in the killboard panel", () => {
   let container: HTMLDivElement;
@@ -61,7 +60,7 @@ describe("a system's usual week in the killboard panel", () => {
     );
 
   it('shades every hour of the week, busier ones more strongly', async () => {
-    await show(ready());
+    await show(READY);
     expect(container.querySelectorAll('[data-hour]')).toHaveLength(168);
     const strength = (weekday: number, hour: number) =>
       Number(/ (\d+)%, var/.exec(cell(weekday, hour).style.background)![1]);
@@ -73,14 +72,14 @@ describe("a system's usual week in the killboard panel", () => {
   });
 
   it('outlines the current hour, and moves on with the clock', async () => {
-    await show(ready());
+    await show(READY);
     expect(outlined()).toEqual([gridIndex(FRIDAY, 20)]);
     await act(async () => void (await vi.advanceTimersByTimeAsync(4 * 3_600_000)));
     expect(outlined()).toEqual([gridIndex(SATURDAY, 0)]);
   });
 
   it('describes the grid to screen readers', async () => {
-    await show(ready());
+    await show(READY);
     expect(image()!.getAttribute('aria-label')).toBe(
       'Activity by weekday and hour, EVE time. Peak on Friday 20:00. Now, Friday 20:00, usually at 100% of the peak.',
     );
@@ -90,17 +89,17 @@ describe("a system's usual week in the killboard panel", () => {
     );
   });
 
-  it('names where the kills are from', async () => {
-    await show(ready());
-    expect(week()!.textContent).toContain('Based on kills in this system, last 90 days or so');
-    await show(ready('Alpha Corp'));
-    expect(week()!.textContent).toContain('Based on kills by Alpha Corp, last 90 days or so');
-    await show(ready('Alpha Corp', 'Beta Corp', 'Gamma Corp'));
-    expect(week()!.textContent).toContain('Based on kills by Alpha Corp, Beta Corp and Gamma Corp,');
+  it('says which kills it counts', async () => {
+    await show(READY);
+    expect(week()!.textContent).toContain('Kills in this system over about the last 90 days');
   });
 
   it.each([
-    ['too few kills', { systemId: SYSTEM.systemId, status: 'tooFewKills' }, 'Too few kills'],
+    [
+      'too few kills',
+      { systemId: SYSTEM.systemId, status: 'tooFewKills' },
+      'Not enough data to show a usual week: too few kills in this system over about the last 90 days.',
+    ],
     ['a week not fetched yet', { systemId: SYSTEM.systemId, status: 'notFetched' }, 'not been fetched yet'],
     ['no answer yet', null, 'Loading weekly activity…'],
   ] as const)('says so in place of the grid with %s', async (_, activity, text) => {
@@ -112,7 +111,7 @@ describe("a system's usual week in the killboard panel", () => {
 
   it('stays up when the kill feed fails', async () => {
     fetchMock.mockImplementation(async () => Response.json({ ok: false, error: 'zKillboard is down' }));
-    await show(ready());
+    await show(READY);
     expect(container.textContent).toContain('zKillboard is down');
     expect(image()).not.toBeNull();
   });

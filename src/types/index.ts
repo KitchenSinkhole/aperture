@@ -128,7 +128,6 @@ export type NewUniverseKillmail = InferInsertModel<typeof universeKillmail>;
 
 export type UniverseActivityGrid = InferSelectModel<typeof universeActivityGrid>;
 export type NewUniverseActivityGrid = InferInsertModel<typeof universeActivityGrid>;
-export type ActivityGridEntity = UniverseActivityGrid['entityType'];
 export type { ActivityGrid };
 
 export type ApUser = InferSelectModel<typeof apUser>;
@@ -945,12 +944,11 @@ export type MapHunting = { hour: string | null; systems: MapSystemHunting[] };
 export type HuntingPick = HuntingTarget & { exitName: string };
 
 /**
- * The usual week of one system on a map. `corporations` names the structure owners
- * whose kills `grid` counts; it is empty when they are the kills in the system
- * itself. Without a grid, `status` tells one not fetched yet from too few kills.
+ * The usual week of one system on a map, from the kills in that system. Without a
+ * grid, `status` tells one not fetched yet from too few kills.
  */
 export type MapSystemActivity = { systemId: number } & (
-  | { status: 'ready'; grid: ActivityGrid; corporations: string[] }
+  | { status: 'ready'; grid: ActivityGrid }
   | { status: 'tooFewKills' | 'notFetched' }
 );
 

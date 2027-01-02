@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { weeklyActivity, ZkbHttpError, ZkbRateLimitError } from '@/lib/integrations/zkb';
 import { ACTIVITY_GRID_HOURS, gridIndex } from '@/lib/map/activityGrid';
 
-const SYSTEM = 31002222n;
+const SYSTEM = 31002222;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function answer(body: unknown, init?: ResponseInit) {
@@ -19,7 +19,7 @@ const activityOf = (days: Record<string, unknown>) => ({
 
 /** The grid's hours that hold kills, as `[index, kills]`. */
 async function busyHours() {
-  const grid = await weeklyActivity('system', SYSTEM);
+  const grid = await weeklyActivity(SYSTEM);
   expect(grid).toHaveLength(ACTIVITY_GRID_HOURS);
   return grid!.flatMap((kills, index) => (kills > 0 ? [[index, kills]] : []));
 }
@@ -35,13 +35,11 @@ describe('gridIndex', () => {
 });
 
 describe('weeklyActivity', () => {
-  it('asks for the entity by its type', async () => {
+  it('asks for the kills in the system', async () => {
     const fetchMock = answer(activityOf({}));
-    await weeklyActivity('system', SYSTEM);
-    await weeklyActivity('corporation', 98000001n);
+    await weeklyActivity(SYSTEM);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://zkillboard.com/api/stats/solarSystemID/31002222/kills/',
-      'https://zkillboard.com/api/stats/corporationID/98000001/kills/',
     ]);
   });
 
@@ -74,17 +72,12 @@ describe('weeklyActivity', () => {
 
   it('has no grid when the answer holds no activity', async () => {
     answer({ type: 'solarSystemID' });
-    expect(await weeklyActivity('system', SYSTEM)).toBeNull();
+    expect(await weeklyActivity(SYSTEM)).toBeNull();
   });
 
-  it('has no grid for an entity zKillboard does not know, which it reports with status 200', async () => {
-    answer({ error: 'Invalid type or id' });
-    expect(await weeklyActivity('corporation', 98000001n)).toBeNull();
-  });
-
-  it('fails on any other error sent with status 200', async () => {
+  it('fails on an error sent with status 200', async () => {
     answer({ error: 'Something broke' });
-    await expect(weeklyActivity('system', SYSTEM)).rejects.toThrow('Something broke');
+    await expect(weeklyActivity(SYSTEM)).rejects.toThrow('Something broke');
   });
 
   it.each([
@@ -93,18 +86,18 @@ describe('weeklyActivity', () => {
     ['a count that is not a number', { '3': 'many' }],
   ])('fails on %s', async (_name, day) => {
     answer(activityOf({ '3': day }));
-    await expect(weeklyActivity('system', SYSTEM)).rejects.toThrow();
+    await expect(weeklyActivity(SYSTEM)).rejects.toThrow();
   });
 
   it.each([420, 429])('reports status %i as a rate limit', async (status) => {
     answer({ error: 'slow down' }, { status, headers: { 'retry-after': '60' } });
-    const failure = await weeklyActivity('system', SYSTEM).catch((error: unknown) => error);
+    const failure = await weeklyActivity(SYSTEM).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ZkbRateLimitError);
     expect(failure).toMatchObject({ retryAfterSeconds: 60 });
   });
 
   it('reports other bad statuses as an HTTP error', async () => {
     answer({}, { status: 503 });
-    await expect(weeklyActivity('system', SYSTEM)).rejects.toBeInstanceOf(ZkbHttpError);
+    await expect(weeklyActivity(SYSTEM)).rejects.toBeInstanceOf(ZkbHttpError);
   });
 });

@@ -36,7 +36,6 @@ const ready = (systemId: number): MapSystemActivity => ({
   systemId,
   status: 'ready',
   grid: evenings(),
-  corporations: [],
 });
 
 const NO_DANGER = { gangs: [], nowMs: 0 };
@@ -247,7 +246,9 @@ describe('prime time on the map', () => {
         { systemId: 400, status: 'notFetched' },
       );
       await show();
-      expect(key()).toContain('Not enough data for 2 of 4 systems');
+      expect(key()).toContain(
+        'Not enough data for 2 of 4 systems. Unshaded can mean unknown, not quiet.',
+      );
       await slideTo(5);
       expect(zone()).toBeNull();
       expect(key()).toContain('Not enough data for 2 of 4 systems');

@@ -196,9 +196,10 @@ function PrimeTimeDetails({
       <PrimeTimePicker {...choice} />
       {!activity && <KeyNote>Loading weekly activity…</KeyNote>}
       {lacking > 0 && (
-        <KeyNote>
-          Not enough data for {lacking} of {rows.length} {rows.length === 1 ? 'system' : 'systems'}
-        </KeyNote>
+        <p className="mt-2 text-right text-[11px]">
+          Not enough data for {lacking} of {rows.length} {rows.length === 1 ? 'system' : 'systems'}.
+          Unshaded can mean unknown, not quiet.
+        </p>
       )}
       <KeyNote>Quiet does not mean safe</KeyNote>
     </>

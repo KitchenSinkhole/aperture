@@ -1,12 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, eq, isNotNull, isNull, like, lt, notExists, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 import type { JobHelpers } from 'graphile-worker';
 import { apertureConfig } from '../../../../aperture.config';
 import { db } from '@/db/client';
-import { apMap, apMapSystem, apStructure, universeActivityGrid, universeSystem } from '@/db/schema';
+import { apMap, apMapSystem, universeActivityGrid } from '@/db/schema';
 import { weeklyActivity, ZkbRateLimitError } from '@/lib/integrations/zkb';
 import { getLogger } from '@/lib/log/logger';
-import type { ActivityGrid, ActivityGridEntity } from '@/types';
+import type { ActivityGrid } from '@/types';
 import { ZKB_QUEUE } from '../queues';
 import { withInstrumentation } from '../withInstrumentation';
 import type { JobModule } from '../registry';
@@ -15,56 +15,15 @@ const NAME = 'activity-grid-refresh';
 
 const jobLog = getLogger('job');
 
-type Entity = { entityType: ActivityGridEntity; entityId: bigint };
-
-const entityTypeOf = (type: ActivityGridEntity) =>
-  sql<ActivityGridEntity>`${type}::activity_grid_entity`.as('entity_type');
-const entityIdOf = (id: typeof apMapSystem.systemId | typeof apStructure.ownerCorporationId) =>
-  sql<bigint>`${id}::bigint`.as('entity_id');
-
-const onLiveMap = and(eq(apMapSystem.visible, true), isNull(apMap.deletedAt));
-
-/**
- * The entities whose grids somebody could look at: systems shown on a live map,
- * and the corporations owning structures in the wormhole systems among them.
- * Structures count whatever their scope, since the job acts for no viewer.
- */
+/** The systems whose grids somebody could look at: those shown on a live map. */
 const inUse = db
-  .select({ entityType: entityTypeOf('system'), entityId: entityIdOf(apMapSystem.systemId) })
+  .selectDistinct({ systemId: apMapSystem.systemId })
   .from(apMapSystem)
   .innerJoin(apMap, eq(apMap.id, apMapSystem.mapId))
-  .where(onLiveMap)
-  .union(
-    db
-      .select({
-        entityType: entityTypeOf('corporation'),
-        entityId: entityIdOf(apStructure.ownerCorporationId),
-      })
-      .from(apStructure)
-      .innerJoin(universeSystem, eq(universeSystem.id, apStructure.systemId))
-      .innerJoin(apMapSystem, eq(apMapSystem.systemId, apStructure.systemId))
-      .innerJoin(apMap, eq(apMap.id, apMapSystem.mapId))
-      .where(
-        and(
-          onLiveMap,
-          like(universeSystem.security, 'C%'),
-          isNotNull(apStructure.ownerCorporationId),
-        ),
-      ),
-  )
+  .where(and(eq(apMapSystem.visible, true), isNull(apMap.deletedAt)))
   .as('in_use');
 
-// Drizzle leaves the table off computed columns of a subquery, which is ambiguous
-// beside the grid table's columns of the same names.
-const inUseEntity = {
-  entityType: sql<ActivityGridEntity>`in_use.entity_type`,
-  entityId: sql`in_use.entity_id`.mapWith(universeActivityGrid.entityId),
-};
-
-const sameEntity = and(
-  eq(universeActivityGrid.entityType, inUseEntity.entityType),
-  eq(universeActivityGrid.entityId, inUseEntity.entityId),
-);
+const sameSystem = eq(universeActivityGrid.systemId, inUse.systemId);
 
 async function deleteUnused(): Promise<number> {
   const rows = await db
@@ -75,18 +34,18 @@ async function deleteUnused(): Promise<number> {
           universeActivityGrid.fetchedAt,
           sql`now() - make_interval(days => ${apertureConfig.ACTIVITY_GRID_RETENTION_DAYS})`,
         ),
-        notExists(db.select({ one: sql`1` }).from(inUse).where(sameEntity)),
+        notExists(db.select({ one: sql`1` }).from(inUse).where(sameSystem)),
       ),
     )
-    .returning({ entityId: universeActivityGrid.entityId });
+    .returning({ systemId: universeActivityGrid.systemId });
   return rows.length;
 }
 
-async function dueEntities(): Promise<Entity[]> {
-  return db
-    .select(inUseEntity)
+async function dueSystems(): Promise<number[]> {
+  const rows = await db
+    .select({ systemId: inUse.systemId })
     .from(inUse)
-    .leftJoin(universeActivityGrid, sameEntity)
+    .leftJoin(universeActivityGrid, sameSystem)
     .where(
       or(
         isNull(universeActivityGrid.fetchedAt),
@@ -96,18 +55,19 @@ async function dueEntities(): Promise<Entity[]> {
         ),
       ),
     )
-    // Random among the never fetched, so entities that keep failing cannot hold
+    // Random among the never fetched, so systems that keep failing cannot hold
     // the front of the queue for good.
     .orderBy(sql`${universeActivityGrid.fetchedAt} asc nulls first`, sql`random()`)
     .limit(apertureConfig.ACTIVITY_GRID_REFRESH_BATCH);
+  return rows.map((row) => row.systemId);
 }
 
-async function store(entity: Entity, hours: ActivityGrid | null): Promise<void> {
+async function store(systemId: number, hours: ActivityGrid | null): Promise<void> {
   await db
     .insert(universeActivityGrid)
-    .values({ ...entity, hours })
+    .values({ systemId, hours })
     .onConflictDoUpdate({
-      target: [universeActivityGrid.entityType, universeActivityGrid.entityId],
+      target: universeActivityGrid.systemId,
       set: { hours, fetchedAt: sql`now()` },
     });
 }
@@ -123,12 +83,12 @@ async function refresh(
   deleted: number;
 }> {
   const deleted = await deleteUnused();
-  const due = await dueEntities();
+  const due = await dueSystems();
   let stored = 0;
   let failed = 0;
   let rateLimited = false;
 
-  for (const [index, entity] of due.entries()) {
+  for (const [index, systemId] of due.entries()) {
     if (index > 0) {
       // An abort rejects the wait; the check below then ends the run.
       await sleep(apertureConfig.ACTIVITY_GRID_REQUEST_INTERVAL_MS, undefined, {
@@ -140,7 +100,7 @@ async function refresh(
 
     let hours: ActivityGrid | null;
     try {
-      hours = await weeklyActivity(entity.entityType, entity.entityId);
+      hours = await weeklyActivity(systemId);
     } catch (err) {
       if (err instanceof ZkbRateLimitError) {
         jobLog.warn('activity_grid.rate_limited', { retryAfterSeconds: err.retryAfterSeconds });
@@ -149,13 +109,12 @@ async function refresh(
       }
       failed++;
       jobLog.warn('activity_grid.fetch_failed', {
-        entityType: entity.entityType,
-        entityId: entity.entityId.toString(),
+        systemId,
         error: err instanceof Error ? err.message : String(err),
       });
       continue;
     }
-    await store(entity, hours);
+    await store(systemId, hours);
     stored++;
   }
 

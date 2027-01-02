@@ -17,9 +17,6 @@ export const GET = withApiMetrics(
     if (!guard.ok) {
       return Response.json({ ok: false, error: guard.error }, { status: guard.status });
     }
-    return Response.json({
-      ok: true,
-      systems: await primeTimeOnMap(guard.mapId, guard.characterId),
-    });
+    return Response.json({ ok: true, systems: await primeTimeOnMap(guard.mapId) });
   },
 );

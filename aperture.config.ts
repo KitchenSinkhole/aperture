@@ -96,7 +96,7 @@ export const apertureConfig = {
   /** Age from which a weekly activity grid in use is fetched again. It covers about 90 days, so it moves slowly. */
   ACTIVITY_GRID_MAX_AGE_HOURS: 24,
 
-  /** How long a weekly activity grid is kept after its last fetch once its system or corporation is not in use. */
+  /** How long a weekly activity grid is kept after its last fetch once its system is not in use. */
   ACTIVITY_GRID_RETENTION_DAYS: 30,
 
   /** Repository slug used by the changelog integration. Must match the `origin` remote. */

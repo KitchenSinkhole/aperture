@@ -86,7 +86,6 @@ describe('computePrimeTimeHeat', () => {
     systemId,
     status: 'ready',
     grid: hours,
-    corporations: [],
   });
 
   it('gives heat at the weekday and hour asked for', () => {
