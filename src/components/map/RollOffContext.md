@@ -26,8 +26,7 @@ Whether the system would lose its way to Home once every rolling connection is g
 
 What one rolling connection puts at stake on its own. Subscribes to the whole map's presence, so it belongs in something mounted only while it is being read (an open tooltip). Needs `MapPresenceProvider` above it to count pilots.
 
-### RollOffStake (type)
-
+**Returns:**
 - `hasHome: boolean` — false when the map has no Home among its visible systems, so nothing can be worked out.
 - `systems: number` — systems this connection alone would cut off. Can be 0 while systems are marked: two rolling sides of a loop cut it off only together.
 - `pilots: number | null` — visible pilots in those systems; `null` while `pilotsHidden`, when a count would be misleading.

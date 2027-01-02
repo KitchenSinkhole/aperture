@@ -106,7 +106,7 @@ export function useIsRollingOff(mapSystemId: string): boolean {
   return useSyncExternalStore(store?.subscribe ?? noSubscription, getSnapshot, () => false);
 }
 
-export type RollOffStake = {
+type RollOffStake = {
   /** False when the map has no Home, so nothing can be worked out. */
   hasHome: boolean;
   /** Systems this connection alone would cut off. */

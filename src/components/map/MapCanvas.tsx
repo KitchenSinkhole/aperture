@@ -1851,6 +1851,7 @@ export function MapCanvas({
     // multi-select set), so a note selection change must trigger a re-sync.
     selected: SelectionRef | null;
     intel: Record<number, SystemIntelSummary>;
+    homeMapSystemId: string | null;
   } | null>(null);
   if (
     !lastSync ||
@@ -1860,7 +1861,8 @@ export function MapCanvas({
     lastSync.selected !== selected ||
     // `intel` is replaced by reference when a live-added system's data backfills;
     // re-sync so its decorators (sov/FW/incursion) appear without a systems change.
-    lastSync.intel !== intel
+    lastSync.intel !== intel ||
+    lastSync.homeMapSystemId !== viewData.map.homeMapSystemId
   ) {
     setLastSync({
       systems: viewData.systems,
@@ -1868,6 +1870,7 @@ export function MapCanvas({
       selectedSystemIds,
       selected,
       intel,
+      homeMapSystemId: viewData.map.homeMapSystemId,
     });
     setNodes((prev) => {
       const prevById = new Map(prev.map((n) => [n.id, n]));

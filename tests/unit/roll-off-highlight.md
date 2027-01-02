@@ -6,7 +6,7 @@
 ---
 
 ### Covers
-- **Marks:** ticking and clearing Rolling adds and removes the glow and "ROLL" label; a connection giving another way home removes them; the rally glow and the mark show together; only systems whose mark changed re-render.
+- **Marks:** ticking and clearing Rolling adds and removes the glow and "ROLL" label; a connection giving another way home removes them; they follow the Home when it is set, moved or cleared; the rally glow and the mark show together; only systems whose mark changed re-render.
 - **Tooltip:** system and pilot counts (including none and the singular), no pilot count during Blackout, the count kept for a cleared viewer, the set-a-Home hint, and no claim for a hole that cuts nothing off on its own.
 
 ### Test notes

@@ -25,7 +25,7 @@ It also gives the systems for a single rolling connection, for that connection's
 
 ## Stage 2 — Show it on the map
 **Mode:** Execute
-**Status:** done — 2aab43ee
+**Status:** done — 944d4ada
 **Goal:** Systems about to be cut off are marked on the map, and the rolling badge says how much is at stake.
 **References:** `src/components/map/SystemNode.md`, `src/components/map/ConnectionEdge.md`, `src/components/map/MapCanvas.md`, `src/components/map/MapUnderglowContext.md`, `src/components/map/underglowPresets.md`, `src/components/map/MapPresenceContext.md`, `src/lib/map/subchainGraph.md`
 **Touches:** new `src/components/map/RollOffContext.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/SystemNode.tsx`, `src/components/map/ConnectionEdge.tsx`, `src/components/map/underglowPresets.ts` (+ companions), tests

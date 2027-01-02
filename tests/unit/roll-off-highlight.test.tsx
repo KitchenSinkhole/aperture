@@ -237,6 +237,18 @@ describe('roll-off marks', () => {
     expect(marked()).toEqual([]);
   });
 
+  it('follow the Home when it is set, moved and cleared', async () => {
+    const chain = { systems: SYSTEMS, connections: branch(true) };
+    await render({ ...chain, homeId: null });
+    expect(marked()).toEqual([]);
+    await render({ ...chain, homeId: '1' });
+    expect(marked()).toEqual(['3', '4']);
+    await render({ ...chain, homeId: '4' });
+    expect(marked()).toEqual(['1', '2']);
+    await render({ ...chain, homeId: null });
+    expect(marked()).toEqual([]);
+  });
+
   it('show together with a rally glow', async () => {
     const systems = SYSTEMS.map((s) =>
       s.id === '3' ? system('3', '2026-10-23T12:00:00.000Z') : s,

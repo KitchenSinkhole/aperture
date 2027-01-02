@@ -237,16 +237,19 @@ export async function updateMapSettingsAction(
           deleteEolConnections: apMap.deleteEolConnections,
           autoEolConnections: apMap.autoEolConnections,
           trackAbyssalJumps: apMap.trackAbyssalJumps,
+          homeMapSystemId: apMap.homeMapSystemId,
         })
         .from(apMap)
         .where(and(eq(apMap.id, id), isNull(apMap.deletedAt)))
         .for('no key update');
       if (!cur) throw new Error('Map not found or deleted.');
-      audit.prev = previousSettings(cur, patch);
+      const { homeMapSystemId: currentHome, ...currentSettings } = cur;
+      audit.prev = previousSettings(currentSettings, patch);
 
       const set: Partial<InferInsertModel<typeof apMap>> = { updatedAt: new Date() };
-      // Tagging fields persist but are deliberately NOT echoed in the `map.update`
-      // payload — auto-tagging config propagates on next map load, not realtime.
+      // The scheme and the exemption persist but are deliberately NOT echoed in the
+      // `map.update` payload: they propagate on next map load, not realtime. Home
+      // is, because open canvases work out their Home and roll-off marks from it.
       const out: MapEventPatch<'map.update'> = { id: id.toString() };
       if ('name' in patch) set.name = out.name = patch.name;
       if ('deleteExpiredConnections' in patch)
@@ -277,6 +280,10 @@ export async function updateMapSettingsAction(
           set.homeMapSystemId = homeId;
         } else {
           set.homeMapSystemId = null;
+        }
+        // The tagging form resubmits Home on every save, so echo only a real change.
+        if (set.homeMapSystemId !== currentHome) {
+          out.homeMapSystemId = set.homeMapSystemId?.toString() ?? null;
         }
       }
 

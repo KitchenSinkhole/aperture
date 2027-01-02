@@ -21,7 +21,7 @@ export const UNDERGLOW_PRESETS: Record<SystemNotificationLoad['kind'], Underglow
  * rendered directly from the node's `rallyAt` for as long as the rally is set,
  * so it bypasses the transient underglow store entirely (a coinciding killmail
  * flash can't overwrite or clear it). `durationMs: 0` marks it persistent; a
- * warm amber hue distinct from killmail red / ping blue, and a slow pulse cycle
+ * purple hue distinct from killmail red / ping blue, and a slow pulse cycle
  * that reads as a steady "muster here" rather than an alert flash.
  */
 export const RALLY_UNDERGLOW: UnderglowConfig = {
