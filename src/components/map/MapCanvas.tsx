@@ -92,7 +92,10 @@ import {
 } from '@/lib/realtime/useRealtime';
 import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatmapLayer } from '@/components/map/HeatmapLayer';
+import { useDanger } from '@/components/map/useDanger';
+import { useHunting } from '@/components/map/useHunting';
 import { useMapHeatmap } from '@/components/map/useMapHeatmap';
+import { usePrimeTime, usePrimeTimeChoice } from '@/components/map/usePrimeTime';
 import { RoutePlannerModule } from '@/components/sidebar/RoutePlannerModule';
 import { KillStatsModule } from '@/components/sidebar/KillStatsModule';
 import { SystemGraphModule } from '@/components/sidebar/SystemGraphModule';
@@ -181,6 +184,7 @@ import {
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
+  shownMember,
 } from '@/lib/map/layout/panels';
 import { mapLayoutConfigSchema } from '@/lib/map/layout/schema';
 import { setMapLayoutAction } from '@/app/(app)/actions/account';
@@ -417,6 +421,9 @@ export function MapCanvas({
   const [lazyDeleteSigs, setLazyDeleteSigs] = useState(false);
   const [viewData, setViewData] = useState<MapViewData>(data);
   const [heatmap, setHeatmap] = useMapHeatmap();
+  const danger = useDanger(viewData.map.id, viewData.systems, heatmap === 'danger');
+  const hunting = useHunting(viewData.map.id, viewData.systems, heatmap === 'hunting');
+  const primeTimeChoice = usePrimeTimeChoice(heatmap === 'primeTime');
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
   const pilotsHidden = blackout.active && !blackout.cleared;
@@ -2027,6 +2034,16 @@ export function MapCanvas({
     g.members.some((m) => !renderHidden.includes(m)),
   );
 
+  // Two readers share one fetch: the prime time heatmap and the killboard panel.
+  const killboardShown = visibleGroups.some(
+    (g) => shownMember(g, renderHidden) === 'systemKillboard',
+  );
+  const primeTime = usePrimeTime(
+    viewData.map.id,
+    viewData.systems,
+    heatmap === 'primeTime' || killboardShown,
+  );
+
   // The JSX for one panel's body. The canvas keeps its own positioned wrapper
   // (overlays + menu + dialog); the rest are the existing sidebar/signature
   // modules with unchanged props.
@@ -2063,7 +2080,15 @@ export function MapCanvas({
                     )}
                   </Button>
                 )}
-              <HeatmapControl value={heatmap} onChange={setHeatmap} />
+              <HeatmapControl
+                value={heatmap}
+                onChange={setHeatmap}
+                systems={viewData.systems}
+                danger={danger}
+                hunting={hunting}
+                primeTime={primeTime}
+                primeTimeChoice={primeTimeChoice}
+              />
             </div>
             <TransitSignaturePrompt
               systems={viewData.systems}
@@ -2157,6 +2182,10 @@ export function MapCanvas({
                     systems={viewData.systems}
                     signatures={viewData.signatures}
                     thresholdMinutes={signatureIndicators.thresholdMinutes}
+                    danger={danger}
+                    hunting={hunting}
+                    primeTime={primeTime}
+                    primeTimeAt={primeTimeChoice.at}
                   />
                 )}
                 <Controls showInteractive={false} />
@@ -2274,7 +2303,12 @@ export function MapCanvas({
       case 'systemGraph':
         return <SystemGraphModule system={selectedSystem} />;
       case 'systemKillboard':
-        return <SystemKillboardModule system={selectedSystem} />;
+        return (
+          <SystemKillboardModule
+            system={selectedSystem}
+            activity={primeTime?.find((row) => row.systemId === selectedSystem?.systemId) ?? null}
+          />
+        );
       case 'tags':
         return <TagsModule viewData={viewData} selectedSystemId={selectedSystem?.id ?? null} />;
       case 'thera':

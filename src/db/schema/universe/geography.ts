@@ -58,6 +58,10 @@ export const universeStargateEdge = pgTable(
     toSystemId: integer('to_system_id')
       .notNull()
       .references(() => universeSystem.id, { onDelete: 'cascade' }),
+    // Where the gate stands in `from`, in metres from its sun.
+    x: doublePrecision('x'),
+    y: doublePrecision('y'),
+    z: doublePrecision('z'),
   },
   (t) => [
     primaryKey({ columns: [t.fromSystemId, t.toSystemId] }),

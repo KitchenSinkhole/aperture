@@ -17,3 +17,9 @@
  * aborts on the empty-keep gate rather than deleting the winner's rows.
  */
 export const SDE_QUEUE = 'sde';
+
+/**
+ * Jobs that send zKillboard a paced run of requests (`activity-grid-refresh`).
+ * Two at once would double the rate.
+ */
+export const ZKB_QUEUE = 'zkb';

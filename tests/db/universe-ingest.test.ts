@@ -88,6 +88,15 @@ describe.skipIf(!run)(`universe ingest gate (SDE build ${SDE_BUILD})`, () => {
     expect(rows.every((r) => r.deg > 0)).toBe(true);
   });
 
+  it('knows where every stargate stands', async () => {
+    // Real gated systems only: suites running alongside add edges of their own.
+    const gates = await scalar<{ unplaced: number }>(sql`
+      SELECT count(*) FILTER (WHERE x IS NULL OR y IS NULL OR z IS NULL)::int AS unplaced
+      FROM universe_stargate_edge
+      WHERE from_system_id BETWEEN 30000000 AND 30999999`);
+    expect(gates.unplaced).toBe(0);
+  });
+
   it('confirms Jita↔Perimeter adjacency and a multi-hop route', async () => {
     const adj = await scalar<{ n: number }>(sql`
       SELECT count(*)::int AS n FROM universe_stargate_edge

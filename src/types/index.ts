@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 // Type-only (erased at compile) — `Layout` is RGL's `readonly LayoutItem[]`. Safe to
 // pull into this server-imported barrel; no runtime client/server coupling.
 import type { Layout } from 'react-grid-layout';
+import type { ActivityGrid } from '@/lib/map/activityGrid';
 import type { SignatureActivity } from '@/lib/map/siteActivity';
 import type {
   apAccessGrant,
@@ -42,6 +43,7 @@ import type {
   universeSystemStatic,
   universeSovereigntyMap,
   universeFactionWarSystem,
+  universeActivityGrid,
   universeKillmail,
   universeType,
   universeTypeAttribute,
@@ -123,6 +125,10 @@ export type NewUniverseWormhole = InferInsertModel<typeof universeWormhole>;
 
 export type UniverseKillmail = InferSelectModel<typeof universeKillmail>;
 export type NewUniverseKillmail = InferInsertModel<typeof universeKillmail>;
+
+export type UniverseActivityGrid = InferSelectModel<typeof universeActivityGrid>;
+export type NewUniverseActivityGrid = InferInsertModel<typeof universeActivityGrid>;
+export type { ActivityGrid };
 
 export type ApUser = InferSelectModel<typeof apUser>;
 export type NewApUser = InferInsertModel<typeof apUser>;
@@ -858,13 +864,103 @@ export type SignatureIndicatorPrefs = {
 };
 
 /** A heatmap the map canvas can draw. */
-export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills';
-
-/** Which kills a map heatmap asks for: every one in the last hour, or each system's newest. */
-export type MapKillView = 'hour' | 'latest';
+export type HeatmapKind =
+  | 'scanNeed'
+  | 'gas'
+  | 'ore'
+  | 'kills'
+  | 'latestKills'
+  | 'iskDestroyed'
+  | 'danger'
+  | 'hunting'
+  | 'primeTime';
 
 /** One recent killmail in a system on a map. */
 export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
+
+/** ISK destroyed in a system on a map over the last day. */
+export type MapSystemIskDestroyed = { systemId: number; iskDestroyed: number };
+
+/**
+ * A group of pilots who killed together in a system on a map within the last two
+ * hours. Names nobody: only how many they are, when they last killed, and the
+ * gates they seem to be camping.
+ */
+export type MapGang = {
+  systemId: number;
+  pilots: number;
+  lastAt: string;
+  camps: MapCamp[];
+};
+
+/**
+ * A gang's repeated kills on one stargate, named by the system the gate leads to.
+ * `pilots` and `lastAt` are of the kills on that gate alone.
+ */
+export type MapCamp = { gate: string; pilots: number; lastAt: string };
+
+/** The gangs about, and the time to weigh their age against. */
+export type MapDanger = { gangs: MapGang[]; nowMs: number };
+
+/** A camp named for a whole map. */
+export type CampPick = { systemName: string; gate: string; pilots: number };
+
+/**
+ * The row each view of a map's recent kills answers with: every kill in the last
+ * hour, each system's newest, each system's ISK destroyed, or the gangs about.
+ */
+export type MapKillRows = {
+  hour: RecentMapKill;
+  latest: RecentMapKill;
+  value: MapSystemIskDestroyed;
+  gangs: MapGang;
+};
+
+/** Which view of a map's recent kills a heatmap asks for. */
+export type MapKillView = keyof MapKillRows;
+
+/**
+ * A system with NPC kills within reach of an exit. `score` is what it adds to
+ * that exit's score: its kills in the hour, weighted down by distance.
+ */
+export type HuntingTarget = {
+  systemId: number;
+  systemName: string;
+  jumps: number;
+  npcKills: number;
+  score: number;
+};
+
+/** How much there is to hunt around one k-space system on a map, best targets first. */
+export type MapSystemHunting = { systemId: number; score: number; targets: HuntingTarget[] };
+
+/**
+ * The hunting around each k-space system on a map. `hour` is the hour the NPC
+ * kills are for; without recent data it is null and no system is listed.
+ */
+export type MapHunting = { hour: string | null; systems: MapSystemHunting[] };
+
+/** A target named for a whole map, with the exit it is nearest to. */
+export type HuntingPick = HuntingTarget & { exitName: string };
+
+/**
+ * The usual week of one system on a map, from the kills in that system. Without a
+ * grid, `status` tells one not fetched yet from too few kills.
+ */
+export type MapSystemActivity = { systemId: number } & (
+  | { status: 'ready'; grid: ActivityGrid }
+  | { status: 'tooFewKills' | 'notFetched' }
+);
+
+/** One hour of the EVE week: `weekday` 0 to 6, Sunday first, and `hour` 0 to 23. */
+export type EveHour = { weekday: number; hour: number };
+
+/** The hour the prime time heatmap shows. `choose(null)` returns to following the clock. */
+export type PrimeTimeChoice = {
+  at: EveHour;
+  isNow: boolean;
+  choose: (at: EveHour | null) => void;
+};
 
 /** Which heatmap the map canvas is showing. */
 export type MapHeatmap = 'off' | HeatmapKind;

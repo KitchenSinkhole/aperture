@@ -1,7 +1,7 @@
 import type { HeatSpot, HeatmapKind } from '@/types';
 import { NODE_HEIGHT, NODE_WIDTH } from './placement';
 
-// Geometry and colour shared by every map heatmap.
+// Geometry, colour and keys shared by the map heatmaps.
 
 type PositionedNode = {
   id: string;
@@ -24,6 +24,14 @@ export function heatSpots(nodes: PositionedNode[], heat: Map<string, number>): H
     });
   }
   return spots;
+}
+
+/** Changes only when the set of solar systems on the map does, whatever their order. */
+export function solarSystemsKey(systems: { systemId: number }[]): string {
+  return systems
+    .map((s) => s.systemId)
+    .sort((a, b) => a - b)
+    .join();
 }
 
 type Hsl = [hue: number, saturation: number, lightness: number];
@@ -85,6 +93,46 @@ export const HEATMAPS: Record<
     ramp: [
       [215, 55, 48],
       [180, 100, 68],
+    ],
+  },
+  iskDestroyed: {
+    label: 'ISK destroyed, last 24h',
+    lowLabel: '≤10M',
+    highLabel: '10B+',
+    opacity: 0.09,
+    ramp: [
+      [155, 60, 34],
+      [90, 95, 62],
+    ],
+  },
+  danger: {
+    label: 'Danger, last 2h',
+    lowLabel: 'Solo',
+    highLabel: '15+ pilots',
+    opacity: 0.08,
+    ramp: [
+      [36, 80, 60],
+      [50, 100, 86],
+    ],
+  },
+  hunting: {
+    label: 'Hunting grounds',
+    lowLabel: 'Few NPC kills',
+    highLabel: 'Many',
+    opacity: 0.1,
+    ramp: [
+      [160, 95, 85],
+      [190, 95, 45],
+    ],
+  },
+  primeTime: {
+    label: 'Prime time',
+    lowLabel: 'Quiet',
+    highLabel: 'Usual peak',
+    opacity: 0.18,
+    ramp: [
+      [235, 60, 30],
+      [265, 60, 60],
     ],
   },
 };

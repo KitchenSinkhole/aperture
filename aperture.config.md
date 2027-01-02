@@ -29,6 +29,7 @@ A frozen `as const` object exposed as a named export. Grouped by concern:
 - `ZKB_FEED_MAX_KILL_AGE_MS` (10 min) — max age from ESI `killmail_time` a feed kill may have and still flash; older (or undatable) kills are dropped so reprocessed / late-submitted killmails zKB appends to the live sequence don't trigger a phantom underglow.
 - `GITHUB_CHANGELOG_REPO`, `GITHUB_CHANGELOG_REVALIDATE_S` — GitHub releases changelog feed.
 - `KILLMAIL_CACHE_RETENTION_DAYS` (30), `KILLMAIL_CLEANUP_CRON` — retention window and daily sweep cadence for the `universe_killmail` cache reaper (`killmail-cleanup`).
+- `ACTIVITY_GRID_REFRESH_CRON`, `ACTIVITY_GRID_REFRESH_BATCH` (60), `ACTIVITY_GRID_REQUEST_INTERVAL_MS` (1s), `ACTIVITY_GRID_MAX_AGE_HOURS` (24), `ACTIVITY_GRID_RETENTION_DAYS` (30) — cadence, size and request spacing of the `activity-grid-refresh` job, when it fetches a grid again, and when it drops one that is not in use.
 
 **Realtime / WebSocket**
 - `APP_UPDATE_IDLE_RELOAD_MS` — how long a tab must stay continuously hidden, with a newer build deployed, before it reloads itself in the background. A visible tab is never reloaded from under the pilot; it gets a banner instead.

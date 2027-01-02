@@ -1,6 +1,6 @@
 ## zkb.ts
 
-**Purpose:** zKillboard REST client for read-only recent kill summaries.
+**Purpose:** zKillboard REST client for recent kill summaries and weekly activity grids.
 **File:** `src/lib/integrations/zkb.ts`
 
 ---
@@ -13,6 +13,23 @@ Fetches recent kills for one solar system from zKillboard, decodes the response 
 - `limit` - maximum rows returned after decoding.
 
 **Returns:** Recent kill summaries — `killmailId`, ESI `hash`, zKillboard `href`, and zkb `totalValue`. The list endpoint carries nothing else; victim / ship / time / attacker count are resolved from the full ESI killmail (via `hash`) by `@/lib/map/killboard`.
+
+---
+
+### weeklyActivity(systemId: number): Promise<ActivityGrid | null>
+Fetches the kills per hour of the EVE week, over about the last 90 days, in one solar system. Hours and days that zKillboard leaves out count as 0.
+
+**Parameters:**
+- `systemId` - EVE solar-system id.
+
+**Returns:** The grid, or null when zKillboard's answer has no `activity`, as for a system without kills.
+
+**Throws:** `ZkbRateLimitError`, `ZkbHttpError`, a `ZodError` on an unexpected shape, and a plain `Error` for an error that zKillboard reports in the body of a 200.
+
+---
+
+### zkbActivitySchema
+Zod schema of the part of the stats answer that `weeklyActivity` reads: `activity` by weekday (`'0'` is Sunday), each day an array or an object of hourly counts, and `error`.
 
 ---
 

@@ -7,6 +7,7 @@ import {
   ensurePanelsPlaced,
   migrateLayout,
   removePanelFromLayout,
+  shownMember,
 } from '@/lib/map/layout/panels';
 import { mapLayoutConfigSchema } from '@/lib/map/layout/schema';
 import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
@@ -317,6 +318,23 @@ describe('removePanelFromLayout', () => {
     const base = migrateLayout(DEFAULT_MAP_LAYOUT);
     const once = removePanelFromLayout(base, 'canvas');
     expect(removePanelFromLayout(once, 'canvas')).toBe(once);
+  });
+});
+
+describe('shownMember', () => {
+  const group: PanelGroup = {
+    id: 'canvas',
+    members: ['canvas', 'signatures', 'route'],
+    active: 'signatures',
+  };
+
+  it('is the active tab, or the first visible one when that is hidden', () => {
+    expect(shownMember(group, [])).toBe('signatures');
+    expect(shownMember(group, ['canvas', 'signatures'])).toBe('route');
+  });
+
+  it('is undefined when every tab is hidden', () => {
+    expect(shownMember(group, group.members)).toBeUndefined();
   });
 });
 

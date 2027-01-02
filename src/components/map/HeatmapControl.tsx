@@ -1,5 +1,6 @@
 'use client';
 
+import { useId, type Key, type ReactNode } from 'react';
 import { Flame, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -14,14 +15,26 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from '@/components/ui/menu';
+import { pickCamps } from '@/lib/map/dangerHeat';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatColor } from '@/lib/map/heatmap';
-import type { HeatmapKind, MapHeatmap } from '@/types';
+import { pickHuntingTargets } from '@/lib/map/huntingHeat';
+import type {
+  HeatmapKind,
+  MapDanger,
+  MapHeatmap,
+  MapHunting,
+  MapSystemActivity,
+  MapSystemNode,
+  PrimeTimeChoice,
+} from '@/types';
+import { PrimeTimePicker } from './PrimeTimePicker';
 import { useHeatmapStrength } from './useMapHeatmap';
 
 const GROUPS: { label: string; kinds: HeatmapKind[] }[] = [
   { label: 'Scanning', kinds: ['scanNeed'] },
   { label: 'Sites', kinds: ['gas', 'ore'] },
-  { label: 'Activity', kinds: ['kills', 'latestKills'] },
+  { label: 'Activity', kinds: ['kills', 'latestKills', 'iskDestroyed'] },
+  { label: 'PvP', kinds: ['danger', 'hunting', 'primeTime'] },
 ];
 
 const STRENGTH_STEP = 0.05;
@@ -75,11 +88,137 @@ function OpacityItem({
   );
 }
 
-// Sits straight on the map with no panel, so the text carries its own shadow.
-function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void }) {
+const jumpsFrom = (jumps: number, exitName: string) =>
+  jumps === 0 ? 'On this map' : `${jumps} ${jumps === 1 ? 'jump' : 'jumps'} from ${exitName}`;
+
+function KeyNote({ children }: { children: ReactNode }) {
+  return <p className="text-muted-foreground mt-2 text-right text-[11px]">{children}</p>;
+}
+
+/** A short titled list under a key's scale: a name and a number each, over a smaller line. */
+function KeyList({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { key: Key; name: string; value: string; note: string }[];
+}) {
+  const titleId = useId();
+  return (
+    <>
+      {/* Hidden from screen readers, which read it as the list's name instead. */}
+      <p id={titleId} aria-hidden className="mt-2 text-xs font-semibold">
+        {title}
+      </p>
+      <ul aria-labelledby={titleId} className="mt-1 flex flex-col gap-1.5 text-xs">
+        {rows.map(({ key, name, value, note }) => (
+          <li key={key}>
+            <div className="flex justify-between gap-2">
+              <span className="truncate font-medium">{name}</span>{' '}
+              <span className="shrink-0 tabular-nums">{value}</span>
+            </div>{' '}
+            <div className="text-muted-foreground truncate text-[11px]">{note}</div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** What the danger key says under its scale: the map's possible camps, if any. */
+function PossibleCamps({ systems, danger }: { systems: MapSystemNode[]; danger: MapDanger }) {
+  const camps = pickCamps(systems, danger.gangs, danger.nowMs);
+  if (camps.length === 0) return null;
+  return (
+    <KeyList
+      title="Possible camps"
+      rows={camps.map((camp, i) => ({
+        key: i,
+        name: camp.systemName,
+        value: `${camp.pilots} ${camp.pilots === 1 ? 'pilot' : 'pilots'}`,
+        note: `${camp.gate} gate`,
+      }))}
+    />
+  );
+}
+
+/** What the hunting key says under its scale: the map's best targets, or why there are none. */
+function HuntingTargets({
+  systems,
+  hunting,
+}: {
+  systems: MapSystemNode[];
+  hunting: MapHunting | null;
+}) {
+  if (!hunting) return <KeyNote>Loading NPC kills…</KeyNote>;
+  if (!hunting.hour) return <KeyNote>No recent NPC kill data</KeyNote>;
+  // The answer can still hold a system that was just removed from the map.
+  const onMap = new Set(systems.map((s) => s.systemId));
+  const exits = hunting.systems.filter((h) => onMap.has(h.systemId));
+  if (exits.length === 0) return <KeyNote>No k-space systems on this map</KeyNote>;
+  const picks = pickHuntingTargets(systems, exits);
+  return (
+    <>
+      {picks.length === 0 ? (
+        <KeyNote>No NPC kills in lowsec or nullsec nearby</KeyNote>
+      ) : (
+        <KeyList
+          title="Best targets"
+          rows={picks.map((pick) => ({
+            key: pick.systemId,
+            name: pick.systemName,
+            value: `${pick.npcKills.toLocaleString('en-US')} NPC ${pick.npcKills === 1 ? 'kill' : 'kills'}`,
+            note: jumpsFrom(pick.jumps, pick.exitName),
+          }))}
+        />
+      )}
+      <KeyNote>Hourly data from {hunting.hour.slice(11, 16)} EVE</KeyNote>
+    </>
+  );
+}
+
+/** What the prime time key says under its scale: the hour it shows, and how far to trust it. */
+function PrimeTimeDetails({
+  systems,
+  activity,
+  choice,
+}: {
+  systems: MapSystemNode[];
+  activity: MapSystemActivity[] | null;
+  choice: PrimeTimeChoice;
+}) {
+  // The answer can still hold a system that was just removed from the map.
+  const onMap = new Set(systems.map((s) => s.systemId));
+  const rows = activity?.filter((row) => onMap.has(row.systemId)) ?? [];
+  const lacking = rows.filter((row) => row.status !== 'ready').length;
+  return (
+    <>
+      <PrimeTimePicker {...choice} />
+      {!activity && <KeyNote>Loading weekly activity…</KeyNote>}
+      {lacking > 0 && (
+        <p className="mt-2 text-right text-[11px]">
+          Not enough data for {lacking} of {rows.length} {rows.length === 1 ? 'system' : 'systems'}.
+          Unshaded can mean unknown, not quiet.
+        </p>
+      )}
+      <KeyNote>Quiet does not mean safe</KeyNote>
+    </>
+  );
+}
+
+// Floats over the map on a soft backing, which cards still show through faintly.
+function HeatmapKey({
+  kind,
+  onClose,
+  children,
+}: {
+  kind: HeatmapKind;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
   const { label, lowLabel, highLabel } = HEATMAPS[kind];
   return (
-    <div data-slot="heatmap-legend" className="text-foreground w-52 [text-shadow:0_1px_3px_black]">
+    <div data-slot="heatmap-legend" className="text-foreground bg-background/75 mt-2 w-52 rounded-lg shadow-[0_0_8px_8px_color-mix(in_oklab,var(--background)_75%,transparent)] [text-shadow:0_1px_3px_var(--background)]">
       <div className="flex items-center justify-end gap-1">
         <span className="truncate text-sm font-semibold">{label}</span>
         <Button
@@ -104,6 +243,7 @@ function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void 
         <span>{lowLabel}</span>
         <span>{highLabel}</span>
       </div>
+      {children}
     </div>
   );
 }
@@ -112,9 +252,19 @@ function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void 
 export function HeatmapControl({
   value,
   onChange,
+  systems,
+  danger,
+  hunting,
+  primeTime,
+  primeTimeChoice,
 }: {
   value: MapHeatmap;
   onChange: (value: MapHeatmap) => void;
+  systems: MapSystemNode[];
+  danger: MapDanger;
+  hunting: MapHunting | null;
+  primeTime: MapSystemActivity[] | null;
+  primeTimeChoice: PrimeTimeChoice;
 }) {
   const [strength, setStrength] = useHeatmapStrength();
   return (
@@ -166,7 +316,15 @@ export function HeatmapControl({
           )}
         </MenuContent>
       </Menu>
-      {value !== 'off' && <HeatmapKey kind={value} onClose={() => onChange('off')} />}
+      {value !== 'off' && (
+        <HeatmapKey kind={value} onClose={() => onChange('off')}>
+          {value === 'danger' && <PossibleCamps systems={systems} danger={danger} />}
+          {value === 'hunting' && <HuntingTargets systems={systems} hunting={hunting} />}
+          {value === 'primeTime' && (
+            <PrimeTimeDetails systems={systems} activity={primeTime} choice={primeTimeChoice} />
+          )}
+        </HeatmapKey>
+      )}
     </div>
   );
 }

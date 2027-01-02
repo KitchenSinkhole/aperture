@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeKillHeat, computeLatestKillHeat, latestKillHeat } from '@/lib/map/killHeat';
+import {
+  computeIskHeat,
+  computeKillHeat,
+  computeLatestKillHeat,
+  latestKillHeat,
+} from '@/lib/map/killHeat';
 import type { MapSystemNode, RecentMapKill } from '@/types';
 
 const NOW = Date.parse('2026-05-01T12:00:00Z');
@@ -63,5 +68,31 @@ describe('latest kill heat', () => {
   it('drops systems with nothing in six hours', () => {
     expect(latest(kills(4, 361))).toBeUndefined();
     expect(latest(kills(1, 5, 999))).toBeUndefined();
+  });
+});
+
+describe('computeIskHeat', () => {
+  const heatOf = (iskDestroyed: number, systemId = 100) =>
+    computeIskHeat(SYSTEMS, [{ systemId, iskDestroyed }]).get('1');
+
+  it('is weakest up to 10M and strongest from 10B', () => {
+    expect(heatOf(50_000)).toBe(0.25);
+    expect(heatOf(10e6)).toBe(0.25);
+    expect(heatOf(11e6)).toBeGreaterThan(0.25);
+    expect(heatOf(9e9)).toBeLessThan(1);
+    expect(heatOf(10e9)).toBe(1);
+    expect(heatOf(500e9)).toBe(1);
+  });
+
+  it('rises by the same step for every tenfold in between', () => {
+    expect(heatOf(100e6)).toBeCloseTo(0.5);
+    expect(heatOf(10e6 * Math.sqrt(1000))).toBeCloseTo(0.625);
+    expect(heatOf(1e9)).toBeCloseTo(0.75);
+  });
+
+  it('leaves out a system with no valued kill', () => {
+    expect(computeIskHeat(SYSTEMS, []).size).toBe(0);
+    expect(heatOf(0)).toBeUndefined();
+    expect(heatOf(1e9, 999)).toBeUndefined();
   });
 });

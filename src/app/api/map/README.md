@@ -33,7 +33,9 @@ Every route in this tree obeys these invariants:
 | DELETE | `/api/map/[mapId]/signatures/[sigId]` | `deleteSignature` | `signature.delete` |
 | GET | `/api/map/[mapId]/system-search?q=` | `searchSystems` | (read-only) |
 | GET | `/api/map/[mapId]/system-neighbourhood?id=` | `getSystemNeighbourhood` | (read-only) |
-| GET | `/api/map/[mapId]/recent-kills?view=` | `recentMapKills` / `latestMapKills` | (read-only) |
+| GET | `/api/map/[mapId]/recent-kills?view=` | `recentMapKills` / `latestMapKills` / `iskDestroyedOnMap` / `gangsOnMap` | (read-only) |
+| GET | `/api/map/[mapId]/hunting` | `huntingOnMap` | (read-only) |
+| GET | `/api/map/[mapId]/prime-time` | `primeTimeOnMap` | (read-only) |
 | POST | `/api/map/[mapId]/ping` | `pingSystem` | (transient broadcast — see below) |
 
 `[systemId]` = `ap_map_system.id` (the xyflow node id, not the EVE solar-system id).  

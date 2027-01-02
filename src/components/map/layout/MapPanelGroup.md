@@ -33,4 +33,4 @@ A full-height `Card` (`gap-0 py-0`) with a thin header bar and a body. The heade
 ### Depends On
 - `Card` (`@/components/ui/card`), `Button` (`@/components/ui/button`), lucide `GripVertical` / `X`.
 - `@dnd-kit/core` (`useDroppable`), `@dnd-kit/sortable` (`SortableContext`, `useSortable`, `horizontalListSortingStrategy`), `@dnd-kit/utilities` (`CSS`) — tab drag/reorder/merge.
-- `PANELS` (`@/lib/map/layout/panels`) — resolves member titles.
+- `PANELS`, `shownMember` (`@/lib/map/layout/panels`) — resolve member titles and the active member.

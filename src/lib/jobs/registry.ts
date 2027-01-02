@@ -1,4 +1,5 @@
 import type { CronItem, Task, TaskList } from 'graphile-worker';
+import { activityGridRefresh } from './tasks/activityGridRefresh';
 import { activityRollupRefresh } from './tasks/activityRollupRefresh';
 import { autoEol } from './tasks/autoEol';
 import { characterCleanup } from './tasks/characterCleanup';
@@ -70,6 +71,8 @@ const modules: readonly JobModule[] = [
   incursionRefresh,
   // Age-by-kill-time retention reaper for the universe_killmail cache.
   killmailCleanup,
+  // Weekly activity grids from zKillboard for the systems in use.
+  activityGridRefresh,
   // Activity-log materialized-view refresh.
   activityRollupRefresh,
   // pg_partman maintenance (premake + retention).

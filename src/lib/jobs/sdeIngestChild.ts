@@ -8,8 +8,8 @@ import type { IngestResult } from '@/lib/sde/ingest';
  * `runIngest` — own dedicated `pg.Pool`, own event loop — so an SDE ingest
  * never starves the app's WS heartbeats or shares its pool with location-poll.
  * Shared by the `sde-ingest` (on-demand, `override`d to the build the database
- * holds) and `sde-refresh` (cron, `override`d to the newly observed build) job
- * tasks.
+ * holds) and `sde-refresh` (cron, `override`d to the newly observed build, or
+ * to the one held while its stargates have no positions) job tasks.
  */
 
 /** One connection is pinned for the run's advisory lock; the rest serve the ingest, which issues one statement at a time. */

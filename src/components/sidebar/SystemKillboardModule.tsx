@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import type { MapSystemNode } from '@/lib/map/loadMap';
 import type { KillboardKill } from '@/lib/map/killboard';
 import { formatAgoFromMs } from '@/lib/map/relativeTime';
+import type { MapSystemActivity } from '@/types';
+import { ActivityWeek } from './ActivityWeek';
 
-// Recent-kills feed for the selected system. Fetches the zkb-backed
+// The selected system's usual week, above its recent-kills feed. Fetches the zkb-backed
 // /api/system/[id]/killboard on selection, with a manual refresh. Works for all
 // systems including wormholes (zKillboard tracks J-space kills). Kills live in
 // local state keyed by killmailId so the live killstream can prepend
@@ -33,7 +35,13 @@ function formatIsk(value: number | null): string {
   return `${Math.round(value)}`;
 }
 
-export function SystemKillboardModule({ system }: { system: MapSystemNode | null }) {
+export function SystemKillboardModule({
+  system,
+  activity,
+}: {
+  system: MapSystemNode | null;
+  activity: MapSystemActivity | null;
+}) {
   const [kills, setKills] = useState<KillboardKill[]>([]);
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +128,8 @@ export function SystemKillboardModule({ system }: { system: MapSystemNode | null
           ) : null}
         </CardAction>
       </CardHeader>
-      <CardContent className="text-xs">
+      <CardContent className="flex flex-col gap-3 text-xs">
+        {system && <ActivityWeek activity={activity} />}
         {!system ? (
           <p className="text-muted-foreground">Select a system to see recent kills.</p>
         ) : status === 'error' ? (

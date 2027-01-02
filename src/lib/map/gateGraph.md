@@ -26,8 +26,8 @@ Pure: builds a bidirectional adjacency map (system id → neighbor system ids) f
 
 ---
 
-### bfs(adjacency: Map<number, number[]>, source: number): Map<number, number>
-Breadth-first search yielding gate-jump distance from `source` to every reachable system. Distance to `source` is 0; unreachable systems are absent from the map. Zarzakh is reached but never expanded unless it is `source`.
+### bfs(adjacency: Map<number, number[]>, source: number, maxJumps?: number): Map<number, number>
+Breadth-first search yielding gate-jump distance from `source` to every system reachable within `maxJumps` (default: no limit). Distance to `source` is 0; systems out of reach are absent from the map. Zarzakh is reached but never expanded unless it is `source`.
 
 ### Notes
 - **No `import 'server-only'`.** Used by both server components (via `route.ts`, which carries the guard) and job code under plain Node (`hubProximity.ts`, called from the SDE ingest job). Same precedent as `systemNode.ts`.

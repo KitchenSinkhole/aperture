@@ -23,7 +23,11 @@ const SYSTEMS = {
   30000002: { constellationID: 2000, regionID: 1000, name: 'Bravo', securityStatus: 0.9 },
 };
 const STARGATES = {
-  40000001: { solarSystemID: 30000001, destination: { solarSystemID: 30000002 } },
+  40000001: {
+    solarSystemID: 30000001,
+    destination: { solarSystemID: 30000002 },
+    position: { x: 1.5, y: -2, z: 3e12 },
+  },
   40000002: { solarSystemID: 30000002, destination: { solarSystemID: 30000001 } },
 };
 
@@ -88,6 +92,14 @@ describe('parseSdeArchive', () => {
     // CCP's QA test hole (3003) is a group-988 type row but not a WH code.
     expect(parsed.wormholeCodeEntries).toEqual([{ code: 'A001', typeId: 3002 }]);
     expect(parsed.systemNameToId.get('Alpha')).toBe(30000001);
+  });
+
+  it('keeps the position of each stargate, and null for one without', async () => {
+    const parsed = await parseSdeArchive(await buildArchive());
+    expect(parsed.stargateEdges).toEqual([
+      { fromSystemId: 30000001, toSystemId: 30000002, x: 1.5, y: -2, z: 3e12 },
+      { fromSystemId: 30000002, toSystemId: 30000001, x: null, y: null, z: null },
+    ]);
   });
 
   it('throws SdeFormatError naming the file on a malformed (invalid JSON) line', async () => {

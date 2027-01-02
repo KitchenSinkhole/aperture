@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { PANELS } from '@/lib/map/layout/panels';
+import { PANELS, shownMember } from '@/lib/map/layout/panels';
 import { cn } from '@/lib/utils';
 import type { PanelGroup, PanelId } from '@/types';
 
@@ -108,8 +108,8 @@ export function MapPanelGroup({
   const { setNodeRef: setDroppableRef, isOver, active } = useDroppable({
     id: `grp:${group.id}`,
   });
-  if (visibleMembers.length === 0) return null;
-  const activeMember = visibleMembers.includes(group.active) ? group.active : visibleMembers[0]!;
+  const activeMember = shownMember(group, hidden);
+  if (!activeMember) return null;
   const isSingle = visibleMembers.length === 1;
   // Highlight the header as a merge target only when a foreign tab hovers it.
   const isMergeTarget = isOver && active != null && !visibleMembers.includes(active.id as PanelId);

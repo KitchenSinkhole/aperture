@@ -210,6 +210,12 @@ export function migrateLayout(config: StoredMapLayout): MapLayoutConfig {
   return { ...config, version: LAYOUT_CONFIG_VERSION, groups };
 }
 
+/** The member whose body a group shows: its active tab, or the first visible one when that is hidden. */
+export function shownMember(group: PanelGroup, hidden: PanelId[]): PanelId | undefined {
+  const visible = group.members.filter((m) => !hidden.includes(m));
+  return visible.includes(group.active) ? group.active : visible[0];
+}
+
 /**
  * Remove a panel from the group model in every breakpoint. The panel leaves its
  * group's tab strip; if it was the active tab a sibling takes over, if it was the

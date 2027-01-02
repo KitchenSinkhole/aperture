@@ -78,16 +78,16 @@ Migrations run on every `up` and are idempotent.
 
 #### Static data (SDE)
 
-Migrations create the `universe_*` tables but leave them empty. **The SDE ingest is never run
-automatically**, not on the first deploy and not on an upgrade.
+Migrations create the `universe_*` tables but leave them empty. **Migrating never runs the SDE
+ingest**, not on the first deploy and not on an upgrade.
 
 **First deploy.** Open `/setup`, unlock with `SETUP_PASSWORD`, and run **Re-ingest current
 build**. That populates `universe_*` from the pinned bootstrap build and takes several minutes;
 `ap_job_run` shows progress. From a shell on the host, `pnpm sde:bootstrap` does the same thing.
 
-Use that card, not **Refresh to latest**, for the first ingest. Refresh only acts when FC's
-latest build is newer than the one this database records, so if the two happen to match it
-decides there is nothing to do and leaves the tables empty.
+Use that card, not **Refresh to latest**, for the first ingest. On empty tables Refresh only acts
+when FC's latest build is newer than the one this database records, so if the two happen to match
+it decides there is nothing to do and leaves the tables empty.
 
 **After that it keeps itself current.** The `sde-refresh` job runs daily at 12:15 UTC, compares
 FC's published build against `ap_sde_state`, and ingests a newer one when it appears. A build
@@ -100,9 +100,16 @@ demand.
 after the deploy. `ap_sde_state` records which build the database holds, and a database populated
 before that table existed carries no record of its build, so the first refresh check seeds it
 from the pinned build without being able to verify that claim. Until something is actually
-ingested, the recorded build is a guess: if FC's latest matches the pin at that moment, the
-check reports current and no banner appears while the data on disk is genuinely older. One
-manual ingest replaces the guess with the truth, and every later upgrade is fine.
+ingested, the recorded build is a guess: if FC's latest matches the pin at that moment, no banner
+appears while the data on disk is genuinely older, until the refresh loads the missing stargate
+positions as described next. One manual ingest replaces the guess with the truth, and every later
+upgrade is fine.
+
+**Upgrading past the stargate positions** (migration 0082). The Danger heatmap labels a gang as a
+camp only near a stargate, so no label shows until an ingest has loaded the gates' positions. The
+next daily refresh does that by itself, even when the build has not changed. To have it at once,
+run **Re-ingest current build** after the deploy. A reload that fails is tried again by
+the next refresh and shows in `/setup`, not in the banner.
 
 If you reach for `pnpm sde:bootstrap` instead and it fails saying the build is older than the one
 the database holds, that is the downgrade gate doing its job: the refresh has already moved past
