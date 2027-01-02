@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import StreamZip from 'node-stream-zip';
 import { parse as parseCsv } from 'csv-parse/sync';
-import { and, eq, ne, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { apertureConfig } from '../../../aperture.config';
 import { db, pool } from '@/db/client';
@@ -537,7 +537,13 @@ async function parseSystems(open: SdeEntryOpener, whClassByConstellation: Map<nu
 
 async function parseStargateEdges(open: SdeEntryOpener, systemIds: Set<number>) {
   const seen = new Set<string>();
-  const rows: { fromSystemId: number; toSystemId: number }[] = [];
+  const rows: {
+    fromSystemId: number;
+    toSystemId: number;
+    x: number | null;
+    y: number | null;
+    z: number | null;
+  }[] = [];
   await decodeJsonlEntries(
     'mapStargates.jsonl',
     await open('mapStargates.jsonl'),
@@ -550,7 +556,13 @@ async function parseStargateEdges(open: SdeEntryOpener, systemIds: Set<number>) 
       const key = `${from}-${to}`;
       if (seen.has(key)) return;
       seen.add(key);
-      rows.push({ fromSystemId: from, toSystemId: to });
+      rows.push({
+        fromSystemId: from,
+        toSystemId: to,
+        x: gate.position?.x ?? null,
+        y: gate.position?.y ?? null,
+        z: gate.position?.z ?? null,
+      });
     },
   );
   return rows;
@@ -968,10 +980,33 @@ async function writeSystems(rows: ParsedSde['systems']) {
   }
 }
 
+/** Leaves the positions to `placeStargates`. */
 async function writeStargateEdges(rows: ParsedSde['stargateEdges']) {
   for (const c of chunk(rows)) {
-    await db.insert(universeStargateEdge).values(c).onConflictDoNothing();
+    await db
+      .insert(universeStargateEdge)
+      .values(c.map(({ fromSystemId, toSystemId }) => ({ fromSystemId, toSystemId })))
+      .onConflictDoNothing();
   }
+}
+
+/**
+ * Gives every gate its position, all or none. It has to follow every other write
+ * of an ingest: `stargatesLackPositions` takes a single position for proof that
+ * the run which wrote it got this far.
+ */
+async function placeStargates(rows: ParsedSde['stargateEdges']) {
+  await db.transaction(async (tx) => {
+    for (const c of chunk(rows)) {
+      await tx
+        .insert(universeStargateEdge)
+        .values(c)
+        .onConflictDoUpdate({
+          target: [universeStargateEdge.fromSystemId, universeStargateEdge.toSystemId],
+          set: excluded(universeStargateEdge, ['x', 'y', 'z']),
+        });
+    }
+  });
 }
 
 /** Reseeds authoritatively (full delete then insert) inside one transaction — the table is fully derived from the CSV, and an untransacted delete-then-fail would leave it empty. */
@@ -1361,6 +1396,17 @@ export async function recordSdeFailure(reason: string): Promise<void> {
     });
 }
 
+/**
+ * Whether this database has stargates but no position for any, because it loaded
+ * them before it kept positions and has not finished an ingest since.
+ */
+export async function stargatesLackPositions(executor: Pick<typeof db, 'select'> = db): Promise<boolean> {
+  const [gates] = await executor
+    .select({ all: count(), placed: count(universeStargateEdge.x) })
+    .from(universeStargateEdge);
+  return gates!.all > 0 && gates!.placed === 0;
+}
+
 /** Records a successful full ingest onto the `ap_sde_state` singleton row. */
 async function recordSdeIngestSuccess(
   build: number,
@@ -1428,15 +1474,18 @@ export async function runCsvIngest(): Promise<IngestResult> {
 
 /**
  * Parses `build`, writes it, and stages its key set for deletion sync —
- * everything that needs the parsed row arrays resident. Returns only
- * primitives, so `parsed`/`csv` (the whole-build row arrays) become garbage
- * the moment this returns, rather than staying live for the rest of the
- * ingest.
+ * everything that needs the whole build's row arrays resident. Returns only
+ * the stargates besides primitives, so `parsed`/`csv` become garbage the moment
+ * this returns, rather than staying live for the rest of the ingest.
  */
 async function parseWriteAndStage(
   build: number,
   runId: string,
-): Promise<{ counts: Record<string, number>; uncatalogedWormholeCodes: string[] }> {
+): Promise<{
+  counts: Record<string, number>;
+  uncatalogedWormholeCodes: string[];
+  stargateEdges: ParsedSde['stargateEdges'];
+}> {
   const parsed = await loadSdeBuild(build);
 
   console.log('Parsing vendored CSVs ...');
@@ -1492,7 +1541,7 @@ async function parseWriteAndStage(
     .filter((code) => !catalogedCodes.has(code))
     .sort();
 
-  return { counts, uncatalogedWormholeCodes };
+  return { counts, uncatalogedWormholeCodes, stargateEdges: parsed.stargateEdges };
 }
 
 /**
@@ -1566,7 +1615,10 @@ export async function runIngest(override?: { build: number; releaseDate: string 
     try {
       await assertNotADowngrade(build);
 
-      const { counts, uncatalogedWormholeCodes } = await parseWriteAndStage(build, runId);
+      const { counts, uncatalogedWormholeCodes, stargateEdges } = await parseWriteAndStage(
+        build,
+        runId,
+      );
 
       console.log('Syncing deletions against the new build ...');
       const deletion = await syncSdeDeletions(runId);
@@ -1582,6 +1634,9 @@ export async function runIngest(override?: { build: number; releaseDate: string 
       console.log('Computing trade-hub proximity ...');
       counts.hubProximity = await computeHubProximity();
       counts.uncatalogedWormholes = uncatalogedWormholeCodes.length;
+
+      console.log('Placing stargates ...');
+      await placeStargates(stargateEdges);
 
       await recordSdeIngestSuccess(build, releaseDate, deletion.retained, uncatalogedWormholeCodes);
       await evictSupersededSdeZips(build);

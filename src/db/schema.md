@@ -15,7 +15,7 @@ Row types are inferred and re-exported from `src/types/index.ts`.
 | `universeRegion` | `universe_region` | `id` int PK, `name`, `description` |
 | `universeConstellation` | `universe_constellation` | `id` int PK, `region_id` → region **CASCADE**, `name`, `x`/`y`/`z` double |
 | `universeSystem` | `universe_system` | `id` int PK, `constellation_id` → constellation **CASCADE**, `name`, `security` (label `H`/`L`/`0.0`/`C1`–`C6`/`P`/`A`), `true_sec` double, `security_status` double, `security_class`, `effect`, `x`/`y`/`z` double |
-| `universeStargateEdge` | `universe_stargate_edge` | `from_system_id` → system **CASCADE**, `to_system_id` → system **CASCADE**, PK `(from,to)`, index on `to_system_id` |
+| `universeStargateEdge` | `universe_stargate_edge` | `from_system_id` → system **CASCADE**, `to_system_id` → system **CASCADE**, PK `(from,to)`, `x`/`y`/`z` double (the gate's place in `from`), index on `to_system_id` |
 
 ## `universe/items.ts`
 

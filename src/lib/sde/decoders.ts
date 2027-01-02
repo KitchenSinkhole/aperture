@@ -98,6 +98,7 @@ export const sdeStargateSchema = z
   .object({
     solarSystemID: z.number().int(),
     destination: z.object({ solarSystemID: z.number().int() }).loose().optional(),
+    position: z.object({ x: z.number(), y: z.number(), z: z.number() }).loose().optional(),
   })
   .loose();
 

@@ -215,7 +215,8 @@ export async function setupRunSdeIngest(): Promise<ActionResult<EnqueueResult>> 
 /**
  * Enqueue the `sde-refresh` graphile-worker job — the daily self-refresh path,
  * run now. Checks CCP's latest manifest and ingests it when it is newer than
- * the build the database holds; a no-op when already current.
+ * the build the database holds; a no-op when already current, unless the
+ * stargates were loaded without positions.
  */
 export async function setupRunSdeRefresh(): Promise<ActionResult<EnqueueResult>> {
   const gated = await gate();

@@ -9,6 +9,7 @@
 
 ### Cases
 - `parseSdeArchive` parses the minimal valid archive into the expected rows, sets, and derived maps.
+- A stargate's position is kept, and is null for a gate without one.
 - A malformed line (invalid JSON) rejects with `SdeFormatError` naming the file.
 - A line that isn't a JSON object (a top-level list) rejects with `SdeFormatError` naming the file.
 - A line with no `_key` rejects with `SdeFormatError` naming the file.

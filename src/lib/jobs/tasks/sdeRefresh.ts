@@ -1,15 +1,22 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { apSdeState } from '@/db/schema';
-import { fetchLatestSdeManifest, recordSdeFailure, SDE_BUILD, SDE_RELEASE_DATE } from '@/lib/sde/ingest';
+import {
+  fetchLatestSdeManifest,
+  recordSdeFailure,
+  SDE_BUILD,
+  SDE_RELEASE_DATE,
+  stargatesLackPositions,
+} from '@/lib/sde/ingest';
 import { SDE_QUEUE } from '../queues';
-import { runSdeIngestChild } from '../sdeIngestChild';
+import { runSdeIngestChild, type SdeIngestOverride } from '../sdeIngestChild';
 import { withInstrumentation } from '../withInstrumentation';
 import type { JobModule } from '../registry';
 
 /**
  * Daily cron: checks CCP's `latest.jsonl` manifest against `ap_sde_state`,
- * and when a newer build has been published, ingests it through the Stage 2
+ * and when a newer build has been published, or the current one was loaded
+ * without stargate positions, ingests it through the Stage 2
  * child-process wrapper (same isolation as the on-demand `sde-ingest` task).
  * A failed gate (`SdeFormatError`/`SdeGateError` inside the child) never
  * reaches this handler as a partial write — `runIngest` writes nothing until
@@ -23,14 +30,19 @@ import type { JobModule } from '../registry';
 const NAME = 'sde-refresh';
 
 /** Row-existence fallback for a deployment upgrading in place without a prior `ap_sde_state` write. */
-async function ensureStateRow(): Promise<{ currentBuild: number }> {
-  const [row] = await db.select({ currentBuild: apSdeState.currentBuild }).from(apSdeState).where(eq(apSdeState.id, 1));
-  if (row?.currentBuild != null) return { currentBuild: row.currentBuild };
+async function ensureStateRow(): Promise<SdeIngestOverride> {
+  const [row] = await db
+    .select({ build: apSdeState.currentBuild, releaseDate: apSdeState.currentReleaseDate })
+    .from(apSdeState)
+    .where(eq(apSdeState.id, 1));
+  if (row?.build != null) {
+    return { build: row.build, releaseDate: row.releaseDate ?? SDE_RELEASE_DATE };
+  }
   await db
     .insert(apSdeState)
     .values({ id: 1, currentBuild: SDE_BUILD, currentReleaseDate: SDE_RELEASE_DATE })
     .onConflictDoNothing();
-  return { currentBuild: SDE_BUILD };
+  return { build: SDE_BUILD, releaseDate: SDE_RELEASE_DATE };
 }
 
 interface RefreshResult {
@@ -41,7 +53,8 @@ interface RefreshResult {
 }
 
 async function refresh(): Promise<RefreshResult> {
-  const { currentBuild } = await ensureStateRow();
+  const current = await ensureStateRow();
+  const currentBuild = current.build;
 
   let manifest: { build: number; releaseDate: string };
   try {
@@ -54,6 +67,9 @@ async function refresh(): Promise<RefreshResult> {
   }
 
   const behind = manifest.build > currentBuild;
+  // Just after an upgrade the build is current but was loaded without gate
+  // positions, and FC's next one can be weeks away.
+  const target = behind ? manifest : (await stargatesLackPositions()) ? current : null;
   await db
     .update(apSdeState)
     .set({
@@ -67,18 +83,18 @@ async function refresh(): Promise<RefreshResult> {
       // A converged check is the only thing that retires a failure on a healthy
       // deployment: the steady state ingests nothing, so `recordSdeIngestSuccess`
       // never runs and a transient blip would otherwise stand in `/setup` forever
-      // and accumulate into a counter that is no longer consecutive. While
-      // behind, the ingest that follows owns the outcome, so leave it alone.
-      ...(behind ? {} : { failedAt: null, failureReason: null, consecutiveFailures: 0 }),
+      // and accumulate into a counter that is no longer consecutive. When an
+      // ingest follows, it owns the outcome, so leave it alone.
+      ...(target ? {} : { failedAt: null, failureReason: null, consecutiveFailures: 0 }),
     })
     .where(eq(apSdeState.id, 1));
 
-  if (!behind) {
+  if (!target) {
     return { latestBuild: manifest.build, currentBuild, refreshed: false };
   }
 
   try {
-    const result = await runSdeIngestChild({ build: manifest.build, releaseDate: manifest.releaseDate });
+    const result = await runSdeIngestChild({ build: target.build, releaseDate: target.releaseDate });
     return { latestBuild: manifest.build, currentBuild, refreshed: true, counts: result.counts };
   } catch (err) {
     await recordSdeFailure(err instanceof Error ? err.message : String(err));

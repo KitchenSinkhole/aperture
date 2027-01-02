@@ -4,12 +4,12 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq, sql } from 'drizzle-orm';
 import type { JobHelpers } from 'graphile-worker';
 import { db, pool } from '@/db/client';
-import { apJobRun, apSdeState } from '@/db/schema';
+import { apJobRun, apSdeState, universeStargateEdge } from '@/db/schema';
 import type { ApSdeState } from '@/types';
 
 vi.mock('@/lib/sde/ingest', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/sde/ingest')>();
-  return { ...actual, fetchLatestSdeManifest: vi.fn() };
+  return { ...actual, fetchLatestSdeManifest: vi.fn(), stargatesLackPositions: vi.fn() };
 });
 
 vi.mock('@/lib/jobs/sdeIngestChild', async (importOriginal) => {
@@ -17,7 +17,12 @@ vi.mock('@/lib/jobs/sdeIngestChild', async (importOriginal) => {
   return { ...actual, runSdeIngestChild: vi.fn() };
 });
 
-import { fetchLatestSdeManifest, SDE_BUILD, SDE_RELEASE_DATE } from '@/lib/sde/ingest';
+import {
+  fetchLatestSdeManifest,
+  SDE_BUILD,
+  SDE_RELEASE_DATE,
+  stargatesLackPositions,
+} from '@/lib/sde/ingest';
 import { runSdeIngestChild } from '@/lib/jobs/sdeIngestChild';
 import { sdeRefresh } from '@/lib/jobs/tasks/sdeRefresh';
 
@@ -26,6 +31,7 @@ const FAKE_HELPERS = {} as unknown as JobHelpers;
 
 const mockedManifest = vi.mocked(fetchLatestSdeManifest);
 const mockedChild = vi.mocked(runSdeIngestChild);
+const mockedLackPositions = vi.mocked(stargatesLackPositions);
 
 describe.skipIf(!run)('sde-refresh (real Postgres)', () => {
   let snapshot: ApSdeState | undefined;
@@ -46,6 +52,7 @@ describe.skipIf(!run)('sde-refresh (real Postgres)', () => {
   beforeEach(() => {
     mockedManifest.mockReset();
     mockedChild.mockReset();
+    mockedLackPositions.mockReset().mockResolvedValue(false);
   });
 
   afterEach(async () => {
@@ -93,6 +100,56 @@ describe.skipIf(!run)('sde-refresh (real Postgres)', () => {
       latestBuild: 200,
       failedAt: null,
       consecutiveFailures: 0,
+    });
+  });
+
+  it('loads an unchanged build again while no stargate has a position', async () => {
+    await seedState({
+      currentBuild: 100,
+      currentReleaseDate: '2026-01-01',
+      failedAt: new Date('2026-01-02T00:00:00Z'),
+      failureReason: 'fetch failed',
+      consecutiveFailures: 3,
+    });
+    mockedManifest.mockResolvedValue({ build: 100, releaseDate: '2026-01-01' });
+    mockedLackPositions.mockResolvedValue(true);
+    mockedChild.mockRejectedValue(new Error('child died'));
+
+    await expect(sdeRefresh.run(null, FAKE_HELPERS)).rejects.toThrow('child died');
+
+    expect(mockedChild).toHaveBeenCalledWith({ build: 100, releaseDate: '2026-01-01' });
+    expect(await readState()).toMatchObject({ behindSince: null, consecutiveFailures: 4 });
+  });
+
+  it('takes the newer build when there is one, whatever the positions', async () => {
+    await seedState({ currentBuild: 100, currentReleaseDate: '2026-01-01' });
+    mockedManifest.mockResolvedValue({ build: 200, releaseDate: '2026-02-01' });
+    mockedLackPositions.mockResolvedValue(true);
+    mockedChild.mockResolvedValue({ build: 200, counts: { systems: 1 } });
+
+    await sdeRefresh.run(null, FAKE_HELPERS);
+
+    expect(mockedChild).toHaveBeenCalledExactlyOnceWith({ build: 200, releaseDate: '2026-02-01' });
+  });
+
+  it('asks for positions only when there are stargates and none has one', async () => {
+    const { stargatesLackPositions: lackPositions } =
+      await vi.importActual<typeof import('@/lib/sde/ingest')>('@/lib/sde/ingest');
+    await db.transaction(async (tx) => {
+      // Hides the real table from this transaction, whose rows others are using.
+      await tx.execute(sql`
+        CREATE TEMP TABLE universe_stargate_edge (LIKE public.universe_stargate_edge) ON COMMIT DROP`);
+      expect(await lackPositions(tx)).toBe(false);
+      await tx.insert(universeStargateEdge).values([
+        { fromSystemId: 1, toSystemId: 2 },
+        { fromSystemId: 2, toSystemId: 1 },
+      ]);
+      expect(await lackPositions(tx)).toBe(true);
+      await tx
+        .update(universeStargateEdge)
+        .set({ x: 1, y: 2, z: 3 })
+        .where(eq(universeStargateEdge.fromSystemId, 1));
+      expect(await lackPositions(tx)).toBe(false);
     });
   });
 
