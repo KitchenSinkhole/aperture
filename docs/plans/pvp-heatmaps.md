@@ -27,7 +27,7 @@ The issue that started this, #327 (gas and ore by ISK value), is **not** part of
 
 ## Stage 1 — ISK destroyed
 **Mode:** Execute
-**Status:** done — f77de9c0
+**Status:** done — 5250d071
 **Goal:** The map can shade systems by ISK destroyed in the last 24 hours.
 **References:** `src/lib/map/killHeat.md`, `src/lib/map/recentKills.md`, `src/components/map/useRecentKills.md`, `src/app/api/map/[mapId]/recent-kills/route.md`, `src/db/schema/universe/killmail.md`
 **Touches:** `src/types/index.ts` (`HeatmapKind`, `MapKillView`, the per-system value row), `src/lib/map/recentKills.ts` (sum of `total_value` per visible system, in SQL), `src/lib/map/killHeat.ts`, `src/lib/map/heatmap.ts`, `src/app/api/map/[mapId]/recent-kills/route.ts` (`view=value`), `src/components/map/useRecentKills.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx` (+ companions)
@@ -36,7 +36,7 @@ The hook and the layer are written for two kill views that share one row shape. 
 
 ## Stage 2 — Gangs behind recent kills
 **Mode:** Execute
-**Status:** done — 17c4d180
+**Status:** done — 42058bef
 **Goal:** The server can report the gangs active in a map's systems.
 **References:** `src/lib/map/recentKills.md`, `src/app/api/map/[mapId]/recent-kills/route.md`, `src/lib/esi/decoders/killmail.md`, `src/lib/session.md`
 **Touches:** new `src/lib/map/gangs.ts` (+ `.md`; pure: kills with attackers in, `{ systemId, pilots, kills, firstAt, lastAt }` per gang out), `src/lib/map/recentKills.ts`, `src/app/api/map/[mapId]/recent-kills/route.ts` (`view=gangs`), `src/types/index.ts` (+ companions), tests
@@ -45,7 +45,7 @@ Kills of the last two hours count. The cached killmail body holds attackers as u
 
 ## Stage 3 — Danger on the map
 **Mode:** Execute
-**Status:** done — a3e25b17
+**Status:** done — 73035bf3
 **Goal:** The Danger heatmap shows where gangs are, with a mark on a possible camp.
 **References:** `src/lib/map/gangs.md`, `src/lib/map/killHeat.md`, `src/components/map/useRecentKills.md`
 **Touches:** new `src/lib/map/dangerHeat.ts` (+ `.md`; heat and the camp rule, both against a given `nowMs`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/types/index.ts` (+ companions), tests
@@ -54,7 +54,7 @@ The camp mark is a small label by the system reading "Possible camp", with the n
 
 ## Stage 4 — Hunting scores
 **Mode:** Execute
-**Status:** done — 101cccb4
+**Status:** done — b3aadcb2
 **Goal:** The server can score the k-space systems of a map by huntable activity nearby.
 **References:** `src/lib/map/gateGraph.md`, `src/lib/map/stats.md`, `src/lib/jobs/tasks/systemStatsRefresh.md`, `src/lib/userApi/cache.md` (in-process cache precedent)
 **Touches:** new `src/lib/map/hunting.ts` (+ `.md`), new `src/app/api/map/[mapId]/hunting/route.ts` (+ `.md`, gated by `requireMapView`), `src/types/index.ts`, tests
@@ -63,7 +63,7 @@ The answer holds, per k-space system on the map, its score and its best nearby t
 
 ## Stage 5 — Hunting grounds on the map
 **Mode:** Execute
-**Status:** done — 78bf9325
+**Status:** done — 79b5b8b9
 **Goal:** The Hunting grounds heatmap shows which exits to roam from, and names the best targets.
 **References:** `src/lib/map/hunting.md`, `src/app/api/map/[mapId]/hunting/route.md`, `src/components/map/useRecentKills.md` (fetching precedent)
 **Touches:** new `src/lib/map/huntingHeat.ts` (+ `.md`), new `src/components/map/useHunting.ts` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx` (+ companions), tests
@@ -75,7 +75,7 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 
 ## Stage 6 — Store zKillboard's weekly activity
 **Mode:** Execute
-**Status:** done — 06cd604e
+**Status:** done — 84decba8
 **Goal:** A system's or corporation's weekly activity grid can be fetched, decoded and stored.
 **References:** `src/lib/integrations/zkb.md`, `src/db/schema/universe/killmail.md`; see "zKillboard activity format" in Notes
 **Touches:** new `src/db/schema/universe/activity_grid.ts` (+ `.md`) and the schema index, migration via `pnpm db:generate` plus a hand-written `.rollback.sql`, `src/lib/integrations/zkb.ts` (+ `.md`), new `src/lib/map/activityGrid.ts` (+ `.md`; the grid type and its pure helpers), tests
@@ -84,7 +84,7 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 
 ## Stage 7 — Keep the grids fresh
 **Mode:** Execute
-**Status:** done — ebdc36ce
+**Status:** done — 16cbd0a7
 **Goal:** A background job keeps the grids of every system in use up to date, gently.
 **References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`, `src/lib/integrations/zkb.md`, `src/db/schema/universe/activity_grid.md`; memory: modules the job runner reaches must not import `server-only`
 **Touches:** new `src/lib/jobs/tasks/activityGridRefresh.ts` (+ `.md`), `src/lib/jobs/registry.ts`, `aperture.config.ts` (+ companions), a DB test
@@ -93,7 +93,7 @@ In use means: visible systems on maps that are not deleted, and the owner corpor
 
 ## Stage 8 — Prime time scores
 **Mode:** Execute
-**Status:** done — ef19e8cb
+**Status:** done — 941e4f0d
 **Goal:** A viewer can get the weekly activity of each system on a map, from the right source.
 **References:** `src/lib/map/activityGrid.md`, `src/db/schema/universe/activity_grid.md`, `src/lib/structures/read.md`, `src/lib/structures/guard.md`
 **Touches:** new `src/lib/map/primeTime.ts` (+ `.md`; server read), new `src/lib/map/primeTimeHeat.ts` (+ `.md`; pure: smoothing, heat for a weekday and hour, busiest hours), new `src/app/api/map/[mapId]/prime-time/route.ts` (+ `.md`), `src/types/index.ts`, tests
@@ -102,7 +102,7 @@ Per system the answer holds the grid, its source (the system, or corporations by
 
 ## Stage 9 — Prime time on the map
 **Mode:** Execute
-**Status:** done — dc862167
+**Status:** done — 97df99d5
 **Goal:** The Prime time heatmap shows what is usually active now, or at a chosen weekday and hour.
 **References:** `src/lib/map/primeTimeHeat.md`, `src/app/api/map/[mapId]/prime-time/route.md`
 **Touches:** new `src/components/map/usePrimeTime.ts` (+ `.md`), new `src/components/map/PrimeTimePicker.tsx` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx`, `src/types/index.ts` (`HeatmapKind`) (+ companions), tests
@@ -113,7 +113,7 @@ Count the systems without data by `status`: every row that is not `ready`. Do no
 
 ## Stage 10 — A system's week in the killboard panel
 **Mode:** Execute
-**Status:** done — 5cdacfa0
+**Status:** done — b667ebd7
 **Goal:** The System Killboard panel shows the selected system's usual week.
 **References:** `src/components/sidebar/SystemKillboardModule.md`, `src/lib/map/primeTimeHeat.md`, `src/components/map/usePrimeTime.md`
 **Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/usePrimeTime.ts` (+ `.md`), tests
