@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeDisconnected, computeSubchain, hopsFromHome, neighborsOf } from '@/lib/map/subchainGraph';
+import {
+  computeDisconnected,
+  computeRollOff,
+  computeSubchain,
+  hopsFromHome,
+  neighborsOf,
+} from '@/lib/map/subchainGraph';
 
 /** Helper: build the system + connection refs from a compact edge list. */
 function graph(edges: Array<[string, string]>) {
@@ -153,6 +159,129 @@ describe('computeDisconnected', () => {
       ['X', 'Y'],
     ]);
     expect(computeDisconnected({ ...g, homeId: 'Home' }).has('Home')).toBe(false);
+  });
+});
+
+describe('computeRollOff', () => {
+  /** Like `graph`, with each edge's id written `source-target`; `rolling` lists the ids being rolled. */
+  function rollGraph(edges: Array<[string, string]>, rolling: string[]) {
+    const g = graph(edges);
+    return {
+      systems: g.systems,
+      connections: g.connections.map((c) => {
+        const id = `${c.source}-${c.target}`;
+        return { ...c, id, isRolling: rolling.includes(id) };
+      }),
+    };
+  }
+  const single = (out: ReturnType<typeof computeRollOff>, id: string) =>
+    sorted(out.byConnection.get(id)!);
+
+  it('returns the branch behind a rolling hole, leaving the Home side', () => {
+    const g = rollGraph(
+      [
+        ['Home', 'R'],
+        ['R', 'N'],
+        ['N', 'A'],
+        ['Home', 'B'],
+      ],
+      ['R-N'],
+    );
+    const out = computeRollOff({ ...g, homeId: 'Home' });
+    expect(sorted(out.cutOff)).toEqual(['A', 'N']);
+    expect([...out.byConnection.keys()]).toEqual(['R-N']);
+    expect(single(out, 'R-N')).toEqual(['A', 'N']);
+  });
+
+  it('works when the hole was mapped from the far side towards Home', () => {
+    const g = rollGraph([['N', 'Home']], ['N-Home']);
+    expect(sorted(computeRollOff({ ...g, homeId: 'Home' }).cutOff)).toEqual(['N']);
+  });
+
+  it('returns nothing when a loop leaves another way home', () => {
+    const g = rollGraph(
+      [
+        ['Home', 'A'],
+        ['A', 'B'],
+        ['B', 'Home'],
+      ],
+      ['Home-A'],
+    );
+    const out = computeRollOff({ ...g, homeId: 'Home' });
+    expect(out.cutOff.size).toBe(0);
+    expect(single(out, 'Home-A')).toEqual([]);
+  });
+
+  it('counts a second, non-rolling hole between the same systems as a way home', () => {
+    const systems = [{ id: 'Home' }, { id: 'A' }];
+    const connections = [
+      { id: '1', source: 'Home', target: 'A', isRolling: true },
+      { id: '2', source: 'Home', target: 'A', isRolling: false },
+    ];
+    const out = computeRollOff({ systems, connections, homeId: 'Home' });
+    expect(out.cutOff.size).toBe(0);
+    expect(single(out, '1')).toEqual([]);
+  });
+
+  it('cuts a loop off when both of its sides are rolling, though neither does alone', () => {
+    const g = rollGraph(
+      [
+        ['Home', 'A'],
+        ['A', 'B'],
+        ['B', 'Home'],
+      ],
+      ['Home-A', 'B-Home'],
+    );
+    const out = computeRollOff({ ...g, homeId: 'Home' });
+    expect(sorted(out.cutOff)).toEqual(['A', 'B']);
+    expect(single(out, 'Home-A')).toEqual([]);
+    expect(single(out, 'B-Home')).toEqual([]);
+  });
+
+  it('gives a rolling hole beyond another one only its own far side', () => {
+    const g = rollGraph(
+      [
+        ['Home', 'A'],
+        ['A', 'B'],
+        ['B', 'C'],
+      ],
+      ['Home-A', 'B-C'],
+    );
+    const out = computeRollOff({ ...g, homeId: 'Home' });
+    expect(sorted(out.cutOff)).toEqual(['A', 'B', 'C']);
+    expect(single(out, 'Home-A')).toEqual(['A', 'B', 'C']);
+    expect(single(out, 'B-C')).toEqual(['C']);
+  });
+
+  it('leaves out systems that were disconnected before', () => {
+    // X — Y is an island, and its own rolling hole cuts nothing off from Home.
+    const g = rollGraph(
+      [
+        ['Home', 'A'],
+        ['X', 'Y'],
+      ],
+      ['Home-A', 'X-Y'],
+    );
+    const out = computeRollOff({ ...g, homeId: 'Home' });
+    expect(sorted(out.cutOff)).toEqual(['A']);
+    expect(single(out, 'X-Y')).toEqual([]);
+  });
+
+  it.each([
+    ['is not set', null],
+    ['is not among systems', 'ghost'],
+  ])('returns nothing when the Home %s', (_, homeId) => {
+    const g = rollGraph([['Home', 'A']], ['Home-A']);
+    const out = computeRollOff({ ...g, homeId });
+    expect(out.cutOff.size).toBe(0);
+    expect(out.byConnection.size).toBe(0);
+  });
+
+  it('returns nothing when no connection is rolling', () => {
+    const g = rollGraph([['Home', 'A']], []);
+    const out = computeRollOff({ ...g, homeId: 'Home' });
+    expect(out.cutOff.size).toBe(0);
+    expect(out.byConnection.size).toBe(0);
   });
 });
 

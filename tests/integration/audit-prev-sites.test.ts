@@ -191,6 +191,18 @@ describe.skipIf(!run)('audit.prev outside the mutation wrappers (real Postgres)'
     expect(tagging.audit).toBeNull();
   });
 
+  it('carries the Home on the event only when a save really changes it', async () => {
+    const home = placed.get(HOME)!.toString();
+    const resubmitted = await save({ tagScheme: '0121', homeMapSystemId: home });
+    expect(resubmitted.payload).not.toHaveProperty('homeMapSystemId');
+
+    const cleared = await save({ homeMapSystemId: null });
+    expect(cleared.payload).toMatchObject({ homeMapSystemId: null });
+
+    const set = await save({ homeMapSystemId: home });
+    expect(set.payload).toMatchObject({ homeMapSystemId: home });
+  });
+
   it('records an empty previous tag when a jump tags the system it reached', async () => {
     const fold = await foldJumpOntoMap({
       mapId,

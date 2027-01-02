@@ -432,7 +432,31 @@ describe('applyEvent — map.update', () => {
     expect(next.map.name).toBe('Renamed Map');
   });
 
-  it('is a no-op when name is absent', () => {
+  it('sets and clears the Home, leaving the name alone', () => {
+    const set = applyEvent(makeState(), {
+      kind: 'map.update',
+      eventId: 15,
+      id: '1',
+      homeMapSystemId: '10',
+    });
+    expect(set.map).toMatchObject({ name: 'Test Map', homeMapSystemId: '10' });
+    const cleared = applyEvent(set, {
+      kind: 'map.update',
+      eventId: 16,
+      id: '1',
+      homeMapSystemId: null,
+    });
+    expect(cleared.map.homeMapSystemId).toBeNull();
+  });
+
+  it('keeps the Home on a rename', () => {
+    const state = makeState();
+    state.map.homeMapSystemId = '10';
+    const next = applyEvent(state, { kind: 'map.update', eventId: 17, id: '1', name: 'Renamed' });
+    expect(next.map.homeMapSystemId).toBe('10');
+  });
+
+  it('is a no-op when neither name nor Home is present', () => {
     const state = makeState();
     const next = applyEvent(state, {
       kind: 'map.update',

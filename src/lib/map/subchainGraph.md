@@ -1,6 +1,6 @@
 ## subchainGraph.ts
 
-**Purpose:** Pure, client+server-shared graph traversal over a map's systems and connections — the subchain hanging off a head system, the set cut off from Home, hop distance from Home, and a system's direct neighbours.
+**Purpose:** Pure, client+server-shared graph traversal over a map's systems and connections — the subchain hanging off a head system, the set cut off from Home, the set that rolling holes would cut off, hop distance from Home, and a system's direct neighbours.
 **File:** `src/lib/map/subchainGraph.ts`
 
 No `server-only` import: the client uses it to preview/highlight the doomed set; the server re-runs it authoritatively before deleting.
@@ -31,6 +31,20 @@ Returns every system in `args.systems` with no path back to `args.homeId` over t
 - `args.homeId` — the Home system; the reachability root, never in the result.
 
 **Returns:** Set of disconnected `ap_map_system.id`s (excludes `homeId`). Empty when `homeId` isn't in `systems`.
+
+---
+
+### computeRollOff(args): { cutOff: Set<string>; byConnection: Map<string, Set<string>> }
+Returns the systems that reach `args.homeId` now and would not once rolling connections are gone. Systems already disconnected from Home are never included, nor is the Home itself.
+
+**Parameters:**
+- `args.systems` — visible systems (`{ id }`, `ap_map_system.id` as a string). Defines the node set.
+- `args.connections` — edges (`{ id, source, target, isRolling }`, `id` being `ap_map_connection.id`); treated as undirected, scope-agnostic. Parallel connections between the same two systems count separately.
+- `args.homeId` — the Home system; the reachability root. `null` when no Home is set.
+
+**Returns:** both fields are empty when `homeId` is `null` or isn't in `systems`, or when nothing is rolling.
+- `cutOff` — `ap_map_system.id`s lost with every rolling connection removed together.
+- `byConnection` — one entry per rolling connection, holding the `ap_map_system.id`s lost with that connection alone removed. An entry can be empty while `cutOff` is not: two rolling sides of a loop cut it off only together.
 
 ---
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
 import type { MapConnectionEdge } from '@/lib/map/loadMap';
 import type { ConnectionEnd } from '@/types';
@@ -12,6 +12,7 @@ import { useTravelForConnection } from './MapTravelContext';
 import { useIsConnectionWatched } from '@/lib/connectionWatchPrefs';
 import { ConnectionDetailPopover } from './ConnectionDetailPopover';
 import { useEdgeAnchors } from './useEdgeAnchors';
+import { useRollOffStake } from './RollOffContext';
 import { ConnectionBubble } from './ConnectionBubble';
 import { ConnectionEndpoint, type ConnectionEndpointState } from './ConnectionEndpoint';
 
@@ -176,6 +177,7 @@ export function ConnectionEdge(props: EdgeProps & { data: ConnectionEdgeData }) 
                   <DoNotJumpFlag
                     icon={RefreshCw}
                     label="ROLLING — do not jump this hole. Its mass is being deliberately collapsed."
+                    detail={<RollOffDetail connectionId={props.id} />}
                   />
                 )}
                 {data.preserveMass && (
@@ -244,7 +246,16 @@ export function ConnectionEdge(props: EdgeProps & { data: ConnectionEdgeData }) 
 // badge with an explanatory tooltip. `pointer-events-auto` re-enables hover on
 // the icon (the label wrapper is `pointer-events-none` so clicks hit the path);
 // `nodrag nopan` stops the interaction from dragging the canvas.
-function DoNotJumpFlag({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+function DoNotJumpFlag({
+  icon: Icon,
+  label,
+  detail,
+}: {
+  icon: LucideIcon;
+  label: string;
+  /** Extra line under the warning; mounted only while the tooltip is open. */
+  detail?: ReactNode;
+}) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger
@@ -257,10 +268,26 @@ function DoNotJumpFlag({ icon: Icon, label }: { icon: LucideIcon; label: string 
         <Tooltip.Positioner sideOffset={4} side="top" align="center">
           <Tooltip.Popup className="nodrag nopan z-50 max-w-[220px] rounded-md border border-red-500/40 bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-md">
             {label}
+            {detail}
           </Tooltip.Popup>
         </Tooltip.Positioner>
       </Tooltip.Portal>
     </Tooltip.Root>
+  );
+}
+
+function RollOffDetail({ connectionId }: { connectionId: string }) {
+  const { hasHome, systems, pilots } = useRollOffStake(connectionId);
+  if (!hasHome) {
+    return <p className="mt-1">Set a Home system to see which systems this cuts off.</p>;
+  }
+  if (systems === 0) return null;
+  const inThem = systems === 1 ? 'in it' : 'in them';
+  return (
+    <p className="mt-1">
+      {`Cuts off ${systems} ${systems === 1 ? 'system' : 'systems'}`}
+      {pilots !== null && `, ${pilots || 'no'} ${pilots === 1 ? 'pilot' : 'pilots'} ${inThem}`}
+    </p>
   );
 }
 
