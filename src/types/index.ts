@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 // Type-only (erased at compile) — `Layout` is RGL's `readonly LayoutItem[]`. Safe to
 // pull into this server-imported barrel; no runtime client/server coupling.
 import type { Layout } from 'react-grid-layout';
+import type { ActivityGrid } from '@/lib/map/activityGrid';
 import type { SignatureActivity } from '@/lib/map/siteActivity';
 import type {
   apAccessGrant,
@@ -128,7 +129,7 @@ export type NewUniverseKillmail = InferInsertModel<typeof universeKillmail>;
 export type UniverseActivityGrid = InferSelectModel<typeof universeActivityGrid>;
 export type NewUniverseActivityGrid = InferInsertModel<typeof universeActivityGrid>;
 export type ActivityGridEntity = UniverseActivityGrid['entityType'];
-export type { ActivityGrid } from '@/lib/map/activityGrid';
+export type { ActivityGrid };
 
 export type ApUser = InferSelectModel<typeof apUser>;
 export type NewApUser = InferInsertModel<typeof apUser>;
@@ -929,6 +930,16 @@ export type MapHunting = { hour: string | null; systems: MapSystemHunting[] };
 
 /** A target named for a whole map, with the exit it is nearest to. */
 export type HuntingPick = HuntingTarget & { exitName: string };
+
+/**
+ * The usual week of one system on a map. `corporations` names the structure owners
+ * whose kills `grid` counts; it is empty when they are the kills in the system
+ * itself. Without a grid, `status` tells one not fetched yet from too few kills.
+ */
+export type MapSystemActivity = { systemId: number } & (
+  | { status: 'ready'; grid: ActivityGrid; corporations: string[] }
+  | { status: 'tooFewKills' | 'notFetched' }
+);
 
 /** Which heatmap the map canvas is showing. */
 export type MapHeatmap = 'off' | HeatmapKind;
