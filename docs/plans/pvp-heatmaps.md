@@ -135,7 +135,7 @@ Nullable `x`, `y` and `z` on `universe_stargate_edge`, in metres like a killmail
 
 ## Stage 12 — Camps on gates
 **Mode:** Execute
-**Status:** done — 93c43f8a
+**Status:** done — f31b17ea
 **Goal:** "Camp?" shows only for a gang that kills at a stargate.
 **References:** `src/lib/map/gangs.md`, `src/lib/map/dangerHeat.md`, `src/lib/map/recentKills.md`, `src/components/map/useRecentKills.md`, `src/components/map/useHunting.md`, `src/components/map/HeatmapLayer.md`, `src/components/map/HeatmapControl.md`
 **Touches:** `src/lib/map/gangs.ts` (the camps of each gang, from kills, viewer and gates), `src/lib/map/recentKills.ts`, `src/lib/map/dangerHeat.ts`, `src/types/index.ts`, `src/components/map/useRecentKills.ts`, new `useDanger.ts`, `HeatmapLayer.tsx`, `HeatmapControl.tsx`, `MapCanvas.tsx` (+ companions), tests
