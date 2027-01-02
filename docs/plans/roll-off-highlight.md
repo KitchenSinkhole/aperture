@@ -36,6 +36,7 @@ Both come from one `computeRollOff` call (`src/lib/map/subchainGraph.md`): `cutO
 ## Manual verification
 _(worked by the user once, after the run — the plan is not complete until it passes)_
 - **Stage 2:** with two browser tabs on one map, ticking Rolling in one marks the branch in both.
+- **Stage 2:** with the same two tabs, changing the Home in one moves the Home marker and the marks in the other, without a reload.
 - **Stage 2:** the glow can be told apart from the rally, ping and kill glows, and the "ROLL" label does not cover other badges.
 
 ## Notes
