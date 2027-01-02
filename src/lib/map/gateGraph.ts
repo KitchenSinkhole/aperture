@@ -57,10 +57,15 @@ function pushEdge(adjacency: Map<number, number[]>, from: number, to: number): v
 }
 
 /**
- * Breadth-first gate-jump distances from `source` to every reachable system.
+ * Breadth-first gate-jump distances from `source` to every system reachable
+ * within `maxJumps`.
  * Zarzakh is a dead end: reached, never expanded unless it is the source.
  */
-export function bfs(adjacency: Map<number, number[]>, source: number): Map<number, number> {
+export function bfs(
+  adjacency: Map<number, number[]>,
+  source: number,
+  maxJumps = Infinity,
+): Map<number, number> {
   const dist = new Map<number, number>([[source, 0]]);
   const queue: number[] = [source];
   let head = 0;
@@ -68,6 +73,7 @@ export function bfs(adjacency: Map<number, number[]>, source: number): Map<numbe
     const current = queue[head++]!;
     if (current === ZARZAKH_SYSTEM_ID && current !== source) continue;
     const currentDist = dist.get(current)!;
+    if (currentDist >= maxJumps) break;
     for (const next of adjacency.get(current) ?? []) {
       if (!dist.has(next)) {
         dist.set(next, currentDist + 1);

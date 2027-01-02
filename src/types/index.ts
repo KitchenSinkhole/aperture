@@ -899,6 +899,27 @@ export type MapKillRows = {
 /** Which view of a map's recent kills a heatmap asks for. */
 export type MapKillView = keyof MapKillRows;
 
+/**
+ * A system with NPC kills within reach of an exit. `score` is what it adds to
+ * that exit's score: its kills in the hour, weighted down by distance.
+ */
+export type HuntingTarget = {
+  systemId: number;
+  systemName: string;
+  jumps: number;
+  npcKills: number;
+  score: number;
+};
+
+/** How much there is to hunt around one k-space system on a map, best targets first. */
+export type MapSystemHunting = { systemId: number; score: number; targets: HuntingTarget[] };
+
+/**
+ * The hunting around each k-space system on a map. `hour` is the hour the NPC
+ * kills are for; without recent data it is null and no system is listed.
+ */
+export type MapHunting = { hour: string | null; systems: MapSystemHunting[] };
+
 /** Which heatmap the map canvas is showing. */
 export type MapHeatmap = 'off' | HeatmapKind;
 

@@ -54,7 +54,7 @@ The camp mark is a small label by the system reading "Possible camp", with the n
 
 ## Stage 4 — Hunting scores
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 101cccb4
 **Goal:** The server can score the k-space systems of a map by huntable activity nearby.
 **References:** `src/lib/map/gateGraph.md`, `src/lib/map/stats.md`, `src/lib/jobs/tasks/systemStatsRefresh.md`, `src/lib/userApi/cache.md` (in-process cache precedent)
 **Touches:** new `src/lib/map/hunting.ts` (+ `.md`), new `src/app/api/map/[mapId]/hunting/route.ts` (+ `.md`, gated by `requireMapView`), `src/types/index.ts`, tests
@@ -69,6 +69,8 @@ The answer holds, per k-space system on the map, its score and its best nearby t
 **Touches:** new `src/lib/map/huntingHeat.ts` (+ `.md`), new `src/components/map/useHunting.ts` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx` (+ companions), tests
 `HeatmapControl` sits outside `ReactFlow` and is given only the choice, so `MapCanvas` has to hand the key its data. The layer and the key share one fetch.
 Under the scale, the key lists up to three targets for the whole map, each with its exit, jumps and NPC kills, and the time of the data. Full heat is set near the 90th percentile of real scores, measured with a query in this stage.
+Rank the key's targets by the `score` each one carries, not by raw NPC kills. Each system is answered with only its three best by `score`, and only under that order are the map's best three sure to be there, each at its nearest exit.
+`hour: null` means no recent data; an `hour` with no systems means no k-space system on the map.
 **Done when:** unit tests cover the scale, the target list (including one target near two exits, listed once at its nearer exit), and the empty states: no k-space system on the map, and no recent data. CI green.
 
 ## Stage 6 — Store zKillboard's weekly activity
@@ -135,3 +137,5 @@ _(appended by executing sessions — non-obvious findings only)_
 - **Scale of NPC kills** on the dev database: summed over 5 jumps without highsec and without distance weighting, one hour has a median of 500 and a 90th percentile of about 2,200 (60 random k-space systems).
 - **Gang sizes on the dev database** (818 cached kills cut into two-hour slices, grouped by `findGangs`): 175 gangs, of which 115 were one pilot, 42 two to five, 17 six to eleven, and one 17. About half had more than one kill.
 - **Room left for colour ramps.** Danger runs gold to cream because every red or orange candidate had nearly the same middle colour as `scanNeed`, and magenta ran into `latestKills` with green-blind (deuteranopia) simulation and `gas` with red-blind (protanopia). The weakest pair left is Danger and `iskDestroyed` under red-blind simulation, whose middles stay close (OKLab distance 7 of 100, mostly lightness). The ramps of Stages 5 and 9 have to differ from the others in lightness, not only in hue.
+- **Real hunting scores** (`scoreHunting` for every gated k-space system over the 23 hours on the dev database, so weighted by distance): median 159, 90th percentile about 1,360, 99th about 4,400. They differ by exit: the 90th percentile is 180 from highsec, 920 from lowsec and 1,840 from nullsec.
+- **The `hour` of an NPC kill count is when it was fetched.** `system-stats-refresh` runs at half past and files ESI's count of the closing hour under the hour it runs in, so the kills were made up to an hour or so before the label suggests.

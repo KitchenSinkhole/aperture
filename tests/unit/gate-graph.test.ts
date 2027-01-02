@@ -67,6 +67,19 @@ describe('buildGateAdjacency', () => {
   });
 });
 
+describe('bfs within a number of jumps', () => {
+  it('reaches systems at the limit and none beyond it', () => {
+    expect(bfs(ADJ, TURNUR, 2)).toEqual(
+      new Map([
+        [TURNUR, 0],
+        [ZARZAKH, 1],
+        [LONG_A, 1],
+        [LONG_B, 2],
+      ]),
+    );
+  });
+});
+
 describe('Zarzakh as a dead end in BFS', () => {
   it('reaches Zarzakh but measures nothing through it', () => {
     const dist = bfs(ADJ, TURNUR);
