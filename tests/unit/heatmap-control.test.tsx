@@ -6,10 +6,18 @@ import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatZones } from '@/components/map/HeatmapLayer';
 import { useHeatmapStrength, useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { HEAT_LEVELS, zoneOpacity } from '@/lib/map/heatField';
+import type { HuntingTarget, MapHunting, MapSystemNode } from '@/types';
 
-function Harness() {
+const SYSTEMS = [
+  { id: '1', systemId: 100, name: 'Nourvukaiken', alias: null },
+  { id: '2', systemId: 200, name: 'Tama', alias: null },
+] as unknown as MapSystemNode[];
+
+function Harness({ hunting = null }: { hunting?: MapHunting | null }) {
   const [heatmap, setHeatmap] = useMapHeatmap();
-  return <HeatmapControl value={heatmap} onChange={setHeatmap} />;
+  return (
+    <HeatmapControl value={heatmap} onChange={setHeatmap} systems={SYSTEMS} hunting={hunting} />
+  );
 }
 
 function MapZones() {
@@ -72,6 +80,7 @@ describe('map heatmap UI', () => {
       'Latest kills',
       'ISK destroyed, last 24h',
       'Danger, last 2h',
+      'Hunting grounds',
       'Off',
     ]);
     expect(options().at(-1)!.getAttribute('aria-checked')).toBe('true');
@@ -100,6 +109,68 @@ describe('map heatmap UI', () => {
     await choose(label);
     expect(legend()?.textContent).toBe(`${label}${range}`);
     expect(store.get('aperture:map:heatmap')).toBe(value);
+  });
+
+  describe('hunting key', () => {
+    const SCALE = 'Hunting groundsFew NPC killsMany';
+    const showKey = (hunting: MapHunting | null) => {
+      store.set('aperture:map:heatmap', 'hunting');
+      act(() => root.render(<Harness hunting={hunting} />));
+      const text = legend()!.textContent!;
+      expect(text.startsWith(SCALE)).toBe(true);
+      return text.slice(SCALE.length);
+    };
+    const HOUR = '2027-01-01T22:00:00.000Z';
+    const target = (systemId: number, systemName: string, jumps: number, npcKills: number) =>
+      ({
+        systemId,
+        systemName,
+        jumps,
+        npcKills,
+        score: npcKills * (1 - jumps / 6),
+      }) satisfies HuntingTarget;
+
+    it('names the best targets with their exit, and the time of the data', () => {
+      const text = showKey({
+        hour: HOUR,
+        systems: [
+          {
+            systemId: 100,
+            score: 1,
+            targets: [target(200, 'Tama', 1, 1_200), target(300, 'Sujarento', 2, 1)],
+          },
+          { systemId: 200, score: 1, targets: [target(200, 'Tama', 0, 1_200)] },
+        ],
+      });
+      expect(text).toBe(
+        'Tama 1,200 NPC kills On this map' +
+          'Sujarento 1 NPC kill 2 jumps from Nourvukaiken' +
+          'Hourly data from 22:00 EVE',
+      );
+    });
+
+    it.each<[string, MapHunting | null]>([
+      ['Loading NPC kills…', null],
+      ['No recent NPC kill data', { hour: null, systems: [] }],
+      ['No k-space systems on this map', { hour: HOUR, systems: [] }],
+      [
+        'No NPC kills in lowsec or nullsec nearbyHourly data from 22:00 EVE',
+        { hour: HOUR, systems: [{ systemId: 100, score: 0, targets: [] }] },
+      ],
+    ])('says "%s"', (text, hunting) => {
+      expect(showKey(hunting)).toBe(text);
+    });
+
+    it('says there is no k-space system once the last one answered for is removed', () => {
+      const removed = { systemId: 300, score: 1, targets: [target(300, 'Sujarento', 0, 50)] };
+      expect(showKey({ hour: HOUR, systems: [removed] })).toBe('No k-space systems on this map');
+    });
+
+    it('shows none of it for another heatmap', () => {
+      store.set('aperture:map:heatmap', 'danger');
+      act(() => root.render(<Harness hunting={{ hour: null, systems: [] }} />));
+      expect(legend()!.textContent).toBe('Danger, last 2hSolo15+ pilots');
+    });
   });
 
   it("turns off from the key's close button", async () => {

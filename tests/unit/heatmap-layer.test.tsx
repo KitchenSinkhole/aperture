@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HeatmapLayer } from '@/components/map/HeatmapLayer';
 import * as heatField from '@/lib/map/heatField';
 import type { Envelope } from '@/lib/realtime/protocol';
-import type { HeatmapKind, MapSignature, MapSystemNode } from '@/types';
+import type { HeatmapKind, MapHunting, MapSignature, MapSystemNode } from '@/types';
 
 const realtime = vi.hoisted(() => ({ listener: null as unknown as (env: unknown) => void }));
 vi.mock('@/lib/realtime/useRealtime', () => ({
@@ -49,7 +49,12 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     vi.unstubAllGlobals();
   });
 
-  const render = (nodes: Node[], signatures = NO_SIGNATURES, kind: HeatmapKind = 'scanNeed') =>
+  const render = (
+    nodes: Node[],
+    signatures = NO_SIGNATURES,
+    kind: HeatmapKind = 'scanNeed',
+    hunting: MapHunting | null = null,
+  ) =>
     act(async () => {
       root.render(
         <ReactFlow nodes={nodes} edges={[]}>
@@ -59,6 +64,7 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
             systems={SYSTEMS}
             signatures={signatures}
             thresholdMinutes={60}
+            hunting={hunting}
           />
         </ReactFlow>,
       );
@@ -209,6 +215,19 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     expect(container.querySelector('path[data-heat-level="0.8"]')).not.toBeNull();
     await render(nodeAt(0), NO_SIGNATURES, 'kills');
     expect(zone()).toBeNull();
+  });
+
+  it('draws the hunting heatmap from the scores it is given', async () => {
+    const huntingAt = (systemId: number): MapHunting => ({
+      hour: new Date().toISOString(),
+      systems: [{ systemId, score: 5_000, targets: [] }],
+    });
+    await render(nodeAt(0), NO_SIGNATURES, 'hunting');
+    expect(zone()).toBeNull();
+    await render(nodeAt(0), NO_SIGNATURES, 'hunting', huntingAt(30002813));
+    expect(zone()).toBeNull();
+    await render(nodeAt(0), NO_SIGNATURES, 'hunting', huntingAt(31000005));
+    expect(container.querySelector('path[data-heat-level="0.8"]')).not.toBeNull();
   });
 
   describe('danger', () => {

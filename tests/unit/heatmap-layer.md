@@ -12,4 +12,5 @@
 - The latest-kill heatmap asks for each system's newest kill and burns hottest for a fresh one.
 - The ISK heatmap draws from each system's total, and none of it stays when another kill heatmap is picked.
 - The danger heatmap asks for the gangs, and marks a possible camp with its number of pilots: the mark follows its system, takes no pointer events, shows for no other heatmap, and goes once the last kill is over 30 minutes old while the heat stays.
+- The hunting heatmap draws from the scores it is given, and only for systems that have one.
 - Zones disappear when the system's signatures no longer need attention.

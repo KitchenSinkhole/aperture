@@ -865,7 +865,8 @@ export type HeatmapKind =
   | 'kills'
   | 'latestKills'
   | 'iskDestroyed'
-  | 'danger';
+  | 'danger'
+  | 'hunting';
 
 /** One recent killmail in a system on a map. */
 export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
@@ -919,6 +920,9 @@ export type MapSystemHunting = { systemId: number; score: number; targets: Hunti
  * kills are for; without recent data it is null and no system is listed.
  */
 export type MapHunting = { hour: string | null; systems: MapSystemHunting[] };
+
+/** A target named for a whole map, with the exit it is nearest to. */
+export type HuntingPick = HuntingTarget & { exitName: string };
 
 /** Which heatmap the map canvas is showing. */
 export type MapHeatmap = 'off' | HeatmapKind;

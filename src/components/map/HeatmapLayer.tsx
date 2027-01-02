@@ -6,7 +6,14 @@ import { Users } from 'lucide-react';
 
 import { computeDangerHeat, findPossibleCamps } from '@/lib/map/dangerHeat';
 import { buildHeatZones, zoneColor, zoneOpacity } from '@/lib/map/heatField';
-import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatSpots, withStrength } from '@/lib/map/heatmap';
+import {
+  DEFAULT_HEAT_STRENGTH,
+  HEATMAPS,
+  heatSpots,
+  solarSystemsKey,
+  withStrength,
+} from '@/lib/map/heatmap';
+import { computeHuntingHeat } from '@/lib/map/huntingHeat';
 import { computeIskHeat, computeKillHeat, computeLatestKillHeat } from '@/lib/map/killHeat';
 import { NODE_HEIGHT } from '@/lib/map/placement';
 import { computeScanHeat } from '@/lib/map/scanHeat';
@@ -14,6 +21,7 @@ import { computeSiteHeat } from '@/lib/map/siteHeat';
 import type {
   HeatSpot,
   HeatmapKind,
+  MapHunting,
   MapKillRows,
   MapKillView,
   MapSignature,
@@ -140,7 +148,7 @@ function SignatureHeat({
   signatures,
   thresholdMinutes,
 }: {
-  kind: Exclude<HeatmapKind, KillKind | 'danger'>;
+  kind: Exclude<HeatmapKind, KillKind | 'danger' | 'hunting'>;
   systems: MapSystemNode[];
   signatures: MapSignature[];
   thresholdMinutes: number;
@@ -158,11 +166,7 @@ function SignatureHeat({
 
 /** One view of the recent kills in these systems, and the time to weigh it against. */
 function useKillRows<V extends MapKillView>(mapId: string, view: V, systems: MapSystemNode[]) {
-  const systemsKey = systems
-    .map((s) => s.systemId)
-    .sort((a, b) => a - b)
-    .join();
-  return { rows: useRecentKills(mapId, view, systemsKey), nowMs: useNow() };
+  return { rows: useRecentKills(mapId, view, solarSystemsKey(systems)), nowMs: useNow() };
 }
 
 function KillHeat<V extends MapKillView>({
@@ -195,6 +199,20 @@ function DangerHeat({ mapId, systems }: { mapId: string; systems: MapSystemNode[
   );
 }
 
+function HuntingHeat({
+  systems,
+  hunting,
+}: {
+  systems: MapSystemNode[];
+  hunting: MapHunting | null;
+}) {
+  const heat = useMemo(
+    () => computeHuntingHeat(systems, hunting?.systems ?? []),
+    [systems, hunting],
+  );
+  return <PlacedZones kind="hunting" heat={heat} />;
+}
+
 /** The chosen heatmap over the live canvas. Must render as a child of `<ReactFlow>`. */
 export function HeatmapLayer({
   kind,
@@ -202,12 +220,14 @@ export function HeatmapLayer({
   systems,
   signatures,
   thresholdMinutes,
+  hunting,
 }: {
   kind: HeatmapKind;
   mapId: string;
   systems: MapSystemNode[];
   signatures: MapSignature[];
   thresholdMinutes: number;
+  hunting: MapHunting | null;
 }) {
   const onMap = { mapId, systems };
   switch (kind) {
@@ -219,6 +239,8 @@ export function HeatmapLayer({
       return <KillHeat kind={kind} view="value" compute={computeIskHeat} {...onMap} />;
     case 'danger':
       return <DangerHeat {...onMap} />;
+    case 'hunting':
+      return <HuntingHeat systems={systems} hunting={hunting} />;
     default:
       return (
         <SignatureHeat

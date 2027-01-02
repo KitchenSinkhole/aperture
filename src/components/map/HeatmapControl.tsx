@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Flame, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -15,14 +16,15 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatColor } from '@/lib/map/heatmap';
-import type { HeatmapKind, MapHeatmap } from '@/types';
+import { pickHuntingTargets } from '@/lib/map/huntingHeat';
+import type { HeatmapKind, MapHeatmap, MapHunting, MapSystemNode } from '@/types';
 import { useHeatmapStrength } from './useMapHeatmap';
 
 const GROUPS: { label: string; kinds: HeatmapKind[] }[] = [
   { label: 'Scanning', kinds: ['scanNeed'] },
   { label: 'Sites', kinds: ['gas', 'ore'] },
   { label: 'Activity', kinds: ['kills', 'latestKills', 'iskDestroyed'] },
-  { label: 'PvP', kinds: ['danger'] },
+  { label: 'PvP', kinds: ['danger', 'hunting'] },
 ];
 
 const STRENGTH_STEP = 0.05;
@@ -76,8 +78,64 @@ function OpacityItem({
   );
 }
 
+const jumpsFrom = (jumps: number, exitName: string) =>
+  jumps === 0 ? 'On this map' : `${jumps} ${jumps === 1 ? 'jump' : 'jumps'} from ${exitName}`;
+
+/** What the hunting key says under its scale: the map's best targets, or why there are none. */
+function HuntingTargets({
+  systems,
+  hunting,
+}: {
+  systems: MapSystemNode[];
+  hunting: MapHunting | null;
+}) {
+  const note = (text: string) => (
+    <p className="text-muted-foreground mt-2 text-right text-[11px]">{text}</p>
+  );
+  if (!hunting) return note('Loading NPC kills…');
+  if (!hunting.hour) return note('No recent NPC kill data');
+  // The answer can still hold a system that was just removed from the map.
+  const onMap = new Set(systems.map((s) => s.systemId));
+  const exits = hunting.systems.filter((h) => onMap.has(h.systemId));
+  if (exits.length === 0) return note('No k-space systems on this map');
+  const picks = pickHuntingTargets(systems, exits);
+  return (
+    <>
+      {picks.length === 0 ? (
+        note('No NPC kills in lowsec or nullsec nearby')
+      ) : (
+        <ul aria-label="Best targets" className="mt-2 flex flex-col gap-1.5 text-xs">
+          {picks.map((pick) => (
+            <li key={pick.systemId}>
+              <div className="flex justify-between gap-2">
+                <span className="truncate font-medium">{pick.systemName}</span>{' '}
+                <span className="shrink-0 tabular-nums">
+                  {pick.npcKills.toLocaleString('en-US')} NPC{' '}
+                  {pick.npcKills === 1 ? 'kill' : 'kills'}
+                </span>
+              </div>{' '}
+              <div className="text-muted-foreground truncate text-[11px]">
+                {jumpsFrom(pick.jumps, pick.exitName)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note(`Hourly data from ${hunting.hour.slice(11, 16)} EVE`)}
+    </>
+  );
+}
+
 // Sits straight on the map with no panel, so the text carries its own shadow.
-function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void }) {
+function HeatmapKey({
+  kind,
+  onClose,
+  children,
+}: {
+  kind: HeatmapKind;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
   const { label, lowLabel, highLabel } = HEATMAPS[kind];
   return (
     <div data-slot="heatmap-legend" className="text-foreground w-52 [text-shadow:0_1px_3px_black]">
@@ -105,6 +163,7 @@ function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void 
         <span>{lowLabel}</span>
         <span>{highLabel}</span>
       </div>
+      {children}
     </div>
   );
 }
@@ -113,9 +172,13 @@ function HeatmapKey({ kind, onClose }: { kind: HeatmapKind; onClose: () => void 
 export function HeatmapControl({
   value,
   onChange,
+  systems,
+  hunting,
 }: {
   value: MapHeatmap;
   onChange: (value: MapHeatmap) => void;
+  systems: MapSystemNode[];
+  hunting: MapHunting | null;
 }) {
   const [strength, setStrength] = useHeatmapStrength();
   return (
@@ -167,7 +230,11 @@ export function HeatmapControl({
           )}
         </MenuContent>
       </Menu>
-      {value !== 'off' && <HeatmapKey kind={value} onClose={() => onChange('off')} />}
+      {value !== 'off' && (
+        <HeatmapKey kind={value} onClose={() => onChange('off')}>
+          {value === 'hunting' && <HuntingTargets systems={systems} hunting={hunting} />}
+        </HeatmapKey>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 
 ### Covers
 - The menu's choices, switching between heatmaps and their keys, and off, from the menu or the key's close button.
+- The hunting key: its targets with exits and the time of the data, each empty state, and its absence from other heatmaps.
 - Ignoring an unrecognised stored choice.
 - Persisting and restoring the choice, including when storage refuses writes.
 - A click-through zone path per heat level reached.

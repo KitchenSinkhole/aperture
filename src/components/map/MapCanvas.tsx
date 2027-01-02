@@ -92,6 +92,7 @@ import {
 } from '@/lib/realtime/useRealtime';
 import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatmapLayer } from '@/components/map/HeatmapLayer';
+import { useHunting } from '@/components/map/useHunting';
 import { useMapHeatmap } from '@/components/map/useMapHeatmap';
 import { RoutePlannerModule } from '@/components/sidebar/RoutePlannerModule';
 import { KillStatsModule } from '@/components/sidebar/KillStatsModule';
@@ -417,6 +418,7 @@ export function MapCanvas({
   const [lazyDeleteSigs, setLazyDeleteSigs] = useState(false);
   const [viewData, setViewData] = useState<MapViewData>(data);
   const [heatmap, setHeatmap] = useMapHeatmap();
+  const hunting = useHunting(viewData.map.id, viewData.systems, heatmap === 'hunting');
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
   const pilotsHidden = blackout.active && !blackout.cleared;
@@ -2063,7 +2065,12 @@ export function MapCanvas({
                     )}
                   </Button>
                 )}
-              <HeatmapControl value={heatmap} onChange={setHeatmap} />
+              <HeatmapControl
+                value={heatmap}
+                onChange={setHeatmap}
+                systems={viewData.systems}
+                hunting={hunting}
+              />
             </div>
             <TransitSignaturePrompt
               systems={viewData.systems}
@@ -2157,6 +2164,7 @@ export function MapCanvas({
                     systems={viewData.systems}
                     signatures={viewData.signatures}
                     thresholdMinutes={signatureIndicators.thresholdMinutes}
+                    hunting={hunting}
                   />
                 )}
                 <Controls showInteractive={false} />

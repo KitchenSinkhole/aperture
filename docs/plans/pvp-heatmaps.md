@@ -63,7 +63,7 @@ The answer holds, per k-space system on the map, its score and its best nearby t
 
 ## Stage 5 — Hunting grounds on the map
 **Mode:** Execute
-**Status:** todo
+**Status:** done — 78bf9325
 **Goal:** The Hunting grounds heatmap shows which exits to roam from, and names the best targets.
 **References:** `src/lib/map/hunting.md`, `src/app/api/map/[mapId]/hunting/route.md`, `src/components/map/useRecentKills.md` (fetching precedent)
 **Touches:** new `src/lib/map/huntingHeat.ts` (+ `.md`), new `src/components/map/useHunting.ts` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx` (+ companions), tests
@@ -106,6 +106,7 @@ Per system the answer holds the grid, its source (the system, or corporations by
 **Goal:** The Prime time heatmap shows what is usually active now, or at a chosen weekday and hour.
 **References:** `src/lib/map/primeTimeHeat.md`, `src/app/api/map/[mapId]/prime-time/route.md`
 **Touches:** new `src/components/map/usePrimeTime.ts` (+ `.md`), new `src/components/map/PrimeTimePicker.tsx` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx` (+ companions), tests
+`HeatmapKey` already takes children for what goes under its scale, and `useHunting` is the model for a fetch that `MapCanvas` shares between the layer and the key.
 The picker sits in the key: weekday, an hour slider in EVE time, and "Now", which follows the clock. It starts at "Now" and is not remembered. The key also says how many systems lack data, and that quiet does not mean safe.
 **Done when:** component tests cover: "Now" moves on with the hour; a chosen time stays put; moving the slider makes no request and does not pan the map; the keyboard can operate it; the count of systems without data. CI green.
 
@@ -122,7 +123,7 @@ A compact grid of seven days by 24 hours in one hue, the current hour outlined, 
 _(worked by the user once, after the run — the plan is not complete until it passes)_
 - **Stage 1:** a system with an expensive loss glows clearly hotter than one with several cheap ones.
 - **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges, including with both the faction warfare and incursion badges showing and a gang of 10 or more, nor the pilot-count badge of a system placed directly below.
-- **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby.
+- **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby, and the list stays readable over a busy part of the map.
 - **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems without rate-limit warnings.
 - **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map.
 - **Stage 10:** the panel stays usable at its narrowest width.
@@ -138,4 +139,6 @@ _(appended by executing sessions — non-obvious findings only)_
 - **Gang sizes on the dev database** (818 cached kills cut into two-hour slices, grouped by `findGangs`): 175 gangs, of which 115 were one pilot, 42 two to five, 17 six to eleven, and one 17. About half had more than one kill.
 - **Room left for colour ramps.** Danger runs gold to cream because every red or orange candidate had nearly the same middle colour as `scanNeed`, and magenta ran into `latestKills` with green-blind (deuteranopia) simulation and `gas` with red-blind (protanopia). The weakest pair left is Danger and `iskDestroyed` under red-blind simulation, whose middles stay close (OKLab distance 7 of 100, mostly lightness). The ramps of Stages 5 and 9 have to differ from the others in lightness, not only in hue.
 - **Real hunting scores** (`scoreHunting` for every gated k-space system over the 23 hours on the dev database, so weighted by distance): median 159, 90th percentile about 1,360, 99th about 4,400. They differ by exit: the 90th percentile is 180 from highsec, 920 from lowsec and 1,840 from nullsec.
+- **The hunting scale is a square root, not a line.** Over all gated k-space systems and 23 hours the 90th percentile is 1,357, but it moves between about 900 and 2,100 by time of day, and the median is only 158: on a linear scale half of all exits would look alike at the bottom.
+- **Colour ramp kept free for Prime time:** dark indigo to violet, `[235, 60, 30]` to `[265, 60, 60]` in HSL. With Hunting grounds at mint to teal, it was among the best in a coarse search that compared middles and whole ramps in normal, red-blind and green-blind vision (nearest neighbour `gas`, OKLab distance 15 of 100 between the middles). Its hot end is the weak spot, 4.5 from the nearest existing one.
 - **The `hour` of an NPC kill count is when it was fetched.** `system-stats-refresh` runs at half past and files ESI's count of the closing hour under the hour it runs in, so the kills were made up to an hour or so before the label suggests.
