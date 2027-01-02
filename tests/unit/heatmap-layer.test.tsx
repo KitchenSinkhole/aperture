@@ -210,4 +210,63 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
     await render(nodeAt(0), NO_SIGNATURES, 'kills');
     expect(zone()).toBeNull();
   });
+
+  describe('danger', () => {
+    const campMarks = () => Array.from(container.querySelectorAll('[data-slot="camp-mark"]'));
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const respondWithGangs = (...gangs: object[]) => {
+      const fetchMock = vi.fn(async (url: string) =>
+        Response.json({
+          ok: true,
+          kills: url.endsWith('view=gangs')
+            ? gangs.map((gang) => ({ systemId: 31000005, pilots: 12, kills: 3, ...gang }))
+            : [],
+        }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+
+    it('marks a possible camp beside its system, without taking pointer events', async () => {
+      const fetchMock = respondWithGangs({ firstAt: minutesAgo(20), lastAt: minutesAgo(3) });
+      await render(nodeAt(0), NO_SIGNATURES, 'danger');
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/map/7/recent-kills?view=gangs',
+        expect.anything(),
+      );
+      expect(container.querySelector('path[data-heat-level="0.8"]')).not.toBeNull();
+      expect(campMarks().map((m) => m.textContent)).toEqual(['Possible camp12 pilots']);
+      expect(campMarks()[0]!.className).toContain('pointer-events-none');
+
+      const before = campMarks()[0]!.getAttribute('style');
+      await render(nodeAt(250), NO_SIGNATURES, 'danger');
+      expect(campMarks()[0]!.getAttribute('style')).not.toBe(before);
+
+      await render(nodeAt(0), NO_SIGNATURES, 'kills');
+      expect(campMarks()).toEqual([]);
+    });
+
+    it('heats a gang that does not look like a camp without marking it', async () => {
+      respondWithGangs({ kills: 1, firstAt: minutesAgo(3), lastAt: minutesAgo(3) });
+      await render(nodeAt(0), NO_SIGNATURES, 'danger');
+      expect(zone()).not.toBeNull();
+      expect(campMarks()).toEqual([]);
+    });
+
+    it('drops the mark once the last kill is over 30 minutes old, keeping the heat', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      try {
+        respondWithGangs({ firstAt: minutesAgo(60), lastAt: minutesAgo(28.5) });
+        await render(nodeAt(0), NO_SIGNATURES, 'danger');
+        expect(campMarks()).toHaveLength(1);
+        await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+        expect(campMarks()).toHaveLength(1);
+        await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+        expect(campMarks()).toEqual([]);
+        expect(zone()).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

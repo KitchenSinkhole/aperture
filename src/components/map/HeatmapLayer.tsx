@@ -2,10 +2,13 @@
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ViewportPortal, useNodes } from '@xyflow/react';
+import { Users } from 'lucide-react';
 
+import { computeDangerHeat, findPossibleCamps } from '@/lib/map/dangerHeat';
 import { buildHeatZones, zoneColor, zoneOpacity } from '@/lib/map/heatField';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatSpots, withStrength } from '@/lib/map/heatmap';
 import { computeIskHeat, computeKillHeat, computeLatestKillHeat } from '@/lib/map/killHeat';
+import { NODE_HEIGHT } from '@/lib/map/placement';
 import { computeScanHeat } from '@/lib/map/scanHeat';
 import { computeSiteHeat } from '@/lib/map/siteHeat';
 import type {
@@ -93,6 +96,42 @@ function PlacedZones({ kind, heat }: { kind: HeatmapKind; heat: Map<string, numb
   );
 }
 
+// Far enough left to end before the badges on the bottom-right of the narrowest
+// card, and close enough to fit between two cards packed as tightly as a drop allows.
+const CAMP_MARK_LEFT = -18;
+const CAMP_MARK_GAP = 2;
+
+/**
+ * A mark hanging off the bottom-left corner of each system with a possible camp,
+ * the one corner where a system node has no badges of its own.
+ */
+function CampMarks({ camps }: { camps: Map<string, number> }) {
+  const nodes = useNodes();
+  return (
+    <ViewportPortal>
+      {nodes.map((node) => {
+        const pilots = node.type === 'system' ? camps.get(node.id) : undefined;
+        if (pilots === undefined) return null;
+        const x = node.position.x + CAMP_MARK_LEFT;
+        const y = node.position.y + (node.measured?.height ?? NODE_HEIGHT) + CAMP_MARK_GAP;
+        return (
+          <div
+            key={node.id}
+            data-slot="camp-mark"
+            className="bg-card pointer-events-none absolute top-0 left-0 flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-yellow-700 shadow-sm ring-1 ring-yellow-600/50 dark:text-yellow-200 dark:ring-yellow-200/50"
+            style={{ transform: `translate(${x}px, ${y}px)` }}
+          >
+            Possible camp
+            <Users className="size-2.5" aria-hidden />
+            {pilots}
+            <span className="sr-only"> {pilots === 1 ? 'pilot' : 'pilots'}</span>
+          </div>
+        );
+      })}
+    </ViewportPortal>
+  );
+}
+
 type KillKind = 'kills' | 'latestKills' | 'iskDestroyed';
 
 function SignatureHeat({
@@ -101,7 +140,7 @@ function SignatureHeat({
   signatures,
   thresholdMinutes,
 }: {
-  kind: Exclude<HeatmapKind, KillKind>;
+  kind: Exclude<HeatmapKind, KillKind | 'danger'>;
   systems: MapSystemNode[];
   signatures: MapSignature[];
   thresholdMinutes: number;
@@ -117,6 +156,15 @@ function SignatureHeat({
   return <PlacedZones kind={kind} heat={heat} />;
 }
 
+/** One view of the recent kills in these systems, and the time to weigh it against. */
+function useKillRows<V extends MapKillView>(mapId: string, view: V, systems: MapSystemNode[]) {
+  const systemsKey = systems
+    .map((s) => s.systemId)
+    .sort((a, b) => a - b)
+    .join();
+  return { rows: useRecentKills(mapId, view, systemsKey), nowMs: useNow() };
+}
+
 function KillHeat<V extends MapKillView>({
   kind,
   view,
@@ -130,14 +178,21 @@ function KillHeat<V extends MapKillView>({
   mapId: string;
   systems: MapSystemNode[];
 }) {
-  const systemsKey = systems
-    .map((s) => s.systemId)
-    .sort((a, b) => a - b)
-    .join();
-  const kills = useRecentKills(mapId, view, systemsKey);
-  const nowMs = useNow();
-  const heat = useMemo(() => compute(systems, kills, nowMs), [compute, systems, kills, nowMs]);
+  const { rows, nowMs } = useKillRows(mapId, view, systems);
+  const heat = useMemo(() => compute(systems, rows, nowMs), [compute, systems, rows, nowMs]);
   return <PlacedZones kind={kind} heat={heat} />;
+}
+
+function DangerHeat({ mapId, systems }: { mapId: string; systems: MapSystemNode[] }) {
+  const { rows: gangs, nowMs } = useKillRows(mapId, 'gangs', systems);
+  const heat = useMemo(() => computeDangerHeat(systems, gangs, nowMs), [systems, gangs, nowMs]);
+  const camps = useMemo(() => findPossibleCamps(systems, gangs, nowMs), [systems, gangs, nowMs]);
+  return (
+    <>
+      <PlacedZones kind="danger" heat={heat} />
+      <CampMarks camps={camps} />
+    </>
+  );
 }
 
 /** The chosen heatmap over the live canvas. Must render as a child of `<ReactFlow>`. */
@@ -162,6 +217,8 @@ export function HeatmapLayer({
       return <KillHeat kind={kind} view="latest" compute={computeLatestKillHeat} {...onMap} />;
     case 'iskDestroyed':
       return <KillHeat kind={kind} view="value" compute={computeIskHeat} {...onMap} />;
+    case 'danger':
+      return <DangerHeat {...onMap} />;
     default:
       return (
         <SignatureHeat

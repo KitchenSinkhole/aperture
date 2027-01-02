@@ -45,7 +45,7 @@ Kills of the last two hours count. The cached killmail body holds attackers as u
 
 ## Stage 3 — Danger on the map
 **Mode:** Execute
-**Status:** todo
+**Status:** done — a3e25b17
 **Goal:** The Danger heatmap shows where gangs are, with a mark on a possible camp.
 **References:** `src/lib/map/gangs.md`, `src/lib/map/killHeat.md`, `src/components/map/useRecentKills.md`
 **Touches:** new `src/lib/map/dangerHeat.ts` (+ `.md`; heat and the camp rule, both against a given `nowMs`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/types/index.ts` (+ companions), tests
@@ -66,7 +66,8 @@ The answer holds, per k-space system on the map, its score and its best nearby t
 **Status:** todo
 **Goal:** The Hunting grounds heatmap shows which exits to roam from, and names the best targets.
 **References:** `src/lib/map/hunting.md`, `src/app/api/map/[mapId]/hunting/route.md`, `src/components/map/useRecentKills.md` (fetching precedent)
-**Touches:** new `src/lib/map/huntingHeat.ts` (+ `.md`), new `src/components/map/useHunting.ts` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx` (+ companions), tests
+**Touches:** new `src/lib/map/huntingHeat.ts` (+ `.md`), new `src/components/map/useHunting.ts` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx` (+ companions), tests
+`HeatmapControl` sits outside `ReactFlow` and is given only the choice, so `MapCanvas` has to hand the key its data. The layer and the key share one fetch.
 Under the scale, the key lists up to three targets for the whole map, each with its exit, jumps and NPC kills, and the time of the data. Full heat is set near the 90th percentile of real scores, measured with a query in this stage.
 **Done when:** unit tests cover the scale, the target list (including one target near two exits, listed once at its nearer exit), and the empty states: no k-space system on the map, and no recent data. CI green.
 
@@ -118,7 +119,7 @@ A compact grid of seven days by 24 hours in one hue, the current hour outlined, 
 ## Manual verification
 _(worked by the user once, after the run — the plan is not complete until it passes)_
 - **Stage 1:** a system with an expensive loss glows clearly hotter than one with several cheap ones.
-- **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges.
+- **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges, including with both the faction warfare and incursion badges showing and a gang of 10 or more, nor the pilot-count badge of a system placed directly below.
 - **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby.
 - **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems without rate-limit warnings.
 - **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map.
@@ -133,3 +134,4 @@ _(appended by executing sessions — non-obvious findings only)_
 - **Kill history has gaps.** `universe_killmail` holds live kills only from the time a system was on an active map, plus what the killboard panel fetched. ISK destroyed and Danger therefore read low for a system that was just mapped.
 - **Scale of NPC kills** on the dev database: summed over 5 jumps without highsec and without distance weighting, one hour has a median of 500 and a 90th percentile of about 2,200 (60 random k-space systems).
 - **Gang sizes on the dev database** (818 cached kills cut into two-hour slices, grouped by `findGangs`): 175 gangs, of which 115 were one pilot, 42 two to five, 17 six to eleven, and one 17. About half had more than one kill.
+- **Room left for colour ramps.** Danger runs gold to cream because every red or orange candidate had nearly the same middle colour as `scanNeed`, and magenta ran into `latestKills` with green-blind (deuteranopia) simulation and `gas` with red-blind (protanopia). The weakest pair left is Danger and `iskDestroyed` under red-blind simulation, whose middles stay close (OKLab distance 7 of 100, mostly lightness). The ramps of Stages 5 and 9 have to differ from the others in lightness, not only in hue.

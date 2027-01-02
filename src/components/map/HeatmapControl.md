@@ -11,7 +11,7 @@
 | onChange | (value: MapHeatmap) => void | yes | Called when another is picked |
 
 ### Renders
-A "Heatmap" button opening a single-choice menu: the heatmaps under "Scanning", "Sites" and "Activity" headings, each with a dot in its colour, then "Off" below a separator; the active choice carries a checkmark. Under a further separator is an "Opacity" slider from invisible to opaque with its percentage, plus "Reset opacity" whenever it differs from the default. While a heatmap is on, a fixed-width key floats on the map below the button, with no panel behind it: its name and a close button, then a thin line shading smoothly along the heatmap's colour ramp, then its low and high labels under the line's ends.
+A "Heatmap" button opening a single-choice menu: the heatmaps under "Scanning", "Sites", "Activity" and "PvP" headings, each with a dot in its colour, then "Off" below a separator; the active choice carries a checkmark. Under a further separator is an "Opacity" slider from invisible to opaque with its percentage, plus "Reset opacity" whenever it differs from the default. While a heatmap is on, a fixed-width key floats on the map below the button, with no panel behind it: its name and a close button, then a thin line shading smoothly along the heatmap's colour ramp, then its low and high labels under the line's ends.
 
 ### Behaviour & Interactions
 - One heatmap shows at a time.

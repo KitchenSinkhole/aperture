@@ -858,7 +858,14 @@ export type SignatureIndicatorPrefs = {
 };
 
 /** A heatmap the map canvas can draw. */
-export type HeatmapKind = 'scanNeed' | 'gas' | 'ore' | 'kills' | 'latestKills' | 'iskDestroyed';
+export type HeatmapKind =
+  | 'scanNeed'
+  | 'gas'
+  | 'ore'
+  | 'kills'
+  | 'latestKills'
+  | 'iskDestroyed'
+  | 'danger';
 
 /** One recent killmail in a system on a map. */
 export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };

@@ -22,6 +22,7 @@ const GROUPS: { label: string; kinds: HeatmapKind[] }[] = [
   { label: 'Scanning', kinds: ['scanNeed'] },
   { label: 'Sites', kinds: ['gas', 'ore'] },
   { label: 'Activity', kinds: ['kills', 'latestKills', 'iskDestroyed'] },
+  { label: 'PvP', kinds: ['danger'] },
 ];
 
 const STRENGTH_STEP = 0.05;

@@ -97,6 +97,16 @@ export const HEATMAPS: Record<
       [90, 95, 62],
     ],
   },
+  danger: {
+    label: 'Danger, last 2h',
+    lowLabel: 'Solo',
+    highLabel: '15+ pilots',
+    opacity: 0.08,
+    ramp: [
+      [36, 80, 60],
+      [50, 100, 86],
+    ],
+  },
 };
 
 /** The viewer's opacity setting, from 0 (invisible) to 1 (opaque), at which `opacity` applies as is. */
