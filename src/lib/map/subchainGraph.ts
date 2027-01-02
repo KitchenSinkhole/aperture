@@ -1,7 +1,7 @@
 /**
  * Pure graph traversal over a map's systems and connections: the subchain
- * hanging off a system, the set cut off from Home, hop distance from Home, and
- * a system's direct neighbours. No `server-only` import — the same code runs on
+ * hanging off a system, the set cut off from Home, the set that rolling holes
+ * would cut off, hop distance from Home, and a system's direct neighbours. No `server-only` import — the same code runs on
  * the client (to preview/highlight a doomed set, to answer distance questions
  * for the UI) and on the server (to recompute a deletion authoritatively).
  *
@@ -19,6 +19,8 @@
 type SystemRef = { id: string };
 /** Minimal shape needed for traversal — endpoints are `ap_map_system.id`s. */
 type ConnectionRef = { source: string; target: string };
+/** A connection as the roll-off traversal needs it — `id` is `ap_map_connection.id`. */
+type RollableConnectionRef = ConnectionRef & { id: string; isRolling: boolean };
 
 /** Build an undirected adjacency map over the given systems' ids. */
 function buildAdjacency(
@@ -122,6 +124,42 @@ export function computeDisconnected(args: {
     if (!fromHome.has(s.id)) out.add(s.id);
   }
   return out;
+}
+
+/**
+ * Resolve what rolling the connections marked `isRolling` would cut off from
+ * `homeId`: every system that reaches the Home now and no longer would.
+ *
+ * `cutOff` removes all rolling connections at once. `byConnection` has one entry
+ * per rolling connection, removing that one alone — so the two sides of a loop
+ * can each have an empty entry while `cutOff` holds the systems between them.
+ *
+ * Both are empty when `homeId` is `null` or isn't in the system set, or when
+ * nothing is rolling.
+ */
+export function computeRollOff(args: {
+  systems: readonly SystemRef[];
+  connections: readonly RollableConnectionRef[];
+  homeId: string | null;
+}): { cutOff: Set<string>; byConnection: Map<string, Set<string>> } {
+  const { systems, connections, homeId } = args;
+  const byConnection = new Map<string, Set<string>>();
+  const rolling = connections.filter((c) => c.isRolling);
+  if (homeId === null || rolling.length === 0 || !systems.some((s) => s.id === homeId)) {
+    return { cutOff: new Set(), byConnection };
+  }
+
+  const fromHome = reachable(buildAdjacency(systems, connections), homeId, null);
+  // Connections are dropped before the adjacency is built, not by endpoint pair,
+  // so a second hole between the same two systems still counts as a way home.
+  const lostWithout = (isRemoved: (c: RollableConnectionRef) => boolean): Set<string> => {
+    const remaining = connections.filter((c) => !isRemoved(c));
+    const stillFromHome = reachable(buildAdjacency(systems, remaining), homeId, null);
+    return new Set([...fromHome].filter((id) => !stillFromHome.has(id)));
+  };
+
+  for (const r of rolling) byConnection.set(r.id, lostWithout((c) => c.id === r.id));
+  return { cutOff: lostWithout((c) => c.isRolling), byConnection };
 }
 
 /**

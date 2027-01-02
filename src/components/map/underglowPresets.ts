@@ -21,7 +21,7 @@ export const UNDERGLOW_PRESETS: Record<SystemNotificationLoad['kind'], Underglow
  * rendered directly from the node's `rallyAt` for as long as the rally is set,
  * so it bypasses the transient underglow store entirely (a coinciding killmail
  * flash can't overwrite or clear it). `durationMs: 0` marks it persistent; a
- * warm amber hue distinct from killmail red / ping blue, and a slow pulse cycle
+ * purple hue distinct from killmail red / ping blue, and a slow pulse cycle
  * that reads as a steady "muster here" rather than an alert flash.
  */
 export const RALLY_UNDERGLOW: UnderglowConfig = {
@@ -29,4 +29,17 @@ export const RALLY_UNDERGLOW: UnderglowConfig = {
   brightness: 0.85,
   durationMs: 0,
   speedMs: 2_600,
+};
+
+/**
+ * State-derived glow for a system that rolling would cut off from Home. Like
+ * the rally glow it is persistent and bypasses the underglow store. Yellow sits
+ * apart from killmail red, ping blue and rally purple, and the cycle is the
+ * slowest of the four.
+ */
+export const ROLL_OFF_UNDERGLOW: UnderglowConfig = {
+  color: '#fde047',
+  brightness: 0.85,
+  durationMs: 0,
+  speedMs: 3_400,
 };

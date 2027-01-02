@@ -112,8 +112,16 @@ export function applyEvent(state: MapViewData, payload: MapEventPayload): MapVie
       };
 
     case 'map.update': {
-      if (payload.name === undefined) return state;
-      return { ...state, map: { ...state.map, name: payload.name } };
+      const { name, homeMapSystemId } = payload;
+      if (name === undefined && homeMapSystemId === undefined) return state;
+      return {
+        ...state,
+        map: {
+          ...state.map,
+          ...(name !== undefined && { name }),
+          ...(homeMapSystemId !== undefined && { homeMapSystemId }),
+        },
+      };
     }
 
     case 'signature.create': {

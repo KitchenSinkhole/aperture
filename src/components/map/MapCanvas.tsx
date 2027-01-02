@@ -157,6 +157,7 @@ import { BookmarkTransitBridge, useBookmarkTransit } from './BookmarkTransitBrid
 import { bookmarkSchemeInstalled } from '@/lib/bookmarking/scheme';
 import { MapTravelProvider, TravelBridge } from './MapTravelContext';
 import { MapUnderglowProvider } from './MapUnderglowContext';
+import { RollOffProvider } from './RollOffContext';
 import { MapUnderglowBridge } from './MapUnderglowBridge';
 import { PresenceSoundBridge } from './PresenceSoundBridge';
 import { RallySoundBridge } from './RallySoundBridge';
@@ -418,6 +419,7 @@ export function MapCanvas({
   const [heatmap, setHeatmap] = useMapHeatmap();
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
+  const pilotsHidden = blackout.active && !blackout.cleared;
   // Captured via ReactFlow's onInit so the manual-add flow can place new nodes
   // at the current viewport centre rather than (0,0).
   const flowInstance = useRef<ReactFlowInstance<CanvasNode, Edge<ConnectionEdgeData>> | null>(null);
@@ -1849,6 +1851,7 @@ export function MapCanvas({
     // multi-select set), so a note selection change must trigger a re-sync.
     selected: SelectionRef | null;
     intel: Record<number, SystemIntelSummary>;
+    homeMapSystemId: string | null;
   } | null>(null);
   if (
     !lastSync ||
@@ -1858,7 +1861,8 @@ export function MapCanvas({
     lastSync.selected !== selected ||
     // `intel` is replaced by reference when a live-added system's data backfills;
     // re-sync so its decorators (sov/FW/incursion) appear without a systems change.
-    lastSync.intel !== intel
+    lastSync.intel !== intel ||
+    lastSync.homeMapSystemId !== viewData.map.homeMapSystemId
   ) {
     setLastSync({
       systems: viewData.systems,
@@ -1866,6 +1870,7 @@ export function MapCanvas({
       selectedSystemIds,
       selected,
       intel,
+      homeMapSystemId: viewData.map.homeMapSystemId,
     });
     setNodes((prev) => {
       const prevById = new Map(prev.map((n) => [n.id, n]));
@@ -2100,56 +2105,63 @@ export function MapCanvas({
                 onDismiss={onCancelDisconnected}
               />
             )}
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onNodeClick={onNodeClick}
-              onEdgeClick={onEdgeClick}
-              onPaneClick={onPaneClick}
-              onNodeContextMenu={onNodeContextMenu}
-              onEdgeContextMenu={onEdgeContextMenu}
-              onPaneContextMenu={onPaneContextMenu}
-              onSelectionStart={onSelectionStart}
-              onSelectionEnd={onSelectionEnd}
-              onSelectionChange={onSelectionChange}
-              onInit={(inst) => {
-                flowInstance.current = inst;
-              }}
-              onNodesChange={onNodesChange}
-              onNodeDragStop={onNodeDragStop}
-              onConnect={onConnect}
-              snapToGrid
-              snapGrid={[GRID_SIZE, GRID_SIZE]}
-              nodesDraggable
-              nodesConnectable
-              selectionKeyCode={['Control', 'Meta']}
-              multiSelectionKeyCode={['Control', 'Meta']}
-              selectionMode={SelectionMode.Partial}
-              deleteKeyCode={null}
-              connectionMode={ConnectionMode.Loose}
-              edgesFocusable
-              colorMode="dark"
-              fitView={initialViewport === null}
-              defaultViewport={initialViewport ?? undefined}
-              zoomOnScroll={false}
-              preventScrolling={false}
-              onMoveEnd={onMoveEnd}
-              proOptions={{ hideAttribution: true }}
+            <RollOffProvider
+              systems={viewData.systems}
+              connections={viewData.connections}
+              homeMapSystemId={viewData.map.homeMapSystemId}
+              pilotsHidden={pilotsHidden}
             >
-              <Background />
-              {heatmap !== 'off' && (
-                <HeatmapLayer
-                  kind={heatmap}
-                  mapId={viewData.map.id}
-                  systems={viewData.systems}
-                  signatures={viewData.signatures}
-                  thresholdMinutes={signatureIndicators.thresholdMinutes}
-                />
-              )}
-              <Controls showInteractive={false} />
-            </ReactFlow>
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onNodeClick={onNodeClick}
+                onEdgeClick={onEdgeClick}
+                onPaneClick={onPaneClick}
+                onNodeContextMenu={onNodeContextMenu}
+                onEdgeContextMenu={onEdgeContextMenu}
+                onPaneContextMenu={onPaneContextMenu}
+                onSelectionStart={onSelectionStart}
+                onSelectionEnd={onSelectionEnd}
+                onSelectionChange={onSelectionChange}
+                onInit={(inst) => {
+                  flowInstance.current = inst;
+                }}
+                onNodesChange={onNodesChange}
+                onNodeDragStop={onNodeDragStop}
+                onConnect={onConnect}
+                snapToGrid
+                snapGrid={[GRID_SIZE, GRID_SIZE]}
+                nodesDraggable
+                nodesConnectable
+                selectionKeyCode={['Control', 'Meta']}
+                multiSelectionKeyCode={['Control', 'Meta']}
+                selectionMode={SelectionMode.Partial}
+                deleteKeyCode={null}
+                connectionMode={ConnectionMode.Loose}
+                edgesFocusable
+                colorMode="dark"
+                fitView={initialViewport === null}
+                defaultViewport={initialViewport ?? undefined}
+                zoomOnScroll={false}
+                preventScrolling={false}
+                onMoveEnd={onMoveEnd}
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background />
+                {heatmap !== 'off' && (
+                  <HeatmapLayer
+                    kind={heatmap}
+                    mapId={viewData.map.id}
+                    systems={viewData.systems}
+                    signatures={viewData.signatures}
+                    thresholdMinutes={signatureIndicators.thresholdMinutes}
+                  />
+                )}
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </RollOffProvider>
             <MapContextMenu
               target={contextMenu}
               onClose={() => setContextMenu(null)}
@@ -2372,7 +2384,7 @@ export function MapCanvas({
                     <ActiveCharSelector />
                     <PilotRosterButton
                       viewData={viewData}
-                      pilotsHidden={blackout.active && !blackout.cleared}
+                      pilotsHidden={pilotsHidden}
                     />
                     {soundsOn && <SoundToolbarButton />}
                     <SystemOverlayButton viewData={viewData} />

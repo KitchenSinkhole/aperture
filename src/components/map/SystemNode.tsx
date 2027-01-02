@@ -34,7 +34,8 @@ import { usePresenceForSystem } from './MapPresenceContext';
 import { useSignatureIndicator } from './MapSignatureIndicatorContext';
 import { useUnderglowForSystem } from './MapUnderglowContext';
 import { SystemUnderglow } from './SystemUnderglow';
-import { RALLY_UNDERGLOW } from './underglowPresets';
+import { RALLY_UNDERGLOW, ROLL_OFF_UNDERGLOW } from './underglowPresets';
+import { useIsRollingOff } from './RollOffContext';
 import { SOUND_MUTE_GROUP_LABELS } from '@/lib/sounds/catalog';
 import { useMutedSoundGroups } from '@/lib/sounds/engine';
 import React from 'react';
@@ -75,6 +76,7 @@ export function SystemNode({ data, selected }: NodeProps & { data: SystemNodeDat
   const onAliasOrTagCommit = data.onAliasOrTagCommit;
   const pilots = usePresenceForSystem(data.systemId);
   const glow = useUnderglowForSystem(data.id);
+  const rollingOff = useIsRollingOff(data.id);
   const sigIndicator = useSignatureIndicator(data.id, isWormhole);
   const mutedSoundGroups = useMutedSoundGroups(data.systemId, data.isHome ?? false);
 
@@ -138,9 +140,11 @@ export function SystemNode({ data, selected }: NodeProps & { data: SystemNodeDat
         transform: selected ? 'scale(1.01)' : undefined,
       }}
     >
-      {/* Persistent rally underglow, derived straight from map state so it lives
-          exactly as long as `rallyAt` is set. Kept separate from the transient
-          store glow below so a coinciding killmail/ping can't clear it. */}
+      {/* Persistent roll-off and rally underglows, derived straight from map
+          state so each lives exactly as long as its cause. Kept separate from the
+          transient store glow below so a coinciding killmail/ping can't clear
+          them. Rally paints over roll-off, which also has its own label. */}
+      {rollingOff && <SystemUnderglow {...ROLL_OFF_UNDERGLOW} />}
       {data.rallyAt && <SystemUnderglow {...RALLY_UNDERGLOW} />}
       {glow && <SystemUnderglow key={glow.token} {...glow.config} />}
       {pilots.length > 0 && <PresenceBadge pilots={pilots} />}
@@ -153,6 +157,7 @@ export function SystemNode({ data, selected }: NodeProps & { data: SystemNodeDat
         inFactionWarfare={!!data.inFactionWarfare}
         hasIncursion={!!data.hasIncursion}
       />
+      {rollingOff && <RollOffIndicator />}
       {/* Each handle carries a unique id so xyflow resolves the actual grabbed /
           hovered handle. Without an id, `getHandle` falls back to `handles[0]`
           (the first declared = Top), which pins both the drag origin and the
@@ -388,6 +393,23 @@ function IntelIndicators({
           <Radiation className="size-2.5" aria-hidden />
         </IndicatorPill>
       )}
+    </div>
+  );
+}
+
+/**
+ * "ROLL" label on a system that rolling would cut off from Home, floating off
+ * the bottom-left corner: the one corner no other indicator uses.
+ */
+function RollOffIndicator() {
+  return (
+    <div className="nodrag nopan pointer-events-none absolute -bottom-2 -left-2 flex items-center">
+      <IndicatorPill
+        className="text-yellow-400 ring-yellow-400/40"
+        label="Rolling will cut this system off from Home"
+      >
+        ROLL
+      </IndicatorPill>
     </div>
   );
 }

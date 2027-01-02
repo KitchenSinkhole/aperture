@@ -8,4 +8,5 @@ Gated on `RUN_DB_TESTS=1`. Seeds one user and character, a synthetic region, con
 ### Covers
 - A settings save records the previous name and every submitted toggle, lists only the ones that really changed, keeps the old name in `search_text` and leaves it out of the payload.
 - A single toggle, a rename alone, a resubmit of unchanged values, and a tagging-only save, which records no `audit`.
+- The Home rides the `map.update` payload when a save sets or clears it, and is left out when a save resubmits it unchanged.
 - `foldJumpOntoMap` and `tagOnConnect` record an empty previous tag, and a tag typed after the automatic one was computed.

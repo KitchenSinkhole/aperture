@@ -472,6 +472,7 @@ export const mapEventPayloadSchema = z.discriminatedUnion('kind', [
     deleteEolConnections: z.boolean().optional(),
     autoEolConnections: z.boolean().optional(),
     trackAbyssalJumps: z.boolean().optional(),
+    homeMapSystemId: z.string().nullable().optional(),
   }),
   z.object({
     kind: z.literal('map.delete'),
