@@ -256,8 +256,12 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
         expect.anything(),
       );
       expect(container.querySelector('path[data-heat-level="0.8"]')).not.toBeNull();
-      expect(campMarks().map((m) => m.textContent)).toEqual(['Possible camp12 pilots']);
+      expect(campMarks().map((m) => m.textContent)).toEqual(['Camp?12 pilots']);
       expect(campMarks()[0]!.className).toContain('pointer-events-none');
+      // Centred on a card of the assumed 145 by 45, below the badges on its bottom corners.
+      expect(campMarks()[0]!.getAttribute('style')).toContain(
+        'translate(72.5px, 53px) translateX(-50%)',
+      );
 
       const before = campMarks()[0]!.getAttribute('style');
       await render(nodeAt(250), NO_SIGNATURES, 'danger');

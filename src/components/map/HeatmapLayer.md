@@ -28,7 +28,7 @@
 ### Renders
 Very translucent bands with thin outlines around systems with heat, like a contour map. Each band shows its own level's colour from the heatmap's ramp, growing more opaque towards hotter areas. Zones of nearby systems bulge together and fuse.
 
-With `danger`, each system with a possible camp also carries a small "Possible camp" label with the number of pilots, hanging off the bottom-left corner of its card.
+With `danger`, each system with a possible camp also carries a small "Camp?" label with the number of pilots, centred under its card.
 
 ### Behaviour & Interactions
 - Zones sit beneath edges and nodes, pan and zoom with the map, and never take pointer events.
@@ -41,7 +41,7 @@ With `danger`, each system with a possible camp also carries a small "Possible c
 - `HeatmapLayer` follows the viewer's opacity setting (`useHeatmapStrength`) live.
 
 ### Depends On
-- `computeDangerHeat`, `findPossibleCamps` (`@/lib/map/dangerHeat`), `NODE_HEIGHT` (`@/lib/map/placement`)
+- `computeDangerHeat`, `findPossibleCamps` (`@/lib/map/dangerHeat`), `NODE_HEIGHT`, `NODE_WIDTH` (`@/lib/map/placement`)
 - `useRecentKills` (`./useRecentKills`), `computeKillHeat`, `computeLatestKillHeat`, `computeIskHeat` (`@/lib/map/killHeat`)
 - `computeScanHeat` (`@/lib/map/scanHeat`), `computeSiteHeat` (`@/lib/map/siteHeat`)
 - `computeHuntingHeat` (`@/lib/map/huntingHeat`), `computePrimeTimeHeat` (`@/lib/map/primeTimeHeat`)

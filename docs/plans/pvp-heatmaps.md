@@ -12,7 +12,8 @@ The issue that started this, #327 (gas and ore by ISK value), is **not** part of
 - **The existing kill heatmaps stay.** The new kinds are `iskDestroyed`, `danger`, `hunting` and `primeTime`. The menu keeps "Activity" (`kills`, `latestKills`, `iskDestroyed`) and gains "PvP" (`danger`, `hunting`, `primeTime`).
 - **ISK destroyed** covers the last 24 hours, on a logarithmic scale from 10M to 10B ISK. Kills with no value are ignored.
 - **Danger scores gangs, not kills.** Kills in one system that share player attackers belong to one gang. A gang's heat comes from its number of distinct pilots and how recently it last killed; a system takes its hottest gang, so ten kills by one pilot never outrank a fleet. Kills with no player attacker are ignored, and so are gangs of which more than half of the pilots are on the viewer's own side, meaning their corporation or alliance. One or two own pilots on an enemy gang's kills are usually friendly fire, so they do not hide it, and own pilots never join kills into one gang, which would tie that gang to their own fleet. An NPC corporation never counts as the viewer's own: sharing one does not make pilots allies. A viewer in an NPC corporation can therefore see their own gang as a danger.
-- **"Possible camp"** marks a gang with at least two kills five or more minutes apart, the last within 30 minutes. It is worded as a guess, because a long fight looks the same.
+- **"Camp?"** marks a gang with at least two kills five or more minutes apart, the last within 30 minutes. It is worded as a guess, because a long fight looks the same.
+- **Every heatmap's key has a soft translucent backing,** because its text cannot be read straight over system cards. It lets the pointer through to the map like the rest of the key.
 - **Hunting grounds** scores each k-space system on the map by NPC kills in the newest hour of `ap_system_stats`, over every system within 5 gate jumps, nearer ones counting more. Highsec systems are travelled through but never counted as prey: mission running there is not huntable. J-space systems never get heat, since the game publishes no hourly activity for them.
 - **Prime time uses zKillboard's weekly grid everywhere**, k-space included, so it works from the first day on a new install and has one code path. `ap_system_stats` is not used for it.
   - K-space systems use the system's own grid.
@@ -49,7 +50,7 @@ Kills of the last two hours count. The cached killmail body holds attackers as u
 **Goal:** The Danger heatmap shows where gangs are, with a mark on a possible camp.
 **References:** `src/lib/map/gangs.md`, `src/lib/map/killHeat.md`, `src/components/map/useRecentKills.md`
 **Touches:** new `src/lib/map/dangerHeat.ts` (+ `.md`; heat and the camp rule, both against a given `nowMs`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/types/index.ts` (+ companions), tests
-The camp mark is a small label by the system reading "Possible camp", with the number of pilots. The heat layer draws it, only while Danger shows, and it takes no pointer events. `SystemNode` is not changed.
+The camp mark is a small label centred under the system reading "Camp?", with the number of pilots. The heat layer draws it, only while Danger shows, and it takes no pointer events. `SystemNode` is not changed.
 **Done when:** unit tests cover: a fresh 15-pilot gang is hotter than a fresh solo kill; heat falls with age and ends with the window; ten kills by one pilot stay below one kill by a fleet; each edge of the camp rule; the label shows for a camp and disappears once the last kill is over 30 minutes old. CI green.
 
 ## Stage 4 — Hunting scores
@@ -124,13 +125,13 @@ The week comes from `/api/map/[mapId]/prime-time`, which answers for a whole map
 ## Manual verification
 _(worked by the user once, after the run — the plan is not complete until it passes)_
 - **Stage 1:** a system with an expensive loss glows clearly hotter than one with several cheap ones.
-- **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges, including with both the faction warfare and incursion badges showing and a gang of 10 or more, nor the pilot-count badge of a system placed directly below.
+- **Stage 3:** the "Camp?" label is readable at normal zoom and does not cover the system's badges, including with both the faction warfare and incursion badges showing and a gang of 10 or more, nor the pilot-count badge of a system placed directly below.
 - **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby, and the list stays readable over a busy part of the map.
 - **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems: in its `ap_job_run` notes `due` falls to a few per run and `failed` stays near 0, and the log has no `activity_grid.rate_limited` warning.
 - **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map, and the weekdays and notes in the key stay readable over a busy part of it.
 - **Stage 9:** dragging the hour slider, or pressing and dragging on a weekday, does not move the map underneath. The arrow keys change the weekday and the hour.
 - **Stage 10:** the panel stays usable at its narrowest width.
-- **All:** the four new colour ramps can be told apart from each other and from the existing five, also with a colour-blindness filter.
+- **All:** the four new colour ramps can be told apart from each other and from the existing five, also with a colour-blindness filter. The owner accepts that ISK destroyed looks close to Latest kills (blue-blind) and to Danger (red-blind): one heatmap shows at a time, and the key names it.
 
 ## Notes
 _(appended by executing sessions — non-obvious findings only)_

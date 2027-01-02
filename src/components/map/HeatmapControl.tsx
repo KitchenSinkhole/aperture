@@ -163,7 +163,7 @@ function PrimeTimeDetails({
   );
 }
 
-// Sits straight on the map with no panel, so the text carries its own shadow.
+// Floats over the map on a soft backing, which cards still show through faintly.
 function HeatmapKey({
   kind,
   onClose,
@@ -175,7 +175,7 @@ function HeatmapKey({
 }) {
   const { label, lowLabel, highLabel } = HEATMAPS[kind];
   return (
-    <div data-slot="heatmap-legend" className="text-foreground w-52 [text-shadow:0_1px_3px_black]">
+    <div data-slot="heatmap-legend" className="text-foreground bg-background/75 mt-2 w-52 rounded-lg shadow-[0_0_8px_8px_color-mix(in_oklab,var(--background)_75%,transparent)] [text-shadow:0_1px_3px_var(--background)]">
       <div className="flex items-center justify-end gap-1">
         <span className="truncate text-sm font-semibold">{label}</span>
         <Button
