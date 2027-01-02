@@ -76,7 +76,7 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 
 ## Stage 6 — Store zKillboard's weekly activity
 **Mode:** Execute
-**Status:** done — 84decba8
+**Status:** done — 84decba8, 2ab9f979, d1ccf09b
 **Goal:** A system's weekly activity grid can be fetched, decoded and stored.
 **References:** `src/lib/integrations/zkb.md`, `src/db/schema/universe/killmail.md`; see "zKillboard activity format" in Notes
 **Touches:** new `src/db/schema/universe/activity_grid.ts` (+ `.md`) and the schema index, migration via `pnpm db:generate` plus a hand-written `.rollback.sql`, `src/lib/integrations/zkb.ts` (+ `.md`), new `src/lib/map/activityGrid.ts` (+ `.md`; the grid type and its pure helpers), tests
@@ -85,7 +85,7 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 
 ## Stage 7 — Keep the grids fresh
 **Mode:** Execute
-**Status:** done — 16cbd0a7
+**Status:** done — 16cbd0a7, 2ab9f979
 **Goal:** A background job keeps the grids of every system in use up to date, gently.
 **References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`, `src/lib/integrations/zkb.md`, `src/db/schema/universe/activity_grid.md`; memory: modules the job runner reaches must not import `server-only`
 **Touches:** new `src/lib/jobs/tasks/activityGridRefresh.ts` (+ `.md`), `src/lib/jobs/registry.ts`, `aperture.config.ts` (+ companions), a DB test
@@ -94,7 +94,7 @@ In use means: visible systems on maps that are not deleted. Every 5 minutes the 
 
 ## Stage 8 — Prime time scores
 **Mode:** Execute
-**Status:** done — 941e4f0d
+**Status:** done — 941e4f0d, 2ab9f979
 **Goal:** A viewer can get the weekly activity of each system on a map.
 **References:** `src/lib/map/activityGrid.md`, `src/db/schema/universe/activity_grid.md`
 **Touches:** new `src/lib/map/primeTime.ts` (+ `.md`; server read), new `src/lib/map/primeTimeHeat.ts` (+ `.md`; pure: smoothing, heat for a weekday and hour, busiest hours), new `src/app/api/map/[mapId]/prime-time/route.ts` (+ `.md`), `src/types/index.ts`, tests
@@ -103,7 +103,7 @@ Per system the answer holds the system's own grid, or that there is not enough d
 
 ## Stage 9 — Prime time on the map
 **Mode:** Execute
-**Status:** done — 97df99d5
+**Status:** done — 97df99d5, 2ab9f979
 **Goal:** The Prime time heatmap shows what is usually active now, or at a chosen weekday and hour.
 **References:** `src/lib/map/primeTimeHeat.md`, `src/app/api/map/[mapId]/prime-time/route.md`
 **Touches:** new `src/components/map/usePrimeTime.ts` (+ `.md`), new `src/components/map/PrimeTimePicker.tsx` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx`, `src/types/index.ts` (`HeatmapKind`) (+ companions), tests
@@ -114,7 +114,7 @@ Count the systems without data by `status`: every row that is not `ready`. Do no
 
 ## Stage 10 — A system's week in the killboard panel
 **Mode:** Execute
-**Status:** done — b667ebd7
+**Status:** done — b667ebd7, 2ab9f979
 **Goal:** The System Killboard panel shows the selected system's usual week.
 **References:** `src/components/sidebar/SystemKillboardModule.md`, `src/lib/map/primeTimeHeat.md`, `src/components/map/usePrimeTime.md`
 **Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/usePrimeTime.ts` (+ `.md`), tests
@@ -124,7 +124,7 @@ The week comes from `/api/map/[mapId]/prime-time`, which answers for a whole map
 
 ## Stage 11 — Where the stargates are
 **Mode:** Execute
-**Status:** done — da29f922
+**Status:** done — da29f922, d1ccf09b
 **Goal:** The database knows where in its system each stargate stands.
 **References:** `src/db/schema/universe/geography.md`, `src/lib/sde/ingest.md`, `src/lib/sde/decoders.md`, `src/lib/jobs/tasks/sdeRefresh.md`, `README.md` (static data)
 **Touches:** `src/db/schema/universe/geography.ts`, migration `0082_pvp_heatmaps` with its rollback, `src/lib/sde/decoders.ts`, `src/lib/sde/ingest.ts`, `src/lib/jobs/tasks/sdeRefresh.ts` (+ companions), `README.md`, tests
