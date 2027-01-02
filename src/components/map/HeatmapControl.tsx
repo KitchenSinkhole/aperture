@@ -1,6 +1,6 @@
 'use client';
 
-import type { Key, ReactNode } from 'react';
+import { useId, type Key, type ReactNode } from 'react';
 import { Flame, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -95,26 +95,33 @@ function KeyNote({ children }: { children: ReactNode }) {
   return <p className="text-muted-foreground mt-2 text-right text-[11px]">{children}</p>;
 }
 
-/** A short list under a key's scale: a name and a number each, over a smaller line. */
+/** A short titled list under a key's scale: a name and a number each, over a smaller line. */
 function KeyList({
-  label,
+  title,
   rows,
 }: {
-  label: string;
+  title: string;
   rows: { key: Key; name: string; value: string; note: string }[];
 }) {
+  const titleId = useId();
   return (
-    <ul aria-label={label} className="mt-2 flex flex-col gap-1.5 text-xs">
-      {rows.map(({ key, name, value, note }) => (
-        <li key={key}>
-          <div className="flex justify-between gap-2">
-            <span className="truncate font-medium">{name}</span>{' '}
-            <span className="shrink-0 tabular-nums">{value}</span>
-          </div>{' '}
-          <div className="text-muted-foreground truncate text-[11px]">{note}</div>
-        </li>
-      ))}
-    </ul>
+    <>
+      {/* Hidden from screen readers, which read it as the list's name instead. */}
+      <p id={titleId} aria-hidden className="mt-2 text-xs font-semibold">
+        {title}
+      </p>
+      <ul aria-labelledby={titleId} className="mt-1 flex flex-col gap-1.5 text-xs">
+        {rows.map(({ key, name, value, note }) => (
+          <li key={key}>
+            <div className="flex justify-between gap-2">
+              <span className="truncate font-medium">{name}</span>{' '}
+              <span className="shrink-0 tabular-nums">{value}</span>
+            </div>{' '}
+            <div className="text-muted-foreground truncate text-[11px]">{note}</div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -124,7 +131,7 @@ function PossibleCamps({ systems, danger }: { systems: MapSystemNode[]; danger: 
   if (camps.length === 0) return null;
   return (
     <KeyList
-      label="Possible camps"
+      title="Possible camps"
       rows={camps.map((camp, i) => ({
         key: i,
         name: camp.systemName,
@@ -156,7 +163,7 @@ function HuntingTargets({
         <KeyNote>No NPC kills in lowsec or nullsec nearby</KeyNote>
       ) : (
         <KeyList
-          label="Best targets"
+          title="Best targets"
           rows={picks.map((pick) => ({
             key: pick.systemId,
             name: pick.systemName,

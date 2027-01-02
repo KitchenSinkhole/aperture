@@ -80,6 +80,12 @@ describe('map heatmap UI', () => {
   const trigger = () => container.querySelector('button[aria-label="Heatmap"]')!;
   const options = () => Array.from(document.querySelectorAll('[data-slot="menu-radio-item"]'));
   const legend = () => container.querySelector('[data-slot="heatmap-legend"]');
+  /** What names the key's list to a screen reader. */
+  const listTitle = () => {
+    const list = legend()!.querySelector('ul')!;
+    expect(list.hasAttribute('aria-label')).toBe(false);
+    return document.getElementById(list.getAttribute('aria-labelledby')!)!;
+  };
 
   async function choose(label: string) {
     await click(trigger());
@@ -162,10 +168,13 @@ describe('map heatmap UI', () => {
         ],
       });
       expect(text).toBe(
-        'Tama 1,200 NPC kills On this map' +
+        'Best targets' +
+          'Tama 1,200 NPC kills On this map' +
           'Sujarento 1 NPC kill 2 jumps from Nourvukaiken' +
           'Hourly data from 22:00 EVE',
       );
+      expect(listTitle().textContent).toBe('Best targets');
+      expect(listTitle().getAttribute('aria-hidden')).toBe('true');
     });
 
     it.each<[string, MapHunting | null]>([
@@ -206,9 +215,13 @@ describe('map heatmap UI', () => {
     it('lists the camps with their gate, each one of a system on its own', () => {
       const key = showKey('danger', camp('Kedama', 1), camp('Nourvukaiken', 12));
       expect(key.textContent).toBe(
-        'Danger, last 2hSolo15+ pilotsTama 12 pilots Nourvukaiken gateTama 1 pilot Kedama gate',
+        'Danger, last 2hSolo15+ pilots' +
+          'Possible camps' +
+          'Tama 12 pilots Nourvukaiken gate' +
+          'Tama 1 pilot Kedama gate',
       );
-      expect(key.querySelector('ul')!.getAttribute('aria-label')).toBe('Possible camps');
+      expect(listTitle().textContent).toBe('Possible camps');
+      expect(listTitle().getAttribute('aria-hidden')).toBe('true');
     });
 
     it('adds nothing for a gang away from gates, or for another heatmap', () => {
