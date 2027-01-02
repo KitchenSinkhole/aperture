@@ -84,7 +84,7 @@ Rank the key's targets by the `score` each one carries, not by raw NPC kills. Ea
 
 ## Stage 7 — Keep the grids fresh
 **Mode:** Execute
-**Status:** todo
+**Status:** done — ebdc36ce
 **Goal:** A background job keeps the grids of every system in use up to date, gently.
 **References:** `src/lib/jobs/registry.md`, `src/lib/jobs/tasks/killmailCleanup.md` (task shape), `src/lib/map/activityGrid.md`, `src/lib/integrations/zkb.md`, `src/db/schema/universe/activity_grid.md`; memory: modules the job runner reaches must not import `server-only`
 **Touches:** new `src/lib/jobs/tasks/activityGridRefresh.ts` (+ `.md`), `src/lib/jobs/registry.ts`, `aperture.config.ts` (+ companions), a DB test
@@ -95,9 +95,9 @@ In use means: visible systems on maps that are not deleted, and the owner corpor
 **Mode:** Execute
 **Status:** todo
 **Goal:** A viewer can get the weekly activity of each system on a map, from the right source.
-**References:** `src/lib/map/activityGrid.md`, `src/lib/structures/read.md`, `src/lib/structures/guard.md`
+**References:** `src/lib/map/activityGrid.md`, `src/db/schema/universe/activity_grid.md`, `src/lib/structures/read.md`, `src/lib/structures/guard.md`
 **Touches:** new `src/lib/map/primeTime.ts` (+ `.md`; server read), new `src/lib/map/primeTimeHeat.ts` (+ `.md`; pure: smoothing, heat for a weekday and hour, busiest hours), new `src/app/api/map/[mapId]/prime-time/route.ts` (+ `.md`), `src/types/index.ts`, tests
-Per system the answer holds the grid, its source (the system, or corporations by name) and whether there is enough data. It sends grids rather than heat, so the time slider needs no request.
+Per system the answer holds the grid, its source (the system, or corporations by name) and whether there is enough data. A system whose grid has not been fetched yet (no row, as opposed to a row with null `hours`) is told apart from one with too little data, which Stage 10 needs: a newly mapped system waits at least for the next run of `activity-grid-refresh`. It sends grids rather than heat, so the time slider needs no request.
 **Done when:** unit tests cover: one burst of 13 kills in one hour does not outrank a modest count spread over that hour on five weekdays; smoothing wraps from Saturday 23:00 to Sunday 00:00; too few kills gives no heat; busiest hours can span midnight. DB tests cover: two owners are summed; fallback to the system's own grid; **an owner from a structure the viewer cannot read changes nothing in the answer**. CI green.
 
 ## Stage 9 — Prime time on the map
@@ -124,7 +124,7 @@ _(worked by the user once, after the run — the plan is not complete until it p
 - **Stage 1:** a system with an expensive loss glows clearly hotter than one with several cheap ones.
 - **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges, including with both the faction warfare and incursion badges showing and a gang of 10 or more, nor the pilot-count badge of a system placed directly below.
 - **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby, and the list stays readable over a busy part of the map.
-- **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems without rate-limit warnings.
+- **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems: in its `ap_job_run` notes `due` falls to a few per run and `failed` stays near 0, and the log has no `activity_grid.rate_limited` warning.
 - **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map.
 - **Stage 10:** the panel stays usable at its narrowest width.
 - **All:** the four new colour ramps can be told apart from each other and from the existing five, also with a colour-blindness filter.
@@ -144,3 +144,4 @@ _(appended by executing sessions — non-obvious findings only)_
 - **The `hour` of an NPC kill count is when it was fetched.** `system-stats-refresh` runs at half past and files ESI's count of the closing hour under the hour it runs in, so the kills were made up to an hour or so before the label suggests.
 - **"Invalid type or id" does not mean a bad id.** zKillboard gives it, with status 200, for a corporation that exists in the game but has no statistics there (98000001, a corporation with no members, checked 2027-01-02). `weeklyActivity` therefore answers null for it, so quiet structure owners are stored and do not stay at the front of Stage 7's queue. Every other error body throws.
 - **A day can probably be an array shorter than 24.** PHP writes a map as a list whenever its keys run 0, 1, 2 and so on, so a day with kills only in its first hours should arrive that way. This follows from the encoder and was not seen in an answer; the decoder accepts it.
+- **After a hard kill the grids can stand still for up to 4 hours.** `activity-grid-refresh` runs under a named queue, and graphile-worker frees the queue of a worker that died without shutting down only then. The runs that pile up meanwhile are short, since each finds only what is still due.

@@ -84,6 +84,21 @@ export const apertureConfig = {
    */
   KILLMAIL_CLEANUP_CRON: '20 4 * * *',
 
+  /** `activity-grid-refresh` cron cadence. */
+  ACTIVITY_GRID_REFRESH_CRON: '*/5 * * * *',
+
+  /** Most weekly activity grids one `activity-grid-refresh` run asks zKillboard for. */
+  ACTIVITY_GRID_REFRESH_BATCH: 60,
+
+  /** Pause between two zKillboard requests of one `activity-grid-refresh` run. */
+  ACTIVITY_GRID_REQUEST_INTERVAL_MS: 1_000,
+
+  /** Age from which a weekly activity grid in use is fetched again. It covers about 90 days, so it moves slowly. */
+  ACTIVITY_GRID_MAX_AGE_HOURS: 24,
+
+  /** How long a weekly activity grid is kept after its last fetch once its system or corporation is not in use. */
+  ACTIVITY_GRID_RETENTION_DAYS: 30,
+
   /** Repository slug used by the changelog integration. Must match the `origin` remote. */
   GITHUB_CHANGELOG_REPO: 'KitchenSinkhole/aperture',
 
