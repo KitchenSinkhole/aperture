@@ -102,7 +102,7 @@ Per system the answer holds the grid, its source (the system, or corporations by
 
 ## Stage 9 — Prime time on the map
 **Mode:** Execute
-**Status:** todo
+**Status:** done — dc862167
 **Goal:** The Prime time heatmap shows what is usually active now, or at a chosen weekday and hour.
 **References:** `src/lib/map/primeTimeHeat.md`, `src/app/api/map/[mapId]/prime-time/route.md`
 **Touches:** new `src/components/map/usePrimeTime.ts` (+ `.md`), new `src/components/map/PrimeTimePicker.tsx` (+ `.md`), `src/lib/map/heatmap.ts`, `src/components/map/HeatmapLayer.tsx`, `src/components/map/HeatmapControl.tsx`, `src/components/map/MapCanvas.tsx`, `src/types/index.ts` (`HeatmapKind`) (+ companions), tests
@@ -116,9 +116,9 @@ Count the systems without data by `status`: every row that is not `ready`. Do no
 **Status:** todo
 **Goal:** The System Killboard panel shows the selected system's usual week.
 **References:** `src/components/sidebar/SystemKillboardModule.md`, `src/lib/map/primeTimeHeat.md`, `src/components/map/usePrimeTime.md`
-**Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx` (+ `.md`), tests
+**Touches:** new `src/components/sidebar/ActivityWeek.tsx` (+ `.md`), `src/components/sidebar/SystemKillboardModule.tsx` (+ `.md`), `src/components/map/MapCanvas.tsx`, `src/components/map/usePrimeTime.ts` (+ `.md`), tests
 A compact grid of seven days by 24 hours in one hue, the current hour outlined, and a line such as "Usually busiest 18:00 to 22:00 EVE" (`busiestHours`). Cells are shaded by `weeklyHeat`. It names its source ("Based on kills by <corporation>", where a system can have several, or "in this system") and "last 90 days or so". With too little data it says so in place of the grid. It works whichever heatmap is showing.
-The week comes from `/api/map/[mapId]/prime-time`, which answers for a whole map, and the panel is given only its system. `MapCanvas` renders the panel, so it can hand over the selected system's row from the `usePrimeTime` it already holds, which then has to fetch while the panel is open too.
+The week comes from `/api/map/[mapId]/prime-time`, which answers for a whole map, and the panel is given only its system. `MapCanvas` renders the panel, so it can hand over the selected system's row from the `usePrimeTime` it already holds, which then has to fetch while the panel is open too. Its null means no answer yet, and a system added a moment ago can have no row in an answer. Leave `usePrimeTimeChoice` tied to the heatmap alone: turning it off is what sends the picker back to "Now". The panel's current hour is the clock's, not the picker's; the hour clock in `usePrimeTime.ts` is not exported yet.
 **Done when:** component tests cover a full grid, both sources, too little data, a system not fetched yet, and a text alternative for screen readers. CI green.
 
 ## Manual verification
@@ -127,7 +127,8 @@ _(worked by the user once, after the run — the plan is not complete until it p
 - **Stage 3:** the "Possible camp" label is readable at normal zoom and does not cover the system's badges, including with both the faction warfare and incursion badges showing and a gang of 10 or more, nor the pilot-count badge of a system placed directly below.
 - **Stage 5:** the targets named in the key match the NPC kills the in-game map shows nearby, and the list stays readable over a busy part of the map.
 - **Stage 7:** on the deployed dev instance, `activity-grid-refresh` works through all systems: in its `ap_job_run` notes `due` falls to a few per run and `failed` stays near 0, and the log has no `activity_grid.rate_limited` warning.
-- **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map.
+- **Stage 9:** dragging the hour slider reshapes the zones smoothly on a large map, and the weekdays and notes in the key stay readable over a busy part of it.
+- **Stage 9:** dragging the hour slider, or pressing and dragging on a weekday, does not move the map underneath. The arrow keys change the weekday and the hour.
 - **Stage 10:** the panel stays usable at its narrowest width.
 - **All:** the four new colour ramps can be told apart from each other and from the existing five, also with a colour-blindness filter.
 
@@ -150,3 +151,5 @@ _(appended by executing sessions — non-obvious findings only)_
 - **Real weekly grids, checked 2027-01-02** (Jita, Tama, Thera, J173506 and two wormhole corporations): totals ran from 2,975 to 29,808 kills, except 19 in J173506. Scores kept in logarithms put half of Jita's and Tama's hours above 80% of the peak, so `weeklyHeat` turns them back into kills, which puts their median hour near 60% and 40%.
 - **A plain minimum number of kills does not stop one fight.** Heat is relative to the source's own peak, so a system whose only kills are one fight of 60 would be at full heat at that hour every week. `hasEnoughKills` therefore counts at most 5 kills for each hour of the week towards its minimum of 30.
 - **The all-week average has to carry most of an hour's score.** With an even blend, a burst of 13 kills still outranked 4 kills on each of five weekdays; at 70% it loses to 3.
+- **A clicked slider or radio button keeps the focus,** and the map's CTRL+V scan paste ignored every `INPUT`, so picking an hour would have silently switched it off. `SignaturePasteHotkey` now lets those two types through; any other kind of input left on the canvas needs the same thought.
+- **Prime time's zones need about twice the opacity of the others** (0.18 a step). At the usual 0.1 its dark indigo outer bands nearly vanish on the dark canvas; at 0.18 the outermost is about as strong as that of `latestKills`, the faintest of the rest.

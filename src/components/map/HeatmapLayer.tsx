@@ -16,15 +16,18 @@ import {
 import { computeHuntingHeat } from '@/lib/map/huntingHeat';
 import { computeIskHeat, computeKillHeat, computeLatestKillHeat } from '@/lib/map/killHeat';
 import { NODE_HEIGHT } from '@/lib/map/placement';
+import { computePrimeTimeHeat } from '@/lib/map/primeTimeHeat';
 import { computeScanHeat } from '@/lib/map/scanHeat';
 import { computeSiteHeat } from '@/lib/map/siteHeat';
 import type {
+  EveHour,
   HeatSpot,
   HeatmapKind,
   MapHunting,
   MapKillRows,
   MapKillView,
   MapSignature,
+  MapSystemActivity,
   MapSystemNode,
 } from '@/types';
 import { useHeatmapStrength } from './useMapHeatmap';
@@ -148,7 +151,7 @@ function SignatureHeat({
   signatures,
   thresholdMinutes,
 }: {
-  kind: Exclude<HeatmapKind, KillKind | 'danger' | 'hunting'>;
+  kind: Exclude<HeatmapKind, KillKind | 'danger' | 'hunting' | 'primeTime'>;
   systems: MapSystemNode[];
   signatures: MapSignature[];
   thresholdMinutes: number;
@@ -213,6 +216,22 @@ function HuntingHeat({
   return <PlacedZones kind="hunting" heat={heat} />;
 }
 
+function PrimeTimeHeat({
+  systems,
+  activity,
+  at: { weekday, hour },
+}: {
+  systems: MapSystemNode[];
+  activity: MapSystemActivity[] | null;
+  at: EveHour;
+}) {
+  const heat = useMemo(
+    () => computePrimeTimeHeat(systems, activity ?? [], weekday, hour),
+    [systems, activity, weekday, hour],
+  );
+  return <PlacedZones kind="primeTime" heat={heat} />;
+}
+
 /** The chosen heatmap over the live canvas. Must render as a child of `<ReactFlow>`. */
 export function HeatmapLayer({
   kind,
@@ -221,6 +240,8 @@ export function HeatmapLayer({
   signatures,
   thresholdMinutes,
   hunting,
+  primeTime,
+  primeTimeAt,
 }: {
   kind: HeatmapKind;
   mapId: string;
@@ -228,6 +249,8 @@ export function HeatmapLayer({
   signatures: MapSignature[];
   thresholdMinutes: number;
   hunting: MapHunting | null;
+  primeTime: MapSystemActivity[] | null;
+  primeTimeAt: EveHour;
 }) {
   const onMap = { mapId, systems };
   switch (kind) {
@@ -241,6 +264,8 @@ export function HeatmapLayer({
       return <DangerHeat {...onMap} />;
     case 'hunting':
       return <HuntingHeat systems={systems} hunting={hunting} />;
+    case 'primeTime':
+      return <PrimeTimeHeat systems={systems} activity={primeTime} at={primeTimeAt} />;
     default:
       return (
         <SignatureHeat

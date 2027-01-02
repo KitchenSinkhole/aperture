@@ -21,7 +21,7 @@ Nothing visible except a shadcn `Dialog` confirm shown when no pilot is in the s
 
 ### Behaviour & Interactions
 - Registers one `document` `paste` listener (registered once; reads latest props + the presence store via a ref so selection/location changes don't re-subscribe).
-- Ignores the paste when the event target is editable (`INPUT`/`TEXTAREA`/`SELECT`/contenteditable) — typing into the sig table or the paste dialog's textarea is unaffected.
+- Ignores the paste when the event target is editable (`INPUT` other than a slider or radio button, `TEXTAREA`/`SELECT`/contenteditable) — typing into the sig table or the paste dialog's textarea is unaffected.
 - Parses clipboard text with `parseSignaturePaste`; if it yields 0 rows (not scanner data) the native paste proceeds untouched. On ≥1 row it `preventDefault()`s.
 - No system selected → `toast.info(...)` hint, no apply.
 - Computes the live set of EVE systems the viewer's pilots are in (`viewerCharacterIds.map(getSystemForCharacter)`). **Applies directly only when one of those equals the selected system's EVE id** (fast path). Otherwise opens the confirm dialog — this covers both "your pilot is in a different system" and "none of your pilots is located anywhere" (Cancel aborts, "Apply anyway" applies).

@@ -94,6 +94,7 @@ import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatmapLayer } from '@/components/map/HeatmapLayer';
 import { useHunting } from '@/components/map/useHunting';
 import { useMapHeatmap } from '@/components/map/useMapHeatmap';
+import { usePrimeTime, usePrimeTimeChoice } from '@/components/map/usePrimeTime';
 import { RoutePlannerModule } from '@/components/sidebar/RoutePlannerModule';
 import { KillStatsModule } from '@/components/sidebar/KillStatsModule';
 import { SystemGraphModule } from '@/components/sidebar/SystemGraphModule';
@@ -419,6 +420,8 @@ export function MapCanvas({
   const [viewData, setViewData] = useState<MapViewData>(data);
   const [heatmap, setHeatmap] = useMapHeatmap();
   const hunting = useHunting(viewData.map.id, viewData.systems, heatmap === 'hunting');
+  const primeTime = usePrimeTime(viewData.map.id, viewData.systems, heatmap === 'primeTime');
+  const primeTimeChoice = usePrimeTimeChoice(heatmap === 'primeTime');
   const [liveShares, setLiveShares] = useState<LiveShareBadge[]>(initialLiveShares);
   const blackout = useBlackoutStatus(viewData.blackout);
   const pilotsHidden = blackout.active && !blackout.cleared;
@@ -2070,6 +2073,8 @@ export function MapCanvas({
                 onChange={setHeatmap}
                 systems={viewData.systems}
                 hunting={hunting}
+                primeTime={primeTime}
+                primeTimeChoice={primeTimeChoice}
               />
             </div>
             <TransitSignaturePrompt
@@ -2165,6 +2170,8 @@ export function MapCanvas({
                     signatures={viewData.signatures}
                     thresholdMinutes={signatureIndicators.thresholdMinutes}
                     hunting={hunting}
+                    primeTime={primeTime}
+                    primeTimeAt={primeTimeChoice.at}
                   />
                 )}
                 <Controls showInteractive={false} />

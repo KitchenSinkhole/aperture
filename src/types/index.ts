@@ -873,7 +873,8 @@ export type HeatmapKind =
   | 'latestKills'
   | 'iskDestroyed'
   | 'danger'
-  | 'hunting';
+  | 'hunting'
+  | 'primeTime';
 
 /** One recent killmail in a system on a map. */
 export type RecentMapKill = { killmailId: string; systemId: number; killedAt: string };
@@ -940,6 +941,16 @@ export type MapSystemActivity = { systemId: number } & (
   | { status: 'ready'; grid: ActivityGrid; corporations: string[] }
   | { status: 'tooFewKills' | 'notFetched' }
 );
+
+/** One hour of the EVE week: `weekday` 0 to 6, Sunday first, and `hour` 0 to 23. */
+export type EveHour = { weekday: number; hour: number };
+
+/** The hour the prime time heatmap shows. `choose(null)` returns to following the clock. */
+export type PrimeTimeChoice = {
+  at: EveHour;
+  isNow: boolean;
+  choose: (at: EveHour | null) => void;
+};
 
 /** Which heatmap the map canvas is showing. */
 export type MapHeatmap = 'off' | HeatmapKind;

@@ -65,6 +65,8 @@ describe('HeatmapLayer on a ReactFlow canvas', () => {
             signatures={signatures}
             thresholdMinutes={60}
             hunting={hunting}
+            primeTime={null}
+            primeTimeAt={{ weekday: 0, hour: 0 }}
           />
         </ReactFlow>,
       );

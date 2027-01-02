@@ -22,6 +22,8 @@
 | signatures | MapSignature[] | yes | The map's signatures |
 | thresholdMinutes | number | yes | The viewer's effective stale threshold (used by `scanNeed`) |
 | hunting | MapHunting \| null | yes | The hunting around the map's k-space systems (used by `hunting`); null until loaded |
+| primeTime | MapSystemActivity[] \| null | yes | The usual week of each system (used by `primeTime`); null until loaded |
+| primeTimeAt | EveHour | yes | The hour of the EVE week `primeTime` shows |
 
 ### Renders
 Very translucent bands with thin outlines around systems with heat, like a contour map. Each band shows its own level's colour from the heatmap's ramp, growing more opaque towards hotter areas. Zones of nearby systems bulge together and fuse.
@@ -42,7 +44,7 @@ With `danger`, each system with a possible camp also carries a small "Possible c
 - `computeDangerHeat`, `findPossibleCamps` (`@/lib/map/dangerHeat`), `NODE_HEIGHT` (`@/lib/map/placement`)
 - `useRecentKills` (`./useRecentKills`), `computeKillHeat`, `computeLatestKillHeat`, `computeIskHeat` (`@/lib/map/killHeat`)
 - `computeScanHeat` (`@/lib/map/scanHeat`), `computeSiteHeat` (`@/lib/map/siteHeat`)
-- `computeHuntingHeat` (`@/lib/map/huntingHeat`)
+- `computeHuntingHeat` (`@/lib/map/huntingHeat`), `computePrimeTimeHeat` (`@/lib/map/primeTimeHeat`)
 - `buildHeatZones`, `zoneColor`, `zoneOpacity` (`@/lib/map/heatField`)
 - `heatSpots`, `solarSystemsKey`, `HEATMAPS`, `DEFAULT_HEAT_STRENGTH`, `withStrength` (`@/lib/map/heatmap`)
 - `useHeatmapStrength` (`./useMapHeatmap`)

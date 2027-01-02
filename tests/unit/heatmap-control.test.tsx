@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HeatmapControl } from '@/components/map/HeatmapControl';
 import { HeatZones } from '@/components/map/HeatmapLayer';
 import { useHeatmapStrength, useMapHeatmap } from '@/components/map/useMapHeatmap';
+import { usePrimeTimeChoice } from '@/components/map/usePrimeTime';
 import { HEAT_LEVELS, zoneOpacity } from '@/lib/map/heatField';
 import type { HuntingTarget, MapHunting, MapSystemNode } from '@/types';
 
@@ -15,8 +16,16 @@ const SYSTEMS = [
 
 function Harness({ hunting = null }: { hunting?: MapHunting | null }) {
   const [heatmap, setHeatmap] = useMapHeatmap();
+  const primeTimeChoice = usePrimeTimeChoice(heatmap === 'primeTime');
   return (
-    <HeatmapControl value={heatmap} onChange={setHeatmap} systems={SYSTEMS} hunting={hunting} />
+    <HeatmapControl
+      value={heatmap}
+      onChange={setHeatmap}
+      systems={SYSTEMS}
+      hunting={hunting}
+      primeTime={null}
+      primeTimeChoice={primeTimeChoice}
+    />
   );
 }
 
@@ -81,6 +90,7 @@ describe('map heatmap UI', () => {
       'ISK destroyed, last 24h',
       'Danger, last 2h',
       'Hunting grounds',
+      'Prime time',
       'Off',
     ]);
     expect(options().at(-1)!.getAttribute('aria-checked')).toBe('true');

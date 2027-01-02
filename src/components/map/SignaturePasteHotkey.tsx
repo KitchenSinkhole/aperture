@@ -189,6 +189,8 @@ export function SignaturePasteHotkey({
 
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
+  // A slider or radio button keeps focus after a click, but takes no text.
+  if (target instanceof HTMLInputElement && ['range', 'radio'].includes(target.type)) return false;
   const tag = target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   return target.isContentEditable;

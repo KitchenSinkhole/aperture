@@ -20,7 +20,7 @@ A string that differs only when the set of solar systems does, whatever their or
 ---
 
 ### HEATMAPS
-Per `HeatmapKind`: its `label`, the legend's `lowLabel` / `highLabel`, its colour `ramp` and the `opacity` step between one zone band and the next. `scanNeed` runs amber to red, `gas` violet to purple, `ore` grey to brown, `kills` pink to red, `latestKills` dim blue to bright cyan, `iskDestroyed` dark green to bright lime, `danger` gold to cream, `hunting` pale mint to deep teal.
+Per `HeatmapKind`: its `label`, the legend's `lowLabel` / `highLabel`, its colour `ramp` and the `opacity` step between one zone band and the next. `scanNeed` runs amber to red, `gas` violet to purple, `ore` grey to brown, `kills` pink to red, `latestKills` dim blue to bright cyan, `iskDestroyed` dark green to bright lime, `danger` gold to cream, `hunting` pale mint to deep teal, `primeTime` dark indigo to violet.
 
 ---
 

@@ -17,14 +17,22 @@ import {
 } from '@/components/ui/menu';
 import { DEFAULT_HEAT_STRENGTH, HEATMAPS, heatColor } from '@/lib/map/heatmap';
 import { pickHuntingTargets } from '@/lib/map/huntingHeat';
-import type { HeatmapKind, MapHeatmap, MapHunting, MapSystemNode } from '@/types';
+import type {
+  HeatmapKind,
+  MapHeatmap,
+  MapHunting,
+  MapSystemActivity,
+  MapSystemNode,
+  PrimeTimeChoice,
+} from '@/types';
+import { PrimeTimePicker } from './PrimeTimePicker';
 import { useHeatmapStrength } from './useMapHeatmap';
 
 const GROUPS: { label: string; kinds: HeatmapKind[] }[] = [
   { label: 'Scanning', kinds: ['scanNeed'] },
   { label: 'Sites', kinds: ['gas', 'ore'] },
   { label: 'Activity', kinds: ['kills', 'latestKills', 'iskDestroyed'] },
-  { label: 'PvP', kinds: ['danger', 'hunting'] },
+  { label: 'PvP', kinds: ['danger', 'hunting', 'primeTime'] },
 ];
 
 const STRENGTH_STEP = 0.05;
@@ -81,6 +89,10 @@ function OpacityItem({
 const jumpsFrom = (jumps: number, exitName: string) =>
   jumps === 0 ? 'On this map' : `${jumps} ${jumps === 1 ? 'jump' : 'jumps'} from ${exitName}`;
 
+function KeyNote({ children }: { children: ReactNode }) {
+  return <p className="text-muted-foreground mt-2 text-right text-[11px]">{children}</p>;
+}
+
 /** What the hunting key says under its scale: the map's best targets, or why there are none. */
 function HuntingTargets({
   systems,
@@ -89,20 +101,17 @@ function HuntingTargets({
   systems: MapSystemNode[];
   hunting: MapHunting | null;
 }) {
-  const note = (text: string) => (
-    <p className="text-muted-foreground mt-2 text-right text-[11px]">{text}</p>
-  );
-  if (!hunting) return note('Loading NPC kills…');
-  if (!hunting.hour) return note('No recent NPC kill data');
+  if (!hunting) return <KeyNote>Loading NPC kills…</KeyNote>;
+  if (!hunting.hour) return <KeyNote>No recent NPC kill data</KeyNote>;
   // The answer can still hold a system that was just removed from the map.
   const onMap = new Set(systems.map((s) => s.systemId));
   const exits = hunting.systems.filter((h) => onMap.has(h.systemId));
-  if (exits.length === 0) return note('No k-space systems on this map');
+  if (exits.length === 0) return <KeyNote>No k-space systems on this map</KeyNote>;
   const picks = pickHuntingTargets(systems, exits);
   return (
     <>
       {picks.length === 0 ? (
-        note('No NPC kills in lowsec or nullsec nearby')
+        <KeyNote>No NPC kills in lowsec or nullsec nearby</KeyNote>
       ) : (
         <ul aria-label="Best targets" className="mt-2 flex flex-col gap-1.5 text-xs">
           {picks.map((pick) => (
@@ -121,7 +130,35 @@ function HuntingTargets({
           ))}
         </ul>
       )}
-      {note(`Hourly data from ${hunting.hour.slice(11, 16)} EVE`)}
+      <KeyNote>Hourly data from {hunting.hour.slice(11, 16)} EVE</KeyNote>
+    </>
+  );
+}
+
+/** What the prime time key says under its scale: the hour it shows, and how far to trust it. */
+function PrimeTimeDetails({
+  systems,
+  activity,
+  choice,
+}: {
+  systems: MapSystemNode[];
+  activity: MapSystemActivity[] | null;
+  choice: PrimeTimeChoice;
+}) {
+  // The answer can still hold a system that was just removed from the map.
+  const onMap = new Set(systems.map((s) => s.systemId));
+  const rows = activity?.filter((row) => onMap.has(row.systemId)) ?? [];
+  const lacking = rows.filter((row) => row.status !== 'ready').length;
+  return (
+    <>
+      <PrimeTimePicker {...choice} />
+      {!activity && <KeyNote>Loading weekly activity…</KeyNote>}
+      {lacking > 0 && (
+        <KeyNote>
+          Not enough data for {lacking} of {rows.length} {rows.length === 1 ? 'system' : 'systems'}
+        </KeyNote>
+      )}
+      <KeyNote>Quiet does not mean safe</KeyNote>
     </>
   );
 }
@@ -174,11 +211,15 @@ export function HeatmapControl({
   onChange,
   systems,
   hunting,
+  primeTime,
+  primeTimeChoice,
 }: {
   value: MapHeatmap;
   onChange: (value: MapHeatmap) => void;
   systems: MapSystemNode[];
   hunting: MapHunting | null;
+  primeTime: MapSystemActivity[] | null;
+  primeTimeChoice: PrimeTimeChoice;
 }) {
   const [strength, setStrength] = useHeatmapStrength();
   return (
@@ -233,6 +274,9 @@ export function HeatmapControl({
       {value !== 'off' && (
         <HeatmapKey kind={value} onClose={() => onChange('off')}>
           {value === 'hunting' && <HuntingTargets systems={systems} hunting={hunting} />}
+          {value === 'primeTime' && (
+            <PrimeTimeDetails systems={systems} activity={primeTime} choice={primeTimeChoice} />
+          )}
         </HeatmapKey>
       )}
     </div>

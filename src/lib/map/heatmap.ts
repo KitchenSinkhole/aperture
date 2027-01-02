@@ -125,6 +125,16 @@ export const HEATMAPS: Record<
       [190, 95, 45],
     ],
   },
+  primeTime: {
+    label: 'Prime time',
+    lowLabel: 'Quiet',
+    highLabel: 'Usual peak',
+    opacity: 0.18,
+    ramp: [
+      [235, 60, 30],
+      [265, 60, 60],
+    ],
+  },
 };
 
 /** The viewer's opacity setting, from 0 (invisible) to 1 (opaque), at which `opacity` applies as is. */
